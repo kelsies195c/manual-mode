@@ -17,6 +17,7 @@ import { modelText } from "../doc-text";
 import { coverageGaps, docLines, followUpRequest } from "./coverage";
 import { QuoteFixer } from "./quotes";
 import { applyGuards, enforceStructure } from "./structure";
+import { checkConsistency } from "./consistency";
 import { adoptNewItems, dropDangling, keepExisting, NameGuard, NEW_APP_ADOPT, splitPlan, tidyStatement } from "./tidy";
 
 export const runtime = "nodejs";
@@ -69,7 +70,9 @@ export async function POST(req: Request) {
   // A form's printed lines to fill, found in its text, so the Interview has a line for each.
   const lines = current ? [] : docLines(doc);
   const linesNote = lines.length ? ` The form prints these lines to fill (one Outcome each): ${lines.map((l) => (l.box ? `${l.label} (a box to check: "${l.text}")` : l.label)).join(", ")}; label = "<line label as printed>: <the line's 2-4 word name>".` : "";
-  const task = current ? editTask(current, request) : `Build the app for this document.${linesNote}${request ? ` The user wants: ${request}` : ""}`;
+  // Pages are the [[pN]] markers: a rule or section number is never a page.
+  const pagesNote = ` The document has ${doc.pages.length} pages ([[p1]] to [[p${doc.pages.length}]]): every page argument is the N of the [[pN]] marker the quoted words sit under, never a rule, section or line number.`;
+  const task = current ? editTask(current, request) : `Build the app for this document.${pagesNote}${linesNote}${request ? ` The user wants: ${request}` : ""}`;
   const retryNote = retry ? `\n\n(Your previous reply could not be used: ${retry}. Write it again, following the rules, and keep every statement short.)` : "";
 
   const abort = new AbortController();
@@ -119,6 +122,7 @@ export async function POST(req: Request) {
 
         // New app: what the document lists but the app doesn't have yet, added by one follow-up call.
         let follow = { calls: 0, gaps: 0, added: 0, ms: 0, adopted: [] as string[], why: "" };
+        const answers = { repaired: 0, dropped: [] as string[], notes: [] as string[] };
         const docText = doc.pages.map((p) => p.text).join("\n");
         const early = { adopted: [] as string[], guards: [] as string[] };
         if (!current) {
@@ -130,7 +134,12 @@ export async function POST(req: Request) {
           const gd = applyGuards(sent, { excerpt, docText, doc, plan });
           gd.statements.forEach(emit);
           early.guards = gd.notes;
-          const gaps = coverageGaps(sent, doc, plan);
+          // answers against their quotes: repaired from the page where it can be, else asked again below
+          const ck = checkConsistency(sent, doc, { final: false });
+          ck.statements.forEach(emit);
+          answers.repaired += ck.repaired;
+          answers.notes.push(...ck.notes);
+          const gaps = [...coverageGaps(sent, doc, plan), ...ck.gaps];
           const left = TOTAL_MS - (Date.now() - t0);
           if (gaps.length) console.log(`[manual-mode] build call #${n} coverage: ${gaps.length} gap(s): ${gaps.map((g) => `${g.kind} ${g.owner} ${g.have}/${g.want}`).join("; ")}`);
           if (gaps.length && left > FOLLOW_UP_MS && !abort.signal.aborted)
@@ -150,6 +159,14 @@ export async function POST(req: Request) {
         // New app: the right tool for the content, then at most 5 tabs, no tool shown twice, no part that can't work.
         const late = current ? { statements: [], notes: [] } : applyGuards(sent, { excerpt, docText, doc, plan, final: true });
         late.statements.forEach(emit);
+        // New app: an answer its quote still doesn't support after the follow-up is left out (counted).
+        if (!current) {
+          const ck = checkConsistency(sent, doc, { final: true });
+          ck.statements.forEach(emit);
+          answers.repaired += ck.repaired;
+          answers.dropped.push(...ck.dropped);
+          answers.notes.push(...ck.notes);
+        }
         const guards = { notes: [...early.guards, ...late.notes] };
         const shape = current ? { statements: [], notes: [] } : enforceStructure(sent, { excerpt });
         shape.statements.forEach(emit);
@@ -165,6 +182,8 @@ export async function POST(req: Request) {
             (g.regrouped.length ? `, regrouped ${g.regrouped.length} CheckItem(s)` : "") +
             (g.rewired.length ? `, rewired ${g.rewired.length} lookup input(s): ${g.rewired.join(", ")}` : "") +
             (fixer?.fixed.length ? `, repaired ${fixer.fixed.length} quote(s): ${fixer.fixed.join("; ")}` : "") +
+            (fixer?.moved.length ? `, pages set to the quote's page: ${fixer.moved.length} (${fixer.moved.slice(0, 12).join(", ")}${fixer.moved.length > 12 ? ", ..." : ""})` : "") +
+            (answers.notes.length ? `, answers: ${answers.repaired} repaired, ${answers.dropped.length} left out (${answers.notes.join("; ")})` : "") +
             (follow.calls ? `, follow-up ${follow.calls} call for ${follow.gaps} gap(s): +${follow.added} statement(s) in ${follow.ms} ms${follow.why ? ` (${follow.why})` : ""}` : "") +
             (follow.adopted.length ? `, follow-up adopted ${follow.adopted.join(", ")}` : "") +
             (dangling.dropped.length ? `, dropped ${dangling.dropped.length} never-written or misplaced name(s) from lists: ${dangling.dropped.join(", ")} in ${dangling.parents.map((x) => statementNames(x)[0]).join(", ")}` : "") +

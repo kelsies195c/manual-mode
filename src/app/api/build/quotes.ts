@@ -12,9 +12,9 @@
 //    becomes the line that starts with the Option's number and shows its value.
 
 import { formulaNumbers } from "@/lib/expr";
-import { createMatcher, type Matcher } from "@/lib/verify";
+import { contentWords, createMatcher, normalize, stem, type Matcher } from "@/lib/verify";
 import type { DocPayload } from "@/lib/llm";
-import { CALL, splitArgs } from "./tidy";
+import { CALL, PAGE_QUOTE, splitArgs } from "./tidy";
 import { variantRow } from "./coverage";
 
 const str = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? JSON.parse(a.trim()) as string : null);
@@ -45,6 +45,8 @@ export class QuoteFixer {
   private pages: Map<number, string>;
   /** what was repaired, for the log: "fr2 header row -> threshold row" */
   fixed: string[] = [];
+  /** page arguments set to the page the quote is really on (a rule number written as a page): "qz1 113 -> 3" */
+  moved: string[] = [];
 
   constructor(private doc: DocPayload) {
     this.matcher = createMatcher(doc.pages);
@@ -52,6 +54,77 @@ export class QuoteFixer {
   }
 
   fix(st: string): string {
+    return this.relocate(this.repair(st));
+  }
+
+  /**
+   * Every page argument points at a page of the document: the page its quote is found on, else (a page
+   * that doesn't exist, often a rule number: "124" in a 27-page PDF) the page that holds most of the
+   * quote's words. Section page ranges and chips are read from these arguments.
+   */
+  private relocate(st: string): string {
+    const m = st.match(CALL);
+    if (!m) return st;
+    const [, pad, name, eq, type, body] = m;
+    const pairs = PAGE_QUOTE.get(type);
+    if (!pairs) return st;
+    const args = splitArgs(body);
+    const count = this.doc.pages.length;
+    let changed = false;
+    for (const [pi, qi] of pairs) {
+      const raw = args[pi]?.trim();
+      const q = str(args[qi]);
+      if (!raw || !/^\d+$/.test(raw) || !q || !q.trim()) continue;
+      const page = Number(raw);
+      const hit = this.matcher.match(page, q);
+      let to: number | null = null;
+      if (hit.status === "moved" && hit.page) to = hit.page;
+      else if (hit.status !== "verified" && (page < 1 || page > count)) to = this.bestPage(q) ?? Math.min(Math.max(page, 1), count);
+      if (to != null && to !== page) {
+        args[pi] = String(to);
+        this.moved.push(`${name} ${page} -> ${to}`);
+        changed = true;
+      }
+    }
+    return changed ? `${pad}${name}${eq}${type}(${args.join(", ")})` : st;
+  }
+
+  /** The page sharing the most words with a quote. */
+  private bestPage(q: string): number | null {
+    const want = new Set(contentWords(q).map(stem));
+    let best: { n: number; hits: number } | null = null;
+    for (const p of this.doc.pages) {
+      const have = new Set(contentWords(p.text).map(stem));
+      let hits = 0;
+      for (const w of want) if (have.has(w)) hits++;
+      if (hits && (!best || hits > best.hits)) best = { n: p.n, hits };
+    }
+    return best?.n ?? null;
+  }
+
+  /** A choice's own heading as printed ("Single carriageways"), found by its label: a heading at a line start, in the label's case, first. */
+  private labelOnPage(label: string, pages: number[]): { page: number; quote: string } | null {
+    const clean = label.replace(/\([^)]*\)/g, " ").trim();
+    const want = normalize(clean).s;
+    if (want.length < 6) return null;
+    let best: { page: number; quote: string; score: number } | null = null;
+    for (const n of pages) {
+      const text = this.pages.get(n);
+      if (!text) continue;
+      const t = normalize(text);
+      for (let i = t.s.indexOf(want); i >= 0; i = t.s.indexOf(want, i + 1)) {
+        const start = t.map[i];
+        let end = t.map[i + want.length - 1] + 1;
+        while (end < text.length && /[\p{L}\p{N}]/u.test(text[end])) end++;
+        const score = (/(^|\n)\s*$/.test(text.slice(Math.max(0, start - 3), start)) ? 2 : 0) + (text[start] === clean[0] ? 1 : 0);
+        if (!best || score > best.score) best = { page: n, quote: text.slice(start, end).replace(/\s+/g, " ").trim(), score };
+        if (best.score === 3) return best;
+      }
+    }
+    return best;
+  }
+
+  private repair(st: string): string {
     const m = st.match(CALL);
     if (!m) return st;
     const [, pad, name, eq, type, body] = m;
@@ -90,16 +163,26 @@ export class QuoteFixer {
       const text = this.pages.get(page);
       const lead = (str(args[0]) ?? "").match(/^\s*(\d+)\b/)?.[1];
       const value = Number(args[1]);
-      if (q == null || !text || !lead || !Number.isFinite(value)) return st;
+      if (q == null) return st;
       const m = this.matcher.match(page, q);
       if (m.status === "verified" || m.status === "moved") return st;
-      const row = variantRow(this.doc, [page], str(args[0]) ?? "")?.text;
-      if (!row || !hasNumber(row.replace(/^\s*\d+/, ""), value)) return st;
-      const fixedQuote = wordsFrom(row, 0, 25);
-      const check = this.matcher.match(page, fixedQuote);
-      if (check.status !== "verified" && check.status !== "moved") return st;
-      args[3] = lit(fixedQuote);
-      this.fixed.push(`${name} choice row not on its page -> the row that starts with ${lead}`);
+      const row = lead && text && Number.isFinite(value) ? variantRow(this.doc, [page], str(args[0]) ?? "")?.text : undefined;
+      if (row && hasNumber(row.replace(/^\s*\d+/, ""), value)) {
+        const fixedQuote = wordsFrom(row, 0, 25);
+        const check = this.matcher.match(page, fixedQuote);
+        if (check.status === "verified" || check.status === "moved") {
+          args[3] = lit(fixedQuote);
+          this.fixed.push(`${name} choice row not on its page -> the row that starts with ${lead}`);
+          return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+        }
+      }
+      // a row or column heading quoted with a summary instead ("Single carriageways: 60 (96) for cars,
+      // 50 (80) for others"): the heading as printed, found by the choice's label
+      const own = this.labelOnPage(str(args[0]) ?? "", [page, ...this.doc.pages.map((p) => p.n).filter((n) => n !== page)]);
+      if (!own) return st;
+      args[2] = String(own.page);
+      args[3] = lit(own.quote);
+      this.fixed.push(`${name} choice quote not on its page -> its heading "${own.quote}"`);
       return `${pad}${name}${eq}${type}(${args.join(", ")})`;
     }
     if (type === "Calculator" || type === "Field") {
