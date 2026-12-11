@@ -133,8 +133,17 @@ const near = (v: Value | null, want: number) => typeof v === "number" && Math.ab
 /** A Multiple Jobs calculator worked out for one household: the table amount on line 1 (two jobs), the pay periods on line 3, every other number 0. */
 function jobsWorksheet(c: ElementNode, amount: number, periods: number): Value | null {
   const vars: Record<string, Value> = {};
+  // the annual amount goes on line 1 (an input labelled "Line 1 ..."), else the first amount that isn't 2a-2c
+  const line1 = kids(c.props.inputs).find((i) => i.typeName !== "SelectInput" && /\bline\s*1(?![0-9a-z(])/i.test(String(i.props.label)));
   let gotAmount = false;
   for (const i of kids(c.props.inputs)) {
+    if (line1) {
+      if (i === line1) {
+        vars[vn(i.props.name)] = amount;
+        continue;
+      }
+      gotAmount = true;
+    }
     const label = `${i.props.name} ${i.props.label}`;
     if (i.typeName === "SelectInput") {
       const opts = kids(i.props.options);

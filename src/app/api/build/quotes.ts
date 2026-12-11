@@ -71,6 +71,14 @@ export class QuoteFixer {
     const args = splitArgs(body);
     const count = this.doc.pages.length;
     let changed = false;
+    // an optional argument left out before the page (Ask(..., help, 1, "quote") for Ask(..., help, unit, 1,
+    // "quote")): the page and quote are one place early, so a null goes in where the left-out one was
+    const last = pairs[pairs.length - 1];
+    if (args.length === last[1] && /^\d+$/.test(args[last[0] - 1]?.trim() ?? "") && str(args[last[0]]) != null) {
+      args.splice(last[0] - 1, 0, "null");
+      this.moved.push(`${name} argument left out before its page -> null`);
+      changed = true;
+    }
     for (const [pi, qi] of pairs) {
       const raw = args[pi]?.trim();
       const q = str(args[qi]);

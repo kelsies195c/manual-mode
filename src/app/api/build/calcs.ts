@@ -344,7 +344,10 @@ function resultLine(c: CalcSpec, ws: WsLine[]): string | null {
   const labels = new Set(ws.map((w) => w.label));
   const said = `${c.resultLabel} ${c.title}`.match(/\bline\s*(\d{1,2}[a-h]?)\b/i);
   if (said && labels.has(said[1].toLowerCase())) return said[1].toLowerCase();
-  const q = normalize(c.quote).s.slice(0, 60);
+  // a quote that starts with its line's number ("15 Add lines 2, 4, 5, and 14 ...")
+  const lead = c.quote.match(/^\s*(\d{1,2}[a-h]?)\s+[A-Z]/)?.[1]?.toLowerCase();
+  if (lead && labels.has(lead)) return lead;
+  const q = normalize(c.quote.replace(/^\s*\d{1,2}[a-h]?\s+(?=[A-Z])/, "")).s.slice(0, 60);
   if (q.length >= 12) {
     const hit = ws.find((w) => normalize(w.text).s.includes(q));
     if (hit) return hit.label;
@@ -371,7 +374,9 @@ export function worksheetFaults(c: CalcSpec, pages: PageLike[], citedPage: numbe
   if (numbers.length && known.length * 2 < numbers.length) faults.push(`its inputs don't follow the worksheet's numbered lines (${numbers.length - known.length} of ${numbers.length} name no printed line)`);
   if (!known.length) return { faults, arithmetic, result };
   // leaves: an input's line is a value in its own right, even when the worksheet computes it
-  const asLeaf = new Set(known.map((k) => k.l));
+  // an input for the result line itself asks the person for the answer it should work out
+  for (const k of known) if (k.l === result) faults.push(`"${k.i.label}" asks for line ${result}, the result it should work out`);
+  const asLeaf = new Set(known.map((k) => k.l).filter((l) => l !== result));
   const wsCut = ws.map((w) => (asLeaf.has(w.label) ? { ...w, expr: null } : w));
   const by = new Map(ws.map((w) => [w.label, w]));
   const leafs = [...closure(wsCut, result)].filter((l) => !wsCut.find((w) => w.label === l)?.expr);
