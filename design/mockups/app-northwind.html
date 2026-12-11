@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind expense claim · Manual Mode</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body class="mm-root">
+<!--sprite-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.5m0 2.6v.1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M12 7.5v5.5m0 3v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5m0-9v.1"/></symbol>
+  <symbol id="i-tip" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4v-17Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4.5 4v-4h-1.5v-10Z"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></symbol>
+</svg>
+<!--/sprite-->
+
+<header class="mm-bar">
+  <a class="mm-wordmark" href="home.html"><span class="mm-mark"></span><span class="mm-hide-sm">Manual Mode</span></a>
+  <nav class="mm-bar__crumbs" aria-label="Breadcrumb">
+    <span class="mm-bar__sep">/</span>
+    <a class="mm-btn mm-btn--quiet mm-btn--sm mm-hide-sm" href="home.html">Your apps</a>
+    <span class="mm-bar__sep mm-hide-sm">/</span>
+    <strong>Northwind expense claim</strong>
+  </nav>
+  <span class="mm-bar__spacer"></span>
+  <button class="mm-toggle mm-hide-sm" role="switch" aria-checked="false"><span class="mm-toggle__track"></span>Ask a chatbot instead</button>
+  <button class="mm-btn mm-btn--sm"><svg class="mm-icon mm-icon--sm"><use href="#i-save"/></svg>Saved</button>
+</header>
+
+<nav class="mm-tabs" aria-label="Sections">
+  <a href="#claim" aria-current="true">Claim</a>
+  <a href="#approve">Approval</a>
+  <a href="#receipts">Receipts</a>
+</nav>
+
+<div class="mm-appview">
+  <aside class="mm-contents" aria-label="Contents">
+    <div class="mm-contents__doc">
+      <div class="mm-contents__cover"><img src="assets/covers/northwind-01.png" alt=""></div>
+      <div>
+        <div class="mm-contents__file">northwind-expense-procedure.pdf</div>
+        <div class="mm-meta">11 pages, company procedure</div>
+      </div>
+    </div>
+    <nav class="mm-contents__list">
+      <a class="mm-contents__item" href="#claim" aria-current="true">File a claim<span class="mm-contents__pp">5–6</span></a>
+      <a class="mm-contents__item" href="#approve">Who approves it<span class="mm-contents__pp">8</span></a>
+      <a class="mm-contents__item" href="#receipts">Do I need a receipt?<span class="mm-contents__pp">7</span></a>
+    </nav>
+    <div class="mm-trust">
+      <div class="mm-trust__line"><svg class="mm-icon mm-icon--sm mm-icon--verified"><use href="#i-check"/></svg>23 of 24 quotes found</div>
+      <div class="mm-trust__meter" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="is-unverified"></span>
+      </div>
+      <p>Limits and thresholds are read from the procedure, version 3.2.</p>
+    </div>
+  </aside>
+
+  <main>
+    <article class="mm-app">
+      <header class="mm-app__head">
+        <div class="mm-app__kind"><span class="mm-tag">Company procedure</span><span>NW-FIN-PRO-017 v3.2, effective 1 April 2026</span></div>
+        <h1 class="mm-h1">Northwind expense claim</h1>
+        <p class="mm-app__subtitle">Enter what you spent. The form applies the meal limits for your city tier and shows who has to approve it.</p>
+      </header>
+
+      <div class="mm-app__body">
+        <!-- FormWizard -->
+        <section class="mm-section" id="claim">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">File a claim</h2>
+            <a class="mm-chip mm-chip--range" href="#">pp. 5–6</a>
+          </div>
+          <div class="mm-form">
+            <div class="mm-form__steps" role="list">
+              <button class="mm-form__step is-done"><span class="mm-form__step-n"><svg class="mm-icon mm-icon--xs"><use href="#i-check"/></svg></span>Trip</button>
+              <button class="mm-form__step" aria-current="step"><span class="mm-form__step-n">2</span>Meals</button>
+              <button class="mm-form__step"><span class="mm-form__step-n">3</span>Travel and hotel</button>
+              <button class="mm-form__step"><span class="mm-form__step-n">4</span>Receipts</button>
+              <button class="mm-form__step"><span class="mm-form__step-n">5</span>Review</button>
+            </div>
+            <div class="mm-form__body">
+              <div class="mm-app__kind">
+                <span class="mm-tag mm-tag--accent">Tier 2 city</span>
+                <span>12–13 May. Travel starts 6:30 a.m., ends 8:15 p.m.</span>
+                <a class="mm-chip" href="#">p. 5<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a>
+              </div>
+              <div class="mm-limits">
+                <div class="mm-limit mm-limit--head"><span>Meal</span><span>You spent</span><span>Tier 2 limit</span><span class="mm-limit__payhead">Paid back</span></div>
+                <div class="mm-limit">
+                  <div class="mm-limit__name">12 May, breakfast<small>Travel began before 7:00 a.m.</small></div>
+                  <span class="mm-affix"><span class="mm-affix__lead">$</span><input class="mm-input mm-input--num" value="16.50"></span>
+                  <div class="mm-limit__bar"><div class="mm-limit__track"><span class="mm-limit__fill" style="--mm-fill: 92%"></span></div><span class="mm-limit__cap">$18 cap</span></div>
+                  <div class="mm-limit__pay">$16.50</div>
+                </div>
+                <div class="mm-limit">
+                  <div class="mm-limit__name">12 May, lunch</div>
+                  <span class="mm-affix"><span class="mm-affix__lead">$</span><input class="mm-input mm-input--num" value="24.00"></span>
+                  <div class="mm-limit__bar"><div class="mm-limit__track"><span class="mm-limit__fill" style="--mm-fill: 92%"></span></div><span class="mm-limit__cap">$26 cap</span></div>
+                  <div class="mm-limit__pay">$24.00</div>
+                </div>
+                <div class="mm-limit is-over">
+                  <div class="mm-limit__name">12 May, dinner</div>
+                  <span class="mm-affix"><span class="mm-affix__lead">$</span><input class="mm-input mm-input--num" value="53.00"></span>
+                  <div class="mm-limit__bar"><div class="mm-limit__track"><span class="mm-limit__fill"></span></div><span class="mm-limit__cap">$7.00 over the $46 cap</span></div>
+                  <div class="mm-limit__pay">$46.00<small>capped</small></div>
+                </div>
+                <div class="mm-limit is-none">
+                  <div class="mm-limit__name">13 May, breakfast<small>Provided by the hotel, not claimable</small></div>
+                  <span class="mm-affix"><span class="mm-affix__lead">$</span><input class="mm-input mm-input--num" value="0.00" disabled></span>
+                  <div class="mm-limit__bar"><div class="mm-limit__track"></div><span class="mm-limit__cap">Provided meal</span></div>
+                  <div class="mm-limit__pay">$0.00</div>
+                </div>
+                <div class="mm-limit is-over">
+                  <div class="mm-limit__name">13 May, lunch</div>
+                  <span class="mm-affix"><span class="mm-affix__lead">$</span><input class="mm-input mm-input--num" value="27.80"></span>
+                  <div class="mm-limit__bar"><div class="mm-limit__track"><span class="mm-limit__fill"></span></div><span class="mm-limit__cap">$1.80 over the $26 cap</span></div>
+                  <div class="mm-limit__pay">$26.00<small>capped</small></div>
+                </div>
+                <div class="mm-limit">
+                  <div class="mm-limit__name">13 May, dinner<small>Return after 7:00 p.m.</small></div>
+                  <span class="mm-affix"><span class="mm-affix__lead">$</span><input class="mm-input mm-input--num" value="43.50"></span>
+                  <div class="mm-limit__bar"><div class="mm-limit__track"><span class="mm-limit__fill" style="--mm-fill: 95%"></span></div><span class="mm-limit__cap">$46 cap</span></div>
+                  <div class="mm-limit__pay">$43.50</div>
+                </div>
+              </div>
+              <div class="mm-callout mm-callout--warning">
+                <svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-warn"/></svg>
+                <div>
+                  <div class="mm-callout__title">Two meals are over the cap</div>
+                  You'll be paid the cap, $8.80 less than you spent, unless a written exception was approved before the meal.
+                  <div class="mm-callout__foot"><a class="mm-chip" href="#">p. 5<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-quote"><mark>A receipt does not increase the meal limit.</mark></span></div>
+                </div>
+              </div>
+              <div class="mm-total">
+                <span class="mm-label">Meals paid back</span>
+                <span class="mm-total__value">$156.00</span>
+              </div>
+            </div>
+            <div class="mm-form__foot">
+              <button class="mm-btn"><svg class="mm-icon"><use href="#i-left"/></svg>Trip</button>
+              <button class="mm-btn mm-btn--primary">Continue to travel and hotel<svg class="mm-icon"><use href="#i-right"/></svg></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Approval route -->
+        <section class="mm-section" id="approve">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">Who approves it</h2>
+            <a class="mm-chip mm-chip--range" href="#">p. 8</a>
+          </div>
+          <div class="mm-split">
+            <div class="mm-stack">
+              <div>
+                <span class="mm-meta">Claim total so far</span>
+                <div class="mm-total__value">$875.32</div>
+              </div>
+              <div class="mm-bands">
+                <div class="mm-band"><span class="mm-band__amt">Up to $500</span><span>Your manager</span><span class="mm-num">5 days</span></div>
+                <div class="mm-band" aria-current="true"><span class="mm-band__amt">$500.01–$2,500</span><span>Manager, then director</span><span class="mm-num">7 days</span></div>
+                <div class="mm-band"><span class="mm-band__amt">Above $2,500</span><span>Adds Finance VP</span><span class="mm-num">10 days</span></div>
+              </div>
+              <div class="mm-cite"><a class="mm-chip" href="#">p. 8<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-cite__q mm-quote"><mark>Splitting claims to avoid routing is prohibited.</mark></span></div>
+            </div>
+            <ol class="mm-route mm-panel mm-panel--pad">
+              <li class="mm-route__step"><span class="mm-route__pin">1</span><div><div class="mm-route__who">You submit</div><div class="mm-route__why">By 12 June, 30 days after the trip ends</div></div></li>
+              <li class="mm-route__step"><span class="mm-route__pin">2</span><div><div class="mm-route__who">Your manager</div><div class="mm-route__why">Every claim starts here</div></div></li>
+              <li class="mm-route__step"><span class="mm-route__pin">3</span><div><div class="mm-route__who">Department director</div><div class="mm-route__why">Because the total is above $500</div></div></li>
+              <li class="mm-route__step is-skipped"><span class="mm-route__pin">4</span><div><div class="mm-route__who">Finance VP</div><div class="mm-route__why">Only above $2,500</div></div></li>
+              <li class="mm-route__step is-final"><span class="mm-route__pin"><svg class="mm-icon mm-icon--sm mm-icon--bold"><use href="#i-check"/></svg></span><div><div class="mm-route__who">Finance review, then payment</div><div class="mm-route__why">Target: 7 business days for business approval</div></div></li>
+            </ol>
+          </div>
+        </section>
+
+        <!-- RuleLookup: receipts -->
+        <section class="mm-section" id="receipts">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">Do I need a receipt?</h2>
+            <a class="mm-chip mm-chip--range" href="#">p. 7</a>
+          </div>
+          <div class="mm-rules">
+            <div class="mm-search">
+              <svg class="mm-icon mm-search__icon"><use href="#i-search"/></svg>
+              <input class="mm-input" value="$28 dinner" aria-label="Describe the expense">
+              <span class="mm-search__count">3 rules</span>
+            </div>
+            <div class="mm-rules__list">
+              <div class="mm-rule is-top">
+                <div class="mm-rule__q"><span>$28 dinner</span><span class="mm-rule__verdict mm-rule__verdict--yes">Yes, itemized</span></div>
+                <p class="mm-rule__a">Any single expense <mark>over $25</mark> needs an itemized receipt, including tax and tip. A card statement proves payment but isn't itemized.</p>
+                <div class="mm-rule__foot"><a class="mm-chip" href="#">p. 7<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-quote"><mark>Attach an itemized receipt for every individual expense over $25</mark></span></div>
+              </div>
+              <div class="mm-rule">
+                <div class="mm-rule__q"><span>$14 train ticket</span><span class="mm-rule__verdict mm-rule__verdict--yes">Yes, always</span></div>
+                <p class="mm-rule__a">Airfare, rail, lodging, rental car and conference registration always need a receipt, whatever the amount.</p>
+                <div class="mm-rule__foot"><a class="mm-chip" href="#">p. 7<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+              </div>
+              <div class="mm-rule is-unverified">
+                <div class="mm-rule__q"><span>Lost the dinner receipt</span><span class="mm-rule__verdict mm-rule__verdict--depends">Depends</span></div>
+                <p class="mm-rule__a">A photo of the restaurant bill is accepted instead.</p>
+                <div class="mm-rule__foot"><a class="mm-chip is-unverified" href="#">p. 7 <span class="mm-chip__miss">not found</span></a><span class="mm-meta">The procedure doesn't say this. Check the Lost Receipt Affidavit rule on page 7.</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </article>
+
+    <form class="mm-change">
+      <div class="mm-change__box">
+        <span class="mm-change__label">Change it</span>
+        <input class="mm-change__input" placeholder="Add a mileage line for my own car">
+        <button class="mm-btn mm-btn--ink mm-btn--icon" aria-label="Apply change"><svg class="mm-icon"><use href="#i-send"/></svg></button>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>

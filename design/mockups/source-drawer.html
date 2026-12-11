@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source: page 15 · Manual Mode</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body class="mm-root">
+<!--sprite-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.5m0 2.6v.1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M12 7.5v5.5m0 3v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5m0-9v.1"/></symbol>
+  <symbol id="i-tip" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4v-17Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4.5 4v-4h-1.5v-10Z"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></symbol>
+</svg>
+<!--/sprite-->
+
+<header class="mm-bar">
+  <a class="mm-wordmark" href="home.html"><span class="mm-mark"></span><span class="mm-hide-sm">Manual Mode</span></a>
+  <nav class="mm-bar__crumbs" aria-label="Breadcrumb">
+    <span class="mm-bar__sep">/</span>
+    <a class="mm-btn mm-btn--quiet mm-btn--sm mm-hide-sm" href="home.html">Your apps</a>
+    <span class="mm-bar__sep mm-hide-sm">/</span>
+    <strong>Brewline C3</strong>
+  </nav>
+  <span class="mm-bar__spacer"></span>
+  <button class="mm-toggle mm-hide-sm" role="switch" aria-checked="false"><span class="mm-toggle__track"></span>Ask a chatbot instead</button>
+  <button class="mm-btn mm-btn--sm"><svg class="mm-icon mm-icon--sm"><use href="#i-save"/></svg>Saved</button>
+</header>
+
+<nav class="mm-tabs" aria-label="Sections">
+  <a href="#codes" aria-current="true">Error codes</a>
+  <a href="#descale">Descale</a>
+  <a href="#due">Next descale</a>
+  <a href="#other">Other problems</a>
+</nav>
+
+<div class="mm-appview">
+  <aside class="mm-contents" aria-label="Contents">
+    <div class="mm-contents__doc">
+      <div class="mm-contents__cover"><img src="assets/covers/brewline-01.png" alt=""></div>
+      <div>
+        <div class="mm-contents__file">brewline-c3-manual.pdf</div>
+        <div class="mm-meta">18 pages, appliance manual</div>
+      </div>
+    </div>
+    <nav class="mm-contents__list">
+      <a class="mm-contents__item" href="#codes" aria-current="true">Error codes<span class="mm-contents__pp">15–16</span></a>
+      <a class="mm-contents__item" href="#descale">Descale<span class="mm-contents__pp">12–14</span></a>
+      <a class="mm-contents__item" href="#due">Next descale<span class="mm-contents__pp">5, 12</span></a>
+      <a class="mm-contents__item" href="#other">Other problems<span class="mm-contents__pp">17</span></a>
+    </nav>
+    <div class="mm-trust">
+      <div class="mm-trust__line"><svg class="mm-icon mm-icon--sm mm-icon--verified"><use href="#i-check"/></svg>31 of 32 quotes found</div>
+      <div class="mm-trust__meter" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span class="is-unverified"></span>
+      </div>
+      <p>Every step links to its page. The one item the document doesn't back is greyed out.</p>
+    </div>
+  </aside>
+
+  <main>
+    <article class="mm-app">
+      <header class="mm-app__head">
+        <div class="mm-app__kind"><span class="mm-tag">Appliance manual</span><span>Brewline Appliances, BL-C3-UM-04 rev. 4</span></div>
+        <h1 class="mm-h1">Brewline C3 espresso machine</h1>
+        <p class="mm-app__subtitle">Read a flashing code, descale step by step, and know when the next descale is due.</p>
+      </header>
+
+      <div class="mm-app__body">
+        <!-- CodeLookup -->
+        <section class="mm-section" id="codes">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">What is the machine telling you?</h2>
+            <a class="mm-chip mm-chip--range" href="#">pp. 15–16</a>
+          </div>
+          <div class="mm-codes">
+            <div class="mm-search">
+              <svg class="mm-icon mm-search__icon"><use href="#i-search"/></svg>
+              <input class="mm-input" value="E4" aria-label="Find a code or symptom">
+              <span class="mm-search__count">1 match</span>
+            </div>
+            <div class="mm-codes__keys" role="group" aria-label="Error codes">
+              <button class="mm-codekey is-dim">E1</button>
+              <button class="mm-codekey is-dim">E2</button>
+              <button class="mm-codekey is-dim">E3</button>
+              <button class="mm-codekey" aria-pressed="true">E4</button>
+              <button class="mm-codekey is-dim">E5</button>
+              <button class="mm-codekey is-dim">E6</button>
+              <button class="mm-codekey is-dim">E7</button>
+              <button class="mm-codekey is-dim">E8</button>
+              <button class="mm-codekey is-dim">E9</button>
+            </div>
+            <div class="mm-codes__detail">
+              <div class="mm-codes__code">
+                <span class="mm-codes__code-text">E4</span>
+                <span class="mm-tag mm-tag--success">You can fix this</span>
+              </div>
+              <dl class="mm-codes__rows">
+                <div class="mm-codes__row">
+                  <dt>Meaning</dt>
+                  <dd>Water tank is empty, removed or not seated.</dd>
+                </div>
+                <div class="mm-codes__row mm-codes__row--act">
+                  <dt>What to do</dt>
+                  <dd>Fill above MIN and press the tank down. During descale, press the flashing stage button to resume.
+                    <span class="mm-cite"><a class="mm-chip is-active" aria-expanded="true" href="source-drawer.html">p. 15<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></span>
+                  </dd>
+                </div>
+                <div class="mm-codes__row">
+                  <dt>Call service if</dt>
+                  <dd>E4 remains with a full, seated tank and clean valve.</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="mm-callout mm-callout--danger">
+              <svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-stop"/></svg>
+              <div>
+                <div class="mm-callout__title">Stop immediately if</div>
+                Water reaches the cord or plug, smoke or a burning odor appears, the breaker trips, the housing releases steam, or a code comes with a loud mechanical knock. Unplug and do not restart.
+                <div class="mm-callout__foot"><a class="mm-chip" href="#">p. 15<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- StepWizard -->
+        <section class="mm-section" id="descale">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">Descale</h2>
+            <a class="mm-chip mm-chip--range" href="#">pp. 13–14</a>
+          </div>
+          <p class="mm-section__intro">About 35 minutes. Have 100 mL Brewline liquid descaler, 900 mL cold water and a container that holds at least 1.5 L.</p>
+          <div class="mm-wizard">
+            <div class="mm-wizard__track" style="--mm-stage-cols: 7fr 7fr">
+              <div class="mm-wizard__stage is-active">
+                <div class="mm-wizard__stage-name"><span>Solution stage</span><span class="mm-num">4 of 7</span></div>
+                <div class="mm-wizard__segs"><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span aria-current="step"></span><span></span><span></span></div>
+              </div>
+              <div class="mm-wizard__stage">
+                <div class="mm-wizard__stage-name"><span>Rinse and reset</span><span class="mm-num">0 of 7</span></div>
+                <div class="mm-wizard__segs"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              </div>
+            </div>
+            <div class="mm-step">
+              <div class="mm-step__num">5<span class="mm-step__of">of 14</span></div>
+              <div class="mm-step__body">
+                <h3 class="mm-step__title">Enter descale mode</h3>
+                <p class="mm-step__text">Switch on. When ready, hold <b>Double + Steam</b> together for <b>5 seconds</b>. The descale light becomes solid amber and the Double button flashes.</p>
+                <div class="mm-step__foot">
+                  <span class="mm-cite"><a class="mm-chip" href="#">p. 13<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-cite__q mm-quote"><mark>hold Double + Steam together for 5 seconds</mark></span></span>
+                </div>
+              </div>
+            </div>
+            <div class="mm-wizard__nav">
+              <button class="mm-btn mm-btn--lg"><svg class="mm-icon"><use href="#i-left"/></svg>Back</button>
+              <span class="mm-wizard__upnext">Next: <b>Start the solution stage</b></span>
+              <button class="mm-btn mm-btn--primary mm-btn--lg">Done, next step<svg class="mm-icon"><use href="#i-right"/></svg></button>
+            </div>
+            <div class="mm-callout mm-callout--warning">
+              <svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-warn"/></svg>
+              <div>
+                <div class="mm-callout__title">Don't interrupt the cycle</div>
+                Once it starts, don't switch off, remove the tank or press a brew button unless the display shows E4. An interrupted cycle restarts from step 1 with fresh solution.
+                <div class="mm-callout__foot"><a class="mm-chip" href="#">p. 12<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Calculator -->
+        <section class="mm-section" id="due">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">When is the next descale due?</h2>
+            <a class="mm-chip mm-chip--range" href="#">pp. 5, 12</a>
+          </div>
+          <div class="mm-calc">
+            <div class="mm-calc__inputs">
+              <div class="mm-field">
+                <span class="mm-field__label">Red squares on the test strip</span>
+                <div class="mm-strip" role="group">
+                  <button>0</button><button>1</button><button>2</button><button aria-pressed="true">3</button><button>4</button>
+                </div>
+                <span class="mm-field__hint">3 squares is Hard water. Set the machine to H3.</span>
+              </div>
+              <label class="mm-field">
+                <span class="mm-field__label">Drinks per day</span>
+                <span class="mm-affix mm-affix--unit"><input class="mm-input mm-input--num" value="3"><span class="mm-affix__unit">brews</span></span>
+              </label>
+              <label class="mm-field">
+                <span class="mm-field__label">Last descale</span>
+                <input class="mm-input" value="14 Nov 2026">
+              </label>
+            </div>
+            <div class="mm-calc__out" aria-live="polite">
+              <span class="mm-meta">Descale by</span>
+              <div class="mm-calc__result">9 Jan<small>2027</small></div>
+              <p class="mm-calc__explain">In <b>29 days</b>. At 3 drinks a day you reach the time limit before the brew limit.</p>
+              <dl class="mm-calc__sub">
+                <div><dt>Time limit, 8 weeks</dt><dd class="is-winner">9 Jan</dd></div>
+                <div><dt>Brew limit, 250 brews</dt><dd>6 Feb</dd></div>
+              </dl>
+            </div>
+            <div class="mm-calc__rule">
+              <a class="mm-chip" href="#">p. 12<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a>
+              <span class="mm-quote">Hard: <mark>Every 250 brews or 8 weeks, whichever comes first</mark></span>
+            </div>
+          </div>
+          <div class="mm-cite is-unverified">
+            <a class="mm-chip is-unverified" href="#">p. 12 <span class="mm-chip__miss">not found</span></a>
+            <span class="mm-cite__q">Filtered water stretches the interval by about a third. This isn't in the manual, so don't rely on it.</span>
+          </div>
+        </section>
+
+        <!-- TroubleshootTree -->
+        <section class="mm-section" id="other">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">Something else is wrong</h2>
+            <a class="mm-chip mm-chip--range" href="#">p. 17</a>
+          </div>
+          <div class="mm-tree">
+            <ol class="mm-tree__path">
+              <li><button class="mm-tree__crumb">Weak or slow coffee</button></li>
+              <li><button class="mm-tree__crumb">Wand flow is weak too</button></li>
+            </ol>
+            <div class="mm-tree__fix">
+              <div class="mm-tree__fix-head">
+                <span class="mm-tag mm-tag--accent">Likely cause</span>
+                <h3 class="mm-h3">Scale is restricting flow</h3>
+              </div>
+              <p>When both the brew group and the steam wand flow slowly, it's scale, not your grind. Clean the basket and screen, then descale.</p>
+              <div class="mm-cite"><a class="mm-chip" href="#">p. 17<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-cite__q mm-quote"><mark>Descale if both group and wand flow slowly.</mark></span></div>
+              <div class="mm-tree__actions">
+                <a class="mm-btn mm-btn--primary" href="#descale">Open the descale steps</a>
+                <button class="mm-btn mm-btn--quiet"><svg class="mm-icon"><use href="#i-undo"/></svg>Start over</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </article>
+
+    <form class="mm-change">
+      <div class="mm-change__box">
+        <span class="mm-change__label">Change it</span>
+        <input class="mm-change__input" placeholder="Add a reminder for the next descale">
+        <button class="mm-btn mm-btn--ink mm-btn--icon" aria-label="Apply change"><svg class="mm-icon"><use href="#i-send"/></svg></button>
+      </div>
+    </form>
+  </main>
+</div>
+
+<div class="mm-scrim"></div>
+<aside class="mm-drawer" role="dialog" aria-label="Source page">
+  <span class="mm-drawer__grab" aria-hidden="true"></span>
+  <header class="mm-drawer__head">
+    <div class="mm-drawer__title">Page 15 <span>of 18, Error codes</span></div>
+    <button class="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" aria-label="Previous page"><svg class="mm-icon"><use href="#i-left"/></svg></button>
+    <button class="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" aria-label="Next page"><svg class="mm-icon"><use href="#i-right"/></svg></button>
+    <button class="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" aria-label="Close"><svg class="mm-icon"><use href="#i-x"/></svg></button>
+  </header>
+  <div class="mm-drawer__scroll">
+    <div class="mm-drawer__pagewrap">
+      <img src="assets/pages/brew-p-15.png" alt="Page 15 of the Brewline C3 manual: error codes E1 to E5">
+      <span class="mm-hl" style="--x: 38.2%; --y: 34.3%; --w: 30.6%; --h: 4.9%"></span>
+    </div>
+  </div>
+  <footer class="mm-drawer__foot">
+    <div class="mm-drawer__status"><svg class="mm-icon"><use href="#i-check"/></svg>Quote found on page 15</div>
+    <blockquote class="mm-drawer__quote">Fill above MIN and press the tank down. During descale, press the flashing stage button to resume.</blockquote>
+    <div class="mm-drawer__nav">
+      <span class="mm-meta">Used by E4, What to do</span>
+      <button class="mm-btn mm-btn--sm"><svg class="mm-icon mm-icon--sm"><use href="#i-open"/></svg>Open the PDF here</button>
+    </div>
+  </footer>
+</aside>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbot or app · Manual Mode</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body class="mm-root">
+<!--sprite-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.5m0 2.6v.1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M12 7.5v5.5m0 3v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5m0-9v.1"/></symbol>
+  <symbol id="i-tip" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4v-17Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4.5 4v-4h-1.5v-10Z"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></symbol>
+</svg>
+<!--/sprite-->
+
+<header class="mm-bar">
+  <a class="mm-wordmark" href="home.html"><span class="mm-mark"></span><span class="mm-hide-sm">Manual Mode</span></a>
+  <nav class="mm-bar__crumbs" aria-label="Breadcrumb">
+    <span class="mm-bar__sep">/</span>
+    <strong>Brewline C3</strong>
+  </nav>
+  <span class="mm-bar__spacer"></span>
+  <button class="mm-toggle" role="switch" aria-checked="true"><span class="mm-toggle__track"></span>Ask a chatbot instead</button>
+</header>
+
+<main class="mm-compare">
+  <div class="mm-compare__ask">
+    <h1 class="mm-compare__q">The descale light on my Brewline C3 is blinking amber. What do I do?</h1>
+  </div>
+
+  <div class="mm-compare__cols">
+    <section>
+      <div class="mm-compare__colhead">
+        <h2>Chatbot</h2>
+        <p>Same model, same manual, plain text</p>
+      </div>
+      <div class="mm-chatanswer">
+        <p>A blinking amber descale light on the Brewline C3 means the machine has reached its descaling interval based on your water hardness setting. It doesn't mean the machine is broken, and you can finish your current drink, but you should descale within 48 hours.</p>
+        <p>Here's how to descale your machine:</p>
+        <ol>
+          <li>Finish brewing, switch off, and wait 15 minutes. Remove the portafilter and empty the drip tray.</li>
+          <li>Remove the water tank and take out the water filter. Keep it out for the whole procedure.</li>
+          <li>Pour 100 mL of Brewline liquid descaler into the empty tank and add 900 mL of cold drinking water.</li>
+          <li>Refit the tank and place a container of at least 1.5 L under both the brew group and the steam wand. Turn the steam dial to OFF.</li>
+          <li>Switch on. When ready, hold Double and Steam together for 5 seconds until the descale light turns solid amber.</li>
+          <li>Press Double to start. The solution stage takes about 18 minutes.</li>
+          <li>When Single flashes, rinse the tank three times, fill it to MAX with fresh water and press Single to start the rinse, which takes about 9 minutes.</li>
+        </ol>
+        <p>When all the lights turn solid white for 3 seconds, the cycle is complete and the reminder resets. Reinstall the filter and run one blank Double shot. Don't use vinegar or citric acid, and don't interrupt the cycle once it has started, or you'll need to start over with fresh solution. Let me know if you see an error code during the process!</p>
+        <div class="mm-chatanswer__tally"><span>No page references</span><span>Nothing to tick off</span><span>Steps 8 to 14 folded into one line</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="mm-compare__colhead">
+        <h2>Manual Mode</h2>
+        <p>The same answer, as something you can follow</p>
+      </div>
+      <article class="mm-app">
+        <div class="mm-stack">
+          <div class="mm-callout mm-callout--note">
+            <svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-info"/></svg>
+            <div>
+              <div class="mm-callout__title">Maintenance is due, not a fault</div>
+              Finish your drink. Descale within 48 hours; the reminder doesn't block brewing.
+              <div class="mm-callout__foot"><a class="mm-chip" href="#">p. 6<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><a class="mm-chip" href="#">p. 12<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+            </div>
+          </div>
+
+          <div class="mm-checklist__group">
+            <div class="mm-checklist__group-head"><h3 class="mm-h3">Have ready</h3><span><span class="mm-checklist__count">2 of 4</span><a class="mm-chip" href="#">p. 12<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></span></div>
+            <div class="mm-check" role="checkbox" aria-checked="true"><span class="mm-check__box"></span><span class="mm-check__text"><span>100 mL Brewline liquid descaler</span></span></div>
+            <div class="mm-check" role="checkbox" aria-checked="true"><span class="mm-check__box"></span><span class="mm-check__text"><span>900 mL cold drinking water</span></span></div>
+            <div class="mm-check" role="checkbox" aria-checked="false"><span class="mm-check__box"></span><span class="mm-check__text"><span>A container that holds at least 1.5 L</span></span></div>
+            <div class="mm-check" role="checkbox" aria-checked="false"><span class="mm-check__box"></span><span class="mm-check__text"><span>About 35 minutes</span></span></div>
+          </div>
+
+          <div class="mm-wizard">
+            <div class="mm-wizard__track" style="--mm-stage-cols: 7fr 7fr">
+              <div class="mm-wizard__stage is-active">
+                <div class="mm-wizard__stage-name"><span>Solution stage</span><span class="mm-num">0 of 7</span></div>
+                <div class="mm-wizard__segs"><span aria-current="step"></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              </div>
+              <div class="mm-wizard__stage">
+                <div class="mm-wizard__stage-name"><span>Rinse and reset</span><span class="mm-num">0 of 7</span></div>
+                <div class="mm-wizard__segs"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              </div>
+            </div>
+            <div class="mm-step">
+              <div class="mm-step__num">1<span class="mm-step__of">of 14</span></div>
+              <div class="mm-step__body">
+                <h3 class="mm-step__title">Cool and prepare</h3>
+                <p class="mm-step__text">Finish brewing, switch off, and wait <b>15 minutes</b>. Remove the portafilter. Empty the drip tray.</p>
+                <div class="mm-step__foot"><a class="mm-chip" href="#">p. 13<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+              </div>
+            </div>
+            <div class="mm-wizard__nav">
+              <span class="mm-wizard__upnext">Next: <b>Remove the filter</b></span>
+              <button class="mm-btn mm-btn--primary mm-btn--lg">Done, next step<svg class="mm-icon"><use href="#i-right"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+  </div>
+</main>
+</body>
+</html>

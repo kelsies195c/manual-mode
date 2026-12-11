@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Component states · Manual Mode</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+  /* Specimen-sheet layout only; not part of the product CSS. */
+  .sp { max-width: 1180px; margin: 0 auto; padding: var(--mm-space-8) var(--mm-space-7) var(--mm-space-12); }
+  .sp > h1 { margin-bottom: var(--mm-space-2); }
+  .sp > p { color: var(--mm-ink-3); margin-bottom: var(--mm-space-8); max-width: 70ch; }
+  .sp-group { display: grid; gap: var(--mm-space-4); margin-top: var(--mm-space-9); }
+  .sp-group > h2 { padding-bottom: var(--mm-space-3); border-bottom: 2px solid var(--mm-rule-strong); }
+  .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--mm-space-5); }
+  .sp-grid--wide { grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); }
+  .sp-cell { display: grid; gap: var(--mm-space-3); align-content: start; padding: var(--mm-space-5); border-radius: var(--mm-radius-card); background: var(--mm-sheet); box-shadow: var(--mm-shadow-sheet); }
+  .sp-cell > .mm-meta:first-child { color: var(--mm-ink-2); }
+  .sp-row { display: flex; flex-wrap: wrap; gap: var(--mm-space-3); align-items: center; }
+  .sp-static .mm-toast, .sp-static .mm-change { position: static; transform: none; margin: 0; }
+  @media (max-width: 760px) { .sp { padding: var(--mm-space-6) var(--mm-space-4); } .sp-grid, .sp-grid--wide { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body class="mm-root">
+<!--sprite-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.5m0 2.6v.1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M12 7.5v5.5m0 3v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5m0-9v.1"/></symbol>
+  <symbol id="i-tip" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4v-17Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4.5 4v-4h-1.5v-10Z"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></symbol>
+</svg>
+<!--/sprite-->
+
+<header class="mm-bar">
+  <a class="mm-wordmark" href="home.html"><span class="mm-mark"></span>Manual Mode</a>
+  <span class="mm-bar__sep">/</span>
+  <span class="mm-bar__crumbs"><strong>Component states</strong></span>
+</header>
+
+<main class="sp">
+  <h1 class="mm-h1">Component states</h1>
+  <p>Every component in its empty, streaming, interactive, done, unverified and error states. Class names map one to one onto components.css.</p>
+
+  <!-- PageChip ---------------------------------------------------------- -->
+  <section class="sp-group">
+    <h2 class="mm-h2">PageChip and quotes</h2>
+    <div class="sp-grid">
+      <div class="sp-cell">
+        <span class="mm-meta">Verified, hover or open, range</span>
+        <div class="sp-row">
+          <a class="mm-chip" href="#">p. 15<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a>
+          <a class="mm-chip is-active" href="#">p. 15<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a>
+          <a class="mm-chip mm-chip--range" href="#">pp. 13–14</a>
+        </div>
+        <p class="mm-quote">Quote: <mark>Every 250 brews or 8 weeks, whichever comes first</mark></p>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Pending (quote streaming), then verifying</span>
+        <div class="sp-row">
+          <a class="mm-chip is-pending" href="#">p. 13</a>
+          <a class="mm-chip is-verifying" href="#">p. 13<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a>
+        </div>
+        <p class="mm-meta">Verifying plays once: outline fills to ink, tick draws in (motion.md).</p>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Unverified: quote not found in the document</span>
+        <div class="mm-cite is-unverified">
+          <a class="mm-chip is-unverified" href="#">p. 12 <span class="mm-chip__miss">not found</span></a>
+          <span class="mm-cite__q">Filtered water stretches the interval by about a third.</span>
+        </div>
+        <p class="mm-quote is-unverified">Quote: <mark>use filtered water to extend intervals</mark></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Controls ------------------------------------------------------------ -->
+  <section class="sp-group">
+    <h2 class="mm-h2">Controls</h2>
+    <div class="sp-grid">
+      <div class="sp-cell">
+        <span class="mm-meta">Buttons</span>
+        <div class="sp-row">
+          <button class="mm-btn mm-btn--primary">Done, next step</button>
+          <button class="mm-btn mm-btn--ink">Choose a PDF</button>
+          <button class="mm-btn">Back</button>
+          <button class="mm-btn mm-btn--quiet">Start over</button>
+          <button class="mm-btn" disabled>Disabled</button>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Field: default, error</span>
+        <label class="mm-field"><span class="mm-field__label">Drinks per day</span><input class="mm-input" value="3"></label>
+        <label class="mm-field"><span class="mm-field__label">Last descale</span><input class="mm-input is-error" value="31 Nov 2026"><span class="mm-field__error">That date doesn't exist. Use a date like 14 Nov 2026.</span></label>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Segmented, toggle, tags</span>
+        <div class="mm-seg" role="group"><button aria-pressed="false">2</button><button aria-pressed="true">3</button><button aria-pressed="false">4</button><button aria-pressed="false">5</button></div>
+        <div class="sp-row">
+          <button class="mm-toggle" role="switch" aria-checked="false"><span class="mm-toggle__track"></span>Off</button>
+          <button class="mm-toggle" role="switch" aria-checked="true"><span class="mm-toggle__track"></span>On</button>
+        </div>
+        <div class="sp-row"><span class="mm-tag">Neutral</span><span class="mm-tag mm-tag--success">You can fix this</span><span class="mm-tag mm-tag--warning">Over cap</span><span class="mm-tag mm-tag--danger">Always call service</span><span class="mm-tag mm-tag--accent">Tier 2 city</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Callout ------------------------------------------------------------- -->
+  <section class="sp-group">
+    <h2 class="mm-h2">Callout</h2>
+    <div class="sp-grid">
+      <div class="mm-callout mm-callout--danger"><svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-stop"/></svg><div><div class="mm-callout__title">Any E9: unplug and call service</div>Never restart or tilt the machine. <div class="mm-callout__foot"><a class="mm-chip" href="#">p. 16<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div></div></div>
+      <div class="mm-callout mm-callout--warning"><svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-warn"/></svg><div><div class="mm-callout__title">Claims older than 90 days</div>Need Finance VP approval and may be denied.<div class="mm-callout__foot"><a class="mm-chip" href="#">p. 8<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div></div></div>
+      <div class="mm-callout mm-callout--tip"><svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-tip"/></svg><div><div class="mm-callout__title">Suggested first game</div>Use the clear-weather side of the reference card for rounds 1–2.<div class="mm-callout__foot"><a class="mm-chip" href="#">p. 6<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div></div></div>
+      <div class="mm-callout mm-callout--note"><svg class="mm-icon mm-icon--lg mm-callout__icon"><use href="#i-info"/></svg><div><div class="mm-callout__title">Golden rule</div>If a card contradicts the rulebook, follow the card.<div class="mm-callout__foot"><a class="mm-chip" href="#">p. 2<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div></div></div>
+    </div>
+  </section>
+
+  <!-- Domain components ----------------------------------------------------- -->
+  <section class="sp-group">
+    <h2 class="mm-h2">Domain components</h2>
+    <div class="sp-grid sp-grid--wide">
+      <div class="sp-cell">
+        <span class="mm-meta">TroubleshootTree: asking</span>
+        <div class="mm-tree">
+          <ol class="mm-tree__path"><li><button class="mm-tree__crumb">Weak or slow coffee</button></li></ol>
+          <div class="mm-tree__q">
+            <p class="mm-tree__ask">Open HOT WATER for a moment. Does the steam wand flow strongly?</p>
+            <div class="mm-tree__options">
+              <button class="mm-tree__option">Yes, strong flow<svg class="mm-icon"><use href="#i-right"/></svg></button>
+              <button class="mm-tree__option" aria-pressed="true">No, weak too<svg class="mm-icon"><use href="#i-right"/></svg></button>
+            </div>
+            <div class="mm-cite"><a class="mm-chip" href="#">p. 17<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-cite__q mm-quote">Isolation test</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">TroubleshootTree: leaf that needs service</span>
+        <div class="mm-tree__fix is-service">
+          <div class="mm-tree__fix-head"><span class="mm-tag mm-tag--danger">Call service</span><h3 class="mm-h3">Water under the machine with the tray dry</h3></div>
+          <p>Unplug it. An internal leak isn't something to fix yourself.</p>
+          <div class="mm-cite"><a class="mm-chip" href="#">p. 17<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">StepWizard: done</span>
+        <div class="mm-wizard is-done">
+          <div class="mm-wizard__track" style="--mm-stage-cols: 7fr 7fr">
+            <div class="mm-wizard__stage"><div class="mm-wizard__stage-name"><span>Solution stage</span><span class="mm-num">7 of 7</span></div><div class="mm-wizard__segs"><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span></div></div>
+            <div class="mm-wizard__stage"><div class="mm-wizard__stage-name"><span>Rinse and reset</span><span class="mm-num">7 of 7</span></div><div class="mm-wizard__segs"><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span><span class="is-done"></span></div></div>
+          </div>
+          <div class="mm-step">
+            <div class="mm-step__num"><svg class="mm-icon" style="width:40px;height:40px;stroke-width:2.5"><use href="#i-check"/></svg></div>
+            <div class="mm-step__body"><h3 class="mm-step__title">Descaled</h3><p class="mm-step__text">The reminder has reset. Run one blank Double shot before your next coffee.</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Checklist: group complete, unverified item</span>
+        <div class="mm-checklist__group is-complete">
+          <div class="mm-checklist__group-head"><h3 class="mm-h3">Each player takes</h3><span class="mm-checklist__count">3 of 3</span></div>
+          <div class="mm-check" role="checkbox" aria-checked="true"><span class="mm-check__box"></span><span class="mm-check__text"><span>1 boat, placed at Lantern Harbor</span></span><a class="mm-chip" href="#">p. 5<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+          <div class="mm-check" role="checkbox" aria-checked="true"><span class="mm-check__box"></span><span class="mm-check__text"><span>12 crew: 1 on the boat, 2 in reserve, 9 in supply</span></span><a class="mm-chip" href="#">p. 5<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a></div>
+          <div class="mm-check is-unverified" role="checkbox" aria-checked="true"><span class="mm-check__box"></span><span class="mm-check__text"><span>2 Spice to start</span></span><a class="mm-chip is-unverified" href="#">p. 5 <span class="mm-chip__miss">not found</span></a></div>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">CodeLookup: no match</span>
+        <div class="mm-search"><svg class="mm-icon mm-search__icon"><use href="#i-search"/></svg><input class="mm-input" value="E12"><span class="mm-search__count">0 matches</span></div>
+        <div class="mm-codes__empty">There's no E12 in this manual; its codes run E1 to E9. If the panel shows a two-digit code, Single flashes the tens digit and Double the units.</div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Calculator: empty</span>
+        <div class="mm-calc is-empty">
+          <div class="mm-calc__inputs"><div class="mm-field"><span class="mm-field__label">Red squares on the test strip</span><div class="mm-strip"><button>0</button><button>1</button><button>2</button><button>3</button><button>4</button></div></div></div>
+          <div class="mm-calc__out"><span class="mm-meta">Descale by</span><div class="mm-calc__result">–</div><p class="mm-calc__explain">Tap your strip result to see the date.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Streaming, errors ------------------------------------------------------ -->
+  <section class="sp-group">
+    <h2 class="mm-h2">Streaming and errors</h2>
+    <div class="sp-grid">
+      <div class="sp-cell">
+        <span class="mm-meta">Section streaming</span>
+        <section class="mm-section is-streaming" style="padding:0">
+          <div class="mm-section__head"><h2 class="mm-h2">Who approves it</h2><a class="mm-chip mm-chip--range is-pending" href="#">p. 8</a></div>
+          <span class="mm-streamline">Reading the approval thresholds</span>
+          <div><span class="mm-skel" style="width: 90%"></span><span class="mm-skel" style="width: 70%"></span></div>
+          <span class="mm-skel mm-skel--block"></span>
+        </section>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Status line: done, error</span>
+        <div class="mm-status is-done"><span class="mm-status__beat"></span><span><strong>Your app is ready.</strong> 4 parts, 31 of 32 quotes found.</span></div>
+        <div class="mm-status is-error"><span class="mm-status__beat"></span><span><strong>Part 3 didn't render.</strong> Rebuilding it once.</span></div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Not a manual</span>
+        <div class="mm-app-note">
+          <h3 class="mm-h3"><svg class="mm-icon"><use href="#i-page"/></svg>This reads like a novel, not a manual</h3>
+          <p>There are no steps, codes or rules to turn into an app. You can still read it here, with page search.</p>
+          <div class="sp-row"><button class="mm-btn mm-btn--ink">Open as a reader</button><button class="mm-btn mm-btn--quiet">Choose another PDF</button></div>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">App error</span>
+        <div class="mm-app-note is-error">
+          <h3 class="mm-h3"><svg class="mm-icon"><use href="#i-warn"/></svg>The app couldn't be built</h3>
+          <p>The model's answer didn't parse twice in a row. Your PDF is fine and nothing was saved.</p>
+          <div class="sp-row"><button class="mm-btn mm-btn--ink">Try again</button></div>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Drop zone: dragging over</span>
+        <div class="mm-drop is-dragover" style="min-height:0"><h2 class="mm-drop__title">Drop to build the app</h2><p class="mm-drop__hint">brewline-c3-manual.pdf, 18 pages</p></div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Drop zone: error</span>
+        <div class="mm-drop is-error" style="min-height:0">
+          <h2 class="mm-drop__title">This PDF has no text to read</h2>
+          <p class="mm-drop__error"><svg class="mm-icon"><use href="#i-warn"/></svg>It looks like a scan. Manual Mode reads text PDFs only. Export it again with selectable text, or choose another file.</p>
+          <button class="mm-btn mm-btn--primary">Choose another PDF</button>
+        </div>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Source drawer footer: quote not found</span>
+        <div class="mm-drawer__status is-unverified"><svg class="mm-icon"><use href="#i-x"/></svg>Quote not found on page 12</div>
+        <blockquote class="mm-drawer__quote" style="border-color: var(--mm-unverified)">Use filtered water to extend intervals.</blockquote>
+        <p class="mm-meta">Nothing on this page matches. The item stays in the app, greyed out, so you know not to rely on it.</p>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Your apps: empty</span>
+        <div class="mm-shelf is-empty">Apps you build are saved here and open instantly, without a rebuild.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Change it, toast -------------------------------------------------------- -->
+  <section class="sp-group sp-static">
+    <h2 class="mm-h2">Change it and save</h2>
+    <div class="sp-grid sp-grid--wide">
+      <div class="sp-cell">
+        <span class="mm-meta">Applying a change</span>
+        <form class="mm-change is-applying">
+          <div class="mm-change__box"><span class="mm-change__label">Change it</span><input class="mm-change__input" value="Make it for 4 players"><button class="mm-btn mm-btn--ink mm-btn--icon" aria-label="Apply"><svg class="mm-icon"><use href="#i-send"/></svg></button></div>
+          <div class="mm-change__note"><span class="mm-status__beat"></span>Changing 2 parts. Your ticks and turn are kept.</div>
+        </form>
+      </div>
+      <div class="sp-cell">
+        <span class="mm-meta">Revised part (margin bar) and toast</span>
+        <div class="mm-revised" style="margin-left: var(--mm-space-5)"><dl class="mm-facts"><div><dt>Active islands</dt><dd>All six islands</dd></div><div><dt>Starting coins</dt><dd>5 each</dd></div></dl></div>
+        <div class="mm-toast"><svg class="mm-icon"><use href="#i-check"/></svg>Saved to Your apps<button class="mm-btn mm-btn--sm">Undo</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
