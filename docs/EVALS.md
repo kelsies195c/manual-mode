@@ -39,6 +39,17 @@ Second pass (18 more live calls, 58 in all), on worksheet math and the speed-tab
 
 Remaining issues: The poker app's "Blinds per player count" calculator gives a number the rulebook doesn't state. 3 Highway Code quiz questions are not asked because their answer is not among their choices.
 
+## The filled W-4 (no model call for the checks, 2 live calls for the field list)
+
+The Interview's done screen now hands back the W-4 itself, filled in. The two examples above, answered in the ready-made app in headless Chrome and in Thorium 138, then downloaded; the downloaded file's fields read back with pdf.js in Node (`scripts/fill-check.sh values`) and page 1 rendered with pdftoppm (`docs/shots/fill-page1-example1.png`, `-example2.png`):
+
+| | Fields in the downloaded PDF | On the rendered page |
+|---|---|---|
+| Example 1 | c1_2 = on, f1_06 = 4,400, f1_07 = 500, f1_08 = 4,900, f1_09 = 1,200, f1_11 = 50 | 2(c) ticked, 3(a) $4,400, 3(b) $500, 3 $4,900, 4(a) $1,200, 4(c) $50; 4(b) blank ($0) |
+| Example 2 | f1_07 = 1,500, f1_08 = 1,500, f1_10 = 18,000 | 2(c) blank, 3(b) $1,500, 3 $1,500, 4(b) $18,000; 3(a), 4(a), 4(c) blank ($0) |
+
+How each line found its box, for the shipped program (no field keys in it): 6 of 7 by the line number printed before the box, 2(c) by the box at the end of its quote. With line numbers turned off (`NOTAG=1`), quote positions alone put 6 of 7 right and send 4(b) to the Deductions Worksheet's line 15 on page 4, because the shipped line cites that page. One live build with the field list (1 build + 1 follow-up): the model gave all 7 Outcomes the right key (c1_2, f1_06 to f1_11), the same boxes the other two ways pick. The ready-made W-4 app was not rebuilt: its lines already land in the right boxes. A printed copy of the W-4 with no fillable fields (`pdftocairo -pdf`) shows no download button (`docs/shots/fill-done-not-fillable-1440.png`).
+
 ## Summary
 
 | Metric (the three sample documents) | Before (baseline, 9 runs) | Round 1 (v6, 3 runs) | Round 2 (9 runs) | Target |

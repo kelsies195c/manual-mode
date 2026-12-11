@@ -262,6 +262,84 @@
 .mm-interview__box.is-on { color: var(--mm-ink); }
 .mm-interview__box.is-on .mm-interview__tick { border-color: var(--mm-ink); background: var(--mm-ink); color: var(--mm-ink-inverse); }
 
+/* -- The filled document (end of an Interview, FormWizard review) ---------- */
+
+.mm-filled {
+  display: grid;
+  min-width: 0;
+  gap: var(--mm-space-3);
+  padding: var(--mm-space-6);
+  border: 1px solid var(--mm-rule-strong);
+  border-radius: var(--mm-radius-card);
+  background: var(--mm-sheet);
+  box-shadow: var(--mm-shadow-lift);
+  animation: mm-step-in var(--mm-dur-enter) var(--mm-ease-print) both;
+}
+.mm-form__body > .mm-filled { padding: var(--mm-space-5); }
+.mm-filled__main { display: grid; gap: var(--mm-space-3); align-content: start; min-width: 0; }
+.mm-filled__title {
+  color: var(--mm-ink);
+  font-size: var(--mm-text-2xl);
+  font-weight: var(--mm-weight-heavy);
+  font-stretch: var(--mm-stretch-display);
+  line-height: var(--mm-leading-tight);
+  letter-spacing: var(--mm-tracking-title);
+}
+.mm-filled__sub { max-width: 64ch; color: var(--mm-ink-2); font-size: var(--mm-text-md); line-height: var(--mm-leading-text); }
+.mm-filled__actions { display: flex; flex-wrap: wrap; gap: var(--mm-space-3); margin-top: var(--mm-space-1); }
+.mm-filled__actions .mm-btn { text-decoration: none; white-space: normal; text-align: center; }
+.mm-filled__actions .mm-btn--primary { min-height: 56px; padding: 0 var(--mm-space-6); font-size: var(--mm-text-lg); }
+.mm-filled__actions .is-busy { opacity: 0.6; cursor: progress; }
+.mm-filled__private { display: flex; align-items: center; gap: var(--mm-space-2); color: var(--mm-success-ink); font-size: var(--mm-text-sm); font-weight: var(--mm-weight-semibold); }
+.mm-filled__preview { display: grid; gap: var(--mm-space-2); min-width: 0; max-width: 820px; margin: var(--mm-space-2) 0 0; }
+.mm-filled__sheet {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--mm-rule-2);
+  background: #fff;
+  box-shadow: 0 1px 0 var(--mm-rule), 0 12px 30px -18px rgba(27, 26, 23, 0.45);
+  transition: height var(--mm-dur-enter) var(--mm-ease-print);
+}
+.mm-filled__sheet:not(.is-ready) { min-height: 240px; background: var(--mm-sunken); }
+.mm-filled__page { position: absolute; top: 0; left: 0; transition: transform var(--mm-dur-enter) var(--mm-ease-print); }
+.mm-filled__page canvas { display: block; }
+.mm-filled__mark {
+  position: absolute;
+  border: 2px solid var(--mm-accent);
+  border-radius: 3px;
+  background: rgba(42, 68, 198, 0.07);
+  pointer-events: none;
+}
+.mm-filled__cap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mm-space-2) var(--mm-space-4); }
+.mm-filled__cap .mm-btn { text-decoration: none; }
+.mm-filled__left {
+  display: grid;
+  gap: var(--mm-space-2);
+  max-width: 820px;
+  padding: var(--mm-space-3) var(--mm-space-5);
+  border-left: 4px solid var(--mm-marker);
+  border-radius: 0 var(--mm-radius-control) var(--mm-radius-control) 0;
+  background: var(--mm-marker-tint);
+}
+.mm-filled__headline { color: var(--mm-ink); font-size: var(--mm-text-md); font-weight: var(--mm-weight-bold); line-height: var(--mm-leading-snug); }
+.mm-filled__todo { display: grid; gap: var(--mm-space-2); margin: 0; padding: 0; list-style: none; }
+.mm-filled__todo li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--mm-space-2); color: var(--mm-ink-2); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
+.mm-filled__todo li .mm-icon { margin-top: 3px; color: var(--mm-marker-ink); }
+.mm-filled__todo strong { color: var(--mm-ink); font-weight: var(--mm-weight-bold); }
+.mm-filled__todo li.is-optional { color: var(--mm-ink-3); }
+.mm-filled__missed { display: flex; gap: var(--mm-space-2); color: var(--mm-warning-ink); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
+.mm-filled__missed .mm-icon { flex: none; margin-top: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .mm-filled, .mm-filled__sheet, .mm-filled__page { animation: none; transition: none; }
+}
+@media (max-width: 760px) {
+  .mm-filled, .mm-form__body > .mm-filled { padding: var(--mm-space-4); }
+  .mm-filled__title { font-size: var(--mm-text-xl); }
+  .mm-filled__actions .mm-btn { width: 100%; }
+  .mm-filled__left { padding: var(--mm-space-3) var(--mm-space-4); }
+}
+
 /* -- BettingTracker -------------------------------------------------------- */
 
 .mm-bet { display: grid; gap: var(--mm-space-4); }
@@ -357,6 +435,7 @@
   .mm-interview__grid { grid-template-columns: minmax(0, 1fr); }
   .mm-interview__lines { position: static; }
   .mm-interview__card { grid-template-columns: 34px minmax(0, 1fr); padding: var(--mm-space-5) var(--mm-space-4) var(--mm-space-4) var(--mm-space-3); }
+  .mm-interview__card--done { grid-template-columns: minmax(0, 1fr); padding-left: var(--mm-space-4); }
   .mm-interview__num { font-size: var(--mm-text-2xl); }
   .mm-interview__num-in .mm-affix { width: 100%; }
   .mm-interview__num-in .mm-btn { width: 100%; }

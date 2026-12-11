@@ -74,7 +74,7 @@
       "description": "A form the document asks the user to fill (a claim, a request, a registration): fields with the document's limits, then a review with the summary and the FormRules that apply."
     },
     "Field": {
-      "signature": "Field(name: string, label: string, kind: \"text\" | \"number\" | \"date\" | \"select\" | \"yesno\", options?: string[], max?: number, unit?: string, page?: number, quote?: string, help?: string)",
+      "signature": "Field(name: string, label: string, kind: \"text\" | \"number\" | \"date\" | \"select\" | \"yesno\", options?: string[], max?: number, unit?: string, page?: number, quote?: string, help?: string, field?: string)",
       "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = a cap the document states for this amount for everyone (numbers only); a cap that depends on a category (a tier, a region) is a FormRule instead. name = identifier used in FormRule conditions. page/quote only when the field has a max or options from the document; plain inputs (name, date, description) have none. A date is only recorded, never computed."
     },
     "FormRule": {
@@ -98,7 +98,7 @@
       "description": "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
     },
     "Outcome": {
-      "signature": "Outcome(label: string, formula: string, page: number, quote: string, unit?: string, showIf?: string)",
+      "signature": "Outcome(label: string, formula: string, page: number, quote: string, unit?: string, showIf?: string, field?: string)",
       "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
     },
     "Quiz": {
@@ -587,6 +587,9 @@
             "type": "string"
           },
           "showIf": {
+            "type": "string"
+          },
+          "field": {
             "type": "string"
           }
         },
@@ -1211,6 +1214,9 @@
             "type": "string"
           },
           "help": {
+            "type": "string"
+          },
+          "field": {
             "type": "string"
           }
         },

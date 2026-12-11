@@ -38,6 +38,8 @@ To build your own apps (and use **Build it live**, **Change it** and **Ask a cha
 3. **Check**: every `PageChip` quote is matched against the extracted page text (case, accents, whitespace, punctuation and hyphenation are ignored; then a small edit budget; then sentence by sentence). Verified quotes get a solid chip; quotes that aren't in the document get a "not found in document" chip and their item is de-emphasized. Calculator constants and form limits must also appear on the cited page.
 4. **Use**: click a chip to open the page with the quote highlighted. "Change it" sends an incremental edit: only changed statements come back and are merged, so ticks and inputs are kept. "Save app" stores the program, its state and the PDF in IndexedDB; saved apps reopen with no model call. "Ask a chatbot instead" answers the same question with the same model, in plain Markdown, for comparison.
 
+5. **Hand back the document**: when the PDF is a fillable form (AcroForm), the end of the interview (and a form's review) gives back the real PDF with the answers in its own boxes: **Download your filled …**, **Open the PDF here**, a preview of the page drawn by pdf.js from the saved file, and what is left for the person in the form's words ("Add what only you can write in Step 1, then sign and date Step 5"). pdf.js fills a copy in the browser; nothing is uploaded. Field names in real forms are opaque (`f1_06`), so each line finds its box by what the page prints: its line number right before a box ("3(a) $"), else the field key the model picked from the field list it was given, else a field with the same printed label, else the box at the end of the line's cited quote. A PDF without fillable fields shows no button.
+
 If the finished program doesn't parse (no root, missing references, dropped components), the app retries once and tells the model what was wrong.
 
 ## Run it
@@ -101,7 +103,9 @@ Styles: the design system in `design/` (`tokens.css`, `components.css`, bundled 
 ```
 src/app/api/build     streaming app builder (new apps and incremental edits)
 src/app/api/chat      plain chatbot answer, for comparison
-src/lib/pdf.ts        pdf.js ingest and page rendering
+src/lib/pdf.ts        pdf.js ingest, page rendering, filling a form copy
+src/lib/form-fields.ts  a fillable PDF's fields with the words printed next to each
+src/lib/fill.ts       which answer goes into which field, and what is left to fill by hand
 src/lib/verify.ts     quote matching
 src/lib/expr.ts       safe formula evaluator
 src/lib/prompt.ts     system prompt
@@ -109,7 +113,8 @@ src/lib/library.tsx   OpenUI component library
 src/components/       Home, Workspace (build + app view), SourceDrawer, PagesColumn, ChatPanel, blocks/
 scripts/shots.mjs     drives the app in headless Chrome and saves screenshots (dev tool)
 scripts/check-quotes.mts  re-checks a saved program's quotes against a PDF (dev tool)
+scripts/fill-check.sh     lists a PDF's fields, fills it from a program's Interview, reads a filled PDF's values (dev tool)
 scripts/prebuild.mts  builds and checks the ready-made sample apps in public/prebuilt/
 ```
 
-Limits: text PDFs only (no OCR). Everything runs locally; there is no account or cloud sync.
+Limits: text PDFs only (no OCR). Filling covers text fields, checkboxes and radio buttons of AcroForm PDFs (not XFA-only forms); a zero amount or an unticked box is left blank. Everything runs locally; there is no account or cloud sync.

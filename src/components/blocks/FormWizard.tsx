@@ -4,7 +4,7 @@
 // that caps an amount says by how much the entry is over and what is paid; the review lists only
 // the rules that apply, and adds up the money fields when there are several.
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { tryEvaluate, type Value } from "@/lib/expr";
 import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { numOr, strings, subs, text } from "@/lib/sub";
@@ -16,6 +16,8 @@ import { devNote, formatAmount, isMoney, unitLeads } from "@/lib/format";
 import { useEffect } from "react";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites, useWeak } from "./Cite";
+import { FilledDoc } from "./FilledDoc";
+import type { FillLine } from "@/lib/fill";
 
 interface FieldP {
   name?: unknown;
@@ -27,6 +29,7 @@ interface FieldP {
   page?: unknown;
   quote?: unknown;
   help?: unknown;
+  field?: unknown;
 }
 interface RuleP {
   when?: unknown;
@@ -117,6 +120,17 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
     ...triggered.map((r) => `• ${text(r.message)} (p. ${text(r.page)})`),
   ].join("\n");
 
+  // What goes into the PDF when it is a fillable form: each answer, a choice ticks the box printed with its words.
+  const fill: FillLine[] = list.map((f) => {
+    const kind = text(f.kind);
+    const raw = values[varName(f.name)] ?? "";
+    const value = raw === "" ? null : kind === "number" ? Number(raw) : kind === "yesno" ? raw === "yes" : raw;
+    return { label: text(f.label), value, page: numOr(f.page), quote: text(f.quote), field: text(f.field) || undefined, choice: kind === "select" };
+  });
+  const fillKey = JSON.stringify(fill);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fillLines = useMemo(() => fill, [fillKey]);
+
   // Consecutive number fields with a backed limit are drawn as one table of amounts against caps.
   const runs: { limits: boolean; fields: FieldP[] }[] = [];
   for (const f of list) {
@@ -192,6 +206,7 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
         ) : (
           <>
             <div className="mm-form__body">
+              <FilledDoc title={title} lines={fillLines} />
               <dl className="mm-form__summary">
                 {list.map((f, i) => {
                   const v = values[varName(f.name)];

@@ -8,4 +8,5 @@ node_modules/
 *.tsbuildinfo
 next-env.d.ts
 /public/pdf.worker.min.mjs
+/public/pdf-fonts/
 /public/samples/*.pdf
