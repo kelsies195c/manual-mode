@@ -6,7 +6,7 @@
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildApp, friendlyWhy, RetryableError } from "@/lib/build-client";
+import { buildApp, friendlyWhy, RetryableError, type BuildPhase } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { library } from "@/lib/library";
@@ -103,6 +103,10 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   // (an edit can add one), so before an edit it gets the current state, not the state at open.
   const [initialState, setInitialState] = useState<Record<string, unknown> | undefined>(source.kind === "saved" ? source.app.state : undefined);
   const abort = useRef<AbortController | null>(null);
+  // The end of a new build: what the server says it is doing, and when the app last grew (a long
+  // quiet stretch after the last part is the server checking the app, not a hang).
+  const [tail, setTail] = useState<BuildPhase | null>(null);
+  const grewAt = useRef(0);
   const firstComponentAt = useRef<number | null>(source.kind === "new" ? null : 0);
   const buildStart = useRef(0);
 
@@ -188,6 +192,8 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
     setStartedAt(Date.now());
     setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
     setPhase({ kind: "building", edit });
+    setTail(null);
+    grewAt.current = Date.now();
     setRevised({ sections: new Set(), parts: new Set() });
     if (!edit) {
       setProgram("");
@@ -199,10 +205,15 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
         base: opts.base,
         request: opts.request,
         signal: ctrl.signal,
-        onPartial: (p) => setProgram(p),
+        onPartial: (p) => {
+          if (p !== programRef.current) grewAt.current = Date.now();
+          setProgram(p);
+        },
+        onPhase: edit ? undefined : setTail,
         onFirstToken: (ms) => setStats((s) => ({ ...s, firstToken: ms })),
         onRetry: (why) => {
           setPhase({ kind: "building", edit, retry: why });
+          setTail(null);
           firstComponentAt.current = edit ? 0 : null;
           if (!edit) setProgram("");
         },
@@ -540,11 +551,16 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   // Example requests that fit this app (its kind, its tools, what its document talks about).
   const docText = useMemo(() => doc?.pages.map((p) => p.text).join("\n") ?? "", [doc]);
   const hints = useMemo(() => (program ? { change: changeHint(program, kind, docText), ask: askHint(program, kind) } : null), [program, kind, docText]);
+  // Every listed part is written and nothing has arrived for a few seconds: the server is checking
+  // the finished app against the document (and may be adding what it missed).
+  const allWritten = streamingNew && listed.length > 0 && writtenCount >= listed.length;
+  const quiet = allWritten && !tail && now - grewAt.current > 3000;
+  const tailNote = streamingNew ? tailText(tail, quiet, citeStats) : null;
   const chrome: AppChrome = useMemo(
     () => ({
       building: streamingNew,
       partsTotal: listed.length,
-      streamingSection: streamingNew ? Math.max(0, writtenCount - 1) : null,
+      streamingSection: streamingNew && !tailNote ? Math.max(0, writtenCount - 1) : null,
       sectionPages: citeStats.sectionPages,
       revisedSections: revised.sections,
       revisedParts: revised.parts,
@@ -559,7 +575,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
       goHome: onHome,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [streamingNew, listed.length, writtenCount, citeStats.sectionPages, revised, focus, spot, onShape, kind, railEl, tabsEl, title, onHome],
+    [streamingNew, !tailNote, listed.length, writtenCount, citeStats.sectionPages, revised, focus, spot, onShape, kind, railEl, tabsEl, title, onHome],
   );
 
   const elapsed = startedAt ? Math.max(0, (building ? now : Date.now()) - startedAt) / 1000 : 0;
@@ -573,7 +589,21 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const pagesForColumn = doc?.pages ?? readPages;
   const total = doc?.pageCount ?? (phase.kind === "reading" ? phase.total : 0);
   const progress =
-    phase.kind === "reading" ? (phase.total ? (phase.done / phase.total) * 15 : 2) : streamingNew ? 15 + (80 * Math.max(0, writtenCount - 0.5)) / Math.max(1, listed.length || 4) : 100;
+    phase.kind === "reading"
+      ? phase.total
+        ? (phase.done / phase.total) * 15
+        : 2
+      : streamingNew
+        ? tail
+          ? tail.step === "checking"
+            ? 86
+            : tail.step === "adding"
+              ? Math.min(95, 88 + (tail.added ?? 0))
+              : 97
+          : quiet
+            ? Math.min(92, 86 + (now - grewAt.current) / 4000)
+            : 15 + (70 * Math.max(0, writtenCount - 0.5)) / Math.max(1, listed.length || 4)
+        : 100;
 
   // The lit page's band: where the quote sits, in % of the page.
   const band = useMemo(() => {
@@ -602,7 +632,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
                 <span className="mm-bar__sep mm-hide-sm" aria-hidden="true">
                   /
                 </span>
-                <BuildStatus phase={phase} docName={docName} elapsed={elapsed} part={writtenCount} parts={listed.length} citing={lit?.page ?? null} waiting={stats.firstToken == null && elapsed > 12} />
+                <BuildStatus phase={phase} docName={docName} elapsed={elapsed} part={writtenCount} parts={listed.length} citing={lit?.page ?? null} waiting={stats.firstToken == null && elapsed > 12} tail={tailNote} />
               </>
             ) : (
               <nav className="mm-bar__crumbs" aria-label="Breadcrumb">
@@ -762,6 +792,11 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
               ) : (phase.kind === "reading" || streamingNew) ? (
                 <SkeletonApp reading={phase.kind === "reading"} />
               ) : null}
+              {program && tailNote ? (
+                <p className="mm-streamline mm-build__tail" role="status">
+                  {tailNote}
+                </p>
+              ) : null}
               {view === "app" && program && (phase.kind === "ready" || phase.kind === "building" || (phase.kind === "error" && phase.edit)) ? (
                 <form className={`mm-change${editing ? " is-applying" : ""}${phase.kind === "error" && phase.edit ? " is-error" : ""}${live === false ? " is-locked" : ""}`} onSubmit={onChange}>
                   <div className="mm-change__box">
@@ -824,7 +859,20 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   );
 }
 
-function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: { phase: Phase; docName: string; elapsed: number; part: number; parts: number; citing: number | null; waiting: boolean }) {
+/** The status line's words for the end of a build (null while parts are still being written). */
+function tailText(tail: BuildPhase | null, quiet: boolean, cites: { verified: number; total: number }): string | null {
+  const found = cites.total ? `, ${cites.verified} of ${cites.total} quotes found` : "";
+  if (tail?.step === "checking") return `Checking the app against the document${found}`;
+  if (tail?.step === "adding") {
+    const what = tail.gaps ? `Filling ${tail.gaps === 1 ? "1 gap" : `${tail.gaps} gaps`} the first pass left` : "Adding rows the first pass missed";
+    return tail.added ? `${what}, ${tail.added} ${tail.added === 1 ? "row" : "rows"} written` : what;
+  }
+  if (tail?.step === "finishing") return "Final checks";
+  if (quiet) return `Checking the app against the document${found}`;
+  return null;
+}
+
+function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, tail }: { phase: Phase; docName: string; elapsed: number; part: number; parts: number; citing: number | null; waiting: boolean; tail?: string | null }) {
   let head: string;
   let rest: React.ReactNode = null;
   let count: React.ReactNode = null;
@@ -835,7 +883,11 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: 
   } else if (phase.kind === "building") {
     head = phase.retry ? "Trying once more" : "Building your app";
     rest = <span className="mm-hide-sm"> from {docName}</span>;
-    count = parts ? (
+    count = tail ? (
+      <span className="mm-status__count mm-status__count--tail" key={tail.split(",")[0]}>
+        {tail}
+      </span>
+    ) : parts ? (
       <span className="mm-status__count">
         Part {Math.max(1, part)} of {parts}
         {citing ? <span className="mm-hide-sm">, citing page {citing}</span> : null}
@@ -852,7 +904,7 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: 
     head = "Your app is ready";
   }
   return (
-    <div className={`mm-status${cls}`} role="status" aria-live="polite">
+    <div className={`mm-status${cls}${tail && phase.kind === "building" ? " has-tail" : ""}`} role="status" aria-live="polite">
       <span className="mm-status__beat" aria-hidden="true" />
       <span className="mm-status__text">
         <strong>{head}</strong>

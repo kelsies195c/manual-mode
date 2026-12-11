@@ -683,3 +683,12 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
 .mm-part__mark--spot.is-closest { background: var(--mm-sheet-2); color: var(--mm-ink-2); box-shadow: inset 0 0 0 1px var(--mm-rule-2); }
 .mm-part.is-spot:has(.is-closest)::before { opacity: 0.45; }
 .mm-rules__pinned { margin: calc(var(--mm-space-2) * -1) 0 var(--mm-space-1); }
+
+/* The end of a build: what the server is doing once every part is written. */
+.mm-status__count--tail { overflow: hidden; min-width: 0; text-overflow: ellipsis; animation: mm-step-in var(--mm-dur-enter) var(--mm-ease-print) both; }
+.mm-build__tail { margin: var(--mm-space-5) 0 0; }
+@media (max-width: 760px) {
+  /* Phones: the end-of-build step replaces "Building your app" and may take two short lines. */
+  .mm-status.has-tail .mm-status__text { display: none; }
+  .mm-status.has-tail .mm-status__count--tail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: var(--mm-text-xs); line-height: 1.25; }
+}
