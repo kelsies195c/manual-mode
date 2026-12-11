@@ -1,0 +1,23 @@
+/* TroubleshootTree */
+.mm-tree__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mm-tree__ask { font-weight: 600; color: var(--mm-ink-2); }
+.mm-tree__options { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mm-tree__option { display: flex; align-items: center; gap: 8px; }
+.mm-tree__pick {
+  flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left;
+  padding: 12px 14px; border: 1px solid var(--mm-line-strong); border-radius: var(--mm-radius-sm); background: var(--mm-paper); cursor: pointer;
+}
+.mm-tree__pick:hover { border-color: var(--mm-accent); background: var(--mm-accent-soft); }
+.mm-tree__symptom { font-weight: 600; }
+.mm-tree__count { color: var(--mm-muted); font-size: 13px; white-space: nowrap; }
+.mm-tree__walk { display: grid; gap: 12px; }
+.mm-tree__crumbs { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--mm-muted); }
+.mm-tree__crumbs span:first-child { font-weight: 700; color: var(--mm-ink); }
+.mm-tree__crumbs span + span::before { content: "›"; margin-right: 8px; }
+.mm-tree__cause { display: grid; gap: 10px; padding: 14px; border-radius: var(--mm-radius-sm); background: var(--mm-paper); border: 1px solid var(--mm-line); }
+.mm-tree__cause-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mm-tree__cause h4 { font-size: 18px; }
+.mm-tree__fix { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+.mm-tree__end { display: grid; gap: 10px; padding: 14px; border-radius: var(--mm-radius-sm); }
+.mm-tree__end--ok { background: var(--mm-ok-soft); }
+.mm-tree__end--stuck { background: var(--mm-warn-soft); }

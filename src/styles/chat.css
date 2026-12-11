@@ -1,0 +1,8 @@
+/* "Ask a chatbot instead" */
+.mm-chat { max-width: 760px; margin: 0 auto; display: grid; gap: 14px; }
+.mm-chat__note { color: var(--mm-muted); font-size: 14px; }
+.mm-chat__form { display: flex; gap: 8px; }
+.mm-chat__q { justify-self: end; max-width: 80%; padding: 10px 14px; border-radius: 14px 14px 2px 14px; background: var(--mm-ink); color: var(--mm-paper); }
+.mm-chat__a { display: grid; gap: 10px; padding: 14px 16px; border-radius: 14px 14px 14px 2px; background: var(--mm-surface); border: 1px solid var(--mm-line); }
+.mm-chat__a ul, .mm-chat__a ol { margin: 0; padding-left: 22px; }
+.mm-chat__a code { font-family: var(--mm-font-mono); font-size: 0.9em; background: var(--mm-sunk); padding: 1px 4px; border-radius: 3px; }

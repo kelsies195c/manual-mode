@@ -1,0 +1,138 @@
+"use client";
+// One app build (or edit) from the browser: stream the reply, show finished statements as they
+// arrive, check the finished program with the OpenUI parser, and retry once with what was wrong.
+
+import { createParser, mergeStatements } from "@openuidev/react-lang";
+import { library } from "./library";
+import type { DocData } from "./pdf";
+import { adoptSections, completeStatements, extractProgram, STREAM_ERROR } from "./program-text";
+
+export class RetryableError extends Error {}
+
+const parser = createParser(library.toJSONSchema(), "ManualApp");
+
+export interface Check {
+  ok: boolean;
+  why: string | null;
+  warnings: string[];
+  statements: number;
+}
+
+/** Is a finished program usable? Problems big enough to be worth one more model call are fatal. */
+export function checkProgram(program: string): Check {
+  const r = parser.parse(program);
+  const warnings = [...r.meta.errors.map((e) => e.message), ...r.meta.unresolved.map((u) => `"${u}" is referenced but never defined`)];
+  const sections = (r.root?.props as { sections?: unknown[] } | undefined)?.sections?.filter(Boolean) ?? [];
+  let why: string | null = null;
+  if (!r.root) why = "there was no root = ManualApp(...) statement, or it did not parse";
+  else if (!sections.length) why = "ManualApp has no Sections that could be shown";
+  else if (r.meta.unresolved.length >= 3) why = `these names are used but never defined: ${r.meta.unresolved.slice(0, 8).join(", ")}`;
+  else if (r.meta.errors.length >= 3) why = `components were dropped: ${r.meta.errors.slice(0, 4).map((e) => e.message).join(" | ")}`;
+  return { ok: !why, why, warnings, statements: r.meta.statementCount };
+}
+
+export function docPayload(doc: DocData) {
+  return { name: doc.name, pages: doc.pages.map((p) => ({ n: p.n, text: p.text, scanned: p.scanned })) };
+}
+
+export interface BuildOptions {
+  doc: DocData;
+  /** the app being changed; the reply is a patch merged into it */
+  base?: string | null;
+  request?: string;
+  signal?: AbortSignal;
+  /** finished statements so far (merged into base for edits) */
+  onPartial?: (program: string) => void;
+  onFirstToken?: (ms: number) => void;
+  onRetry?: (why: string) => void;
+}
+
+export interface BuildResult {
+  program: string;
+  retried: boolean;
+  warnings: string[];
+  ms: number;
+}
+
+export async function buildApp(o: BuildOptions): Promise<BuildResult> {
+  const base = o.base ?? "";
+  const t0 = performance.now();
+  const attempt = async (retry?: string): Promise<{ program: string; warnings: string[] }> => {
+    const res = await fetch("/api/build", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ doc: docPayload(o.doc), current: base || undefined, request: o.request || undefined, retry, test: testMode() }),
+      signal: o.signal,
+    });
+    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Something went wrong.");
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let raw = "";
+    let frame = 0;
+    let first = false;
+    const flush = () => {
+      frame = 0;
+      const done = completeStatements(extractProgram(raw));
+      o.onPartial?.(base ? (done ? mergeStatements(base, done) : base) : done);
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      raw += decoder.decode(value, { stream: true });
+      if (!first && raw.trim()) {
+        first = true;
+        o.onFirstToken?.(performance.now() - t0);
+      }
+      if (raw.includes(STREAM_ERROR)) break;
+      if (!frame && o.onPartial) frame = requestAnimationFrame(flush);
+    }
+    if (frame) cancelAnimationFrame(frame);
+    if (raw.includes(STREAM_ERROR))
+      throw new RetryableError(raw.includes(`${STREAM_ERROR}timeout`) ? "the model took too long to answer" : "the model stopped in the middle of its reply");
+    const patch = extractProgram(raw);
+    const program = adoptSections(base ? mergeStatements(base, patch) : patch);
+    if (base && !patch.trim()) return { program: base, warnings: ["the edit changed nothing"] };
+    const check = checkProgram(program);
+    if (!check.ok) throw new RetryableError(check.why ?? "the app did not parse");
+    return { program, warnings: check.warnings };
+  };
+  try {
+    const r = await attempt();
+    return { ...r, retried: false, ms: performance.now() - t0 };
+  } catch (err) {
+    if (o.signal?.aborted || !(err instanceof RetryableError)) throw err;
+    console.info(`[manual-mode] retrying once: ${err.message}`);
+    o.onRetry?.(err.message);
+    const r = await attempt(err.message);
+    return { ...r, retried: true, ms: performance.now() - t0 };
+  }
+}
+
+export async function askChat(doc: DocData, question: string, onText: (t: string) => void, signal?: AbortSignal) {
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ doc: docPayload(doc), question }),
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Something went wrong.");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    onText(text);
+  }
+  return text;
+}
+
+/** Development aid: localStorage "mm-test" = "broken" makes the server send a broken first reply. */
+function testMode(): string | undefined {
+  try {
+    return process.env.NODE_ENV !== "production" ? (localStorage.getItem("mm-test") ?? undefined) : undefined;
+  } catch {
+    return undefined;
+  }
+}

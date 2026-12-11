@@ -1,0 +1,10 @@
+/* CodeLookup and RuleLookup */
+.mm-lookup__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; }
+.mm-code { display: flex; align-items: flex-start; gap: 12px; padding: 10px; border-radius: var(--mm-radius-sm); border: 1px solid var(--mm-line); background: var(--mm-paper); }
+.mm-code__code { flex: none; min-width: 52px; padding: 4px 8px; border-radius: 4px; background: var(--mm-ink); color: var(--mm-paper); font: 700 15px/1.2 var(--mm-font-mono); text-align: center; }
+.mm-code__body { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.mm-code__body p { color: var(--mm-ink-2); font-size: 15px; }
+.mm-rule { border: 1px solid var(--mm-line); border-radius: var(--mm-radius-sm); background: var(--mm-paper); }
+.mm-rule summary { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px; cursor: pointer; font-weight: 600; }
+.mm-rule__topic { flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mm-accent); }
+.mm-rule__a { display: grid; gap: 8px; padding: 0 12px 12px; color: var(--mm-ink-2); }
