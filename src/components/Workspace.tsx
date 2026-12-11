@@ -16,7 +16,7 @@ import { findPart } from "@/lib/search";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
-import { newId, saveApp, type SavedApp } from "@/lib/store";
+import { deleteApp, newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
 import { ChatPanel } from "./ChatPanel";
@@ -61,13 +61,17 @@ interface CiteEntry {
   section: number | null;
 }
 
-export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onHome: () => void; onSaved?: (id: string) => void }) {
+export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: WorkSource; onHome: () => void; onSaved?: (id: string) => void; onUnsaved?: () => void }) {
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const bytes = useRef<ArrayBuffer | null>(source.kind === "saved" ? null : source.bytes);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [program, setProgram] = useState<string>(source.kind === "saved" ? adoptSections(source.app.program) : source.kind === "prebuilt" ? adoptSections(source.prebuilt.program) : "");
+  const programRef = useRef(program);
+  programRef.current = program;
+  const docRef = useRef(doc);
+  docRef.current = doc;
   const [phase, setPhase] = useState<Phase>(source.kind === "new" ? { kind: "reading", done: 0, total: 0 } : { kind: "ready" });
   const [stats, setStats] = useState<Stats>({ firstToken: null, firstComponent: null, total: null, retried: false, edit: false });
   const [startedAt, setStartedAt] = useState<number>(0);
@@ -268,13 +272,43 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
           setPhase({ kind: "error", message: "It looks like a scan. Manual Mode reads text PDFs only. Export it again with selectable text, or choose another file.", edit: false, why: "notext" });
           return;
         }
-        void run(d, { request: source.request }).then((r) => {
-          if (r && alive)
-            setToast(
-              r.dropped
-                ? { text: `Your app is ready. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true }
-                : { text: `Your app is ready, built in ${secs(r.ms)}.`, ready: true },
-            );
+        void run(d, { request: source.request }).then(async (r) => {
+          if (!r || !alive) return;
+          // A finished build is saved at once (a reload or Back never loses it); the toast can undo that.
+          const id = newId();
+          setSavedId(id);
+          savedIdRef.current = id;
+          try {
+            await persist(id, { program: r.program, doc: d });
+          } catch {
+            setSavedId(null);
+            setSaving("idle");
+            setToast({ text: `Your app is ready, built in ${secs(r.ms)}. It couldn’t be saved: use Save app to try again.`, info: true, long: true });
+            return;
+          }
+          if (!alive) return;
+          onSaved?.(id);
+          // Save again once the quotes are checked, so the shelf shows them.
+          setTimeout(() => savedIdRef.current === id && void persist(id), 1500);
+          const unsave = {
+            label: "Unsave",
+            run: () => {
+              if (autosave.current) clearTimeout(autosave.current);
+              autosave.current = null;
+              flush.current = null;
+              savedIdRef.current = null;
+              setSavedId(null);
+              setSaving("idle");
+              void deleteApp(id);
+              onUnsaved?.();
+              setToast({ text: "Removed from Your apps. Save app keeps it again.", info: true });
+            },
+          };
+          setToast(
+            r.dropped
+              ? { text: `Your app is ready and saved to Your apps. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true, long: true, action: unsave }
+              : { text: `Your app is ready, built in ${secs(r.ms)}, and saved to Your apps.`, ready: true, long: true, action: unsave },
+          );
         });
       } catch {
         if (alive) setPhase({ kind: "error", message: "Is it password-protected or damaged? Try another copy of the file.", edit: false, why: "open" });
@@ -345,8 +379,6 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
 
   // Compare: open the part of the app that answers the same question (most shared words over
   // section titles, part titles, item labels and quotes) and point at it.
-  const programRef = useRef(program);
-  programRef.current = program;
   const showRelevantPart = useCallback((question: string) => {
     const hit = findPart(programRef.current, question);
     if (!hit) return;
@@ -377,8 +409,12 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   // The trust numbers are read when the save happens (an edit re-registers every citation).
   const trustRef = useRef<{ found: number; total: number } | undefined>(source.kind === "saved" ? source.app.trust : undefined);
   if (citeStats.total) trustRef.current = { found: citeStats.verified, total: citeStats.total };
+  const savedIdRef = useRef(savedId);
+  savedIdRef.current = savedId;
   const persist = useCallback(
-    async (id: string) => {
+    async (id: string, now?: { program: string; doc: DocData }) => {
+      const doc = now?.doc ?? docRef.current;
+      const program = now?.program ?? programRef.current;
       if (!doc || !bytes.current || !program) return;
       setSaving("saving");
       const t = Date.now();
@@ -398,7 +434,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
       });
       setSaving("saved");
     },
-    [doc, program, source],
+    [source],
   );
   const onSave = async () => {
     if (saving === "saved" && savedId) return;
