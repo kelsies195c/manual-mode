@@ -142,6 +142,17 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
     </button>
   );
   const shelfFirst = phone && !!apps?.length;
+  // Two saves of the same app get told apart: the older ones are numbered by when they were made.
+  const copyNo = new Map<string, number>();
+  if (apps) {
+    const seen = new Map<string, number>();
+    for (const a of [...apps].sort((x, y) => x.updatedAt - y.updatedAt)) {
+      const k = `${a.title}|${a.docName}`;
+      seen.set(k, (seen.get(k) ?? 0) + 1);
+      copyNo.set(a.id, seen.get(k) as number);
+    }
+    for (const a of apps) if ([...apps].filter((b) => b.title === a.title && b.docName === a.docName).length < 2) copyNo.delete(a.id);
+  }
 
   const shelf =
     apps === null ? null : !apps.length ? (
@@ -153,14 +164,17 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
             <button type="button" className="mm-shelf__item" onClick={() => void openSaved(a)}>
               <span className="mm-shelf__thumb">{a.thumb ? <img src={a.thumb} alt="" /> : null}</span>
               <span className="mm-shelf__who">
-                <span className="mm-shelf__name">{a.title}</span>
+                <span className="mm-shelf__name">
+                  {a.title}
+                  {copyNo.has(a.id) ? <span className="mm-shelf__copy">{` (${copyNo.get(a.id)})`}</span> : null}
+                </span>
                 <span className="mm-meta">{a.docName}</span>
               </span>
               <span className="mm-shelf__parts">{a.parts?.length ? a.parts.join(", ") : `${a.pages} pages`}</span>
               <span className="mm-shelf__trust">
-                {a.trust ? (
+                {a.trust?.total ? (
                   <>
-                    <Icon name="check" className="mm-icon--sm mm-icon--verified" />
+                    <Icon name={a.trust.found / a.trust.total >= 0.8 ? "check" : "warn"} className={`mm-icon--sm${a.trust.found / a.trust.total >= 0.8 ? " mm-icon--verified" : " mm-icon--low"}`} />
                     <span>{`${a.trust.found} of ${a.trust.total} quotes found`}</span>
                   </>
                 ) : null}
