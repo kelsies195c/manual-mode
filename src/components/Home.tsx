@@ -97,6 +97,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
     if (!f) return;
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError({ title: "That isn’t a PDF", text: "Manual Mode reads PDF files with selectable text. Choose a .pdf file." });
     if (f.size > MAX_BYTES) return setError({ title: "That PDF is too big", text: "It’s over 40 MB. Try the chapter you need, or a smaller export." });
+    if (live === false) return setError({ title: "Building a new app needs a model key", text: "This server has no model key, so a new PDF can’t be built here. Open a ready-made sample app below, or add a key (see the README)." });
     onOpen({ kind: "new", name: f.name, bytes: await f.arrayBuffer(), request: focus.trim() || undefined });
   };
 

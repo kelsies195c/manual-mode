@@ -14,7 +14,7 @@ import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
 import { findPart } from "@/lib/search";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
-import { builtLabel, builtOn, type Prebuilt } from "@/lib/prebuilt";
+import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
@@ -83,6 +83,17 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   const [skipped, setSkipped] = useState<string[]>([]);
   // Parts of the last build that couldn't be built (the rest of the app is kept and can be saved).
   const [dropped, setDropped] = useState(0);
+  // Does the server have a model key? Without one, Change it and the chatbot say so up front.
+  const [live, setLive] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchLive().then((l) => alive && setLive(l));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // A ready-made app the reader changed is no longer the one built earlier.
+  const [edited, setEdited] = useState(false);
   const [toast, setToast] = useState<{ text: string; info?: boolean; long?: boolean; ready?: boolean; action?: { label: string; run: () => void } } | null>(null);
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
   const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
@@ -429,6 +440,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     if (r) {
       setChange("");
       if (r.program === before) return setToast({ text: "Nothing changed. Try saying it another way.", info: true });
+      setEdited(true);
       // Say what really happened to the reader's ticks and inputs.
       const { lost, kept } = stateSurvival(before, r.program, state);
       if (process.env.NODE_ENV !== "production") console.info("[manual-mode] edit kept", kept, "part(s) with state; reset:", lost);
@@ -550,10 +562,17 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
                 {source.kind === "prebuilt" ? (
                   <span className="mm-bar__titled">
                     <strong title={docName}>{title || docName}</strong>
-                    <span className="mm-builtby" title={builtLabel(source.prebuilt)}>
-                      <span className="mm-hide-sm">{builtLabel(source.prebuilt)}</span>
-                      <span className="mm-show-sm">{`Built earlier · ${builtOn(source.prebuilt)}`}</span>
-                    </span>
+                    {edited ? (
+                      <span className="mm-builtby">
+                        <span className="mm-hide-sm">Changed from the ready-made app</span>
+                        <span className="mm-show-sm">Changed</span>
+                      </span>
+                    ) : (
+                      <span className="mm-builtby" title={builtLabel(source.prebuilt)}>
+                        <span className="mm-hide-sm">{builtLabel(source.prebuilt)}</span>
+                        <span className="mm-show-sm">{`Built earlier · ${builtOn(source.prebuilt)}`}</span>
+                      </span>
+                    )}
                   </span>
                 ) : (
                   <strong title={docName}>{title || docName}</strong>
@@ -561,7 +580,16 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
               </nav>
             )}
             <span className="mm-bar__spacer" />
-            <button type="button" className={`mm-toggle${view === "build" ? " mm-hide-sm" : ""}`} role="switch" aria-checked={chat} aria-label="Ask a chatbot instead" onClick={() => setChat((v) => !v)} disabled={!doc}>
+            <button
+              type="button"
+              className={`mm-toggle${view === "build" ? " mm-hide-sm" : ""}`}
+              role="switch"
+              aria-checked={chat}
+              aria-label={live === false ? "Ask a chatbot instead (needs a model key)" : "Ask a chatbot instead"}
+              title={live === false ? "The chatbot needs a model key on the server. See the README." : undefined}
+              onClick={() => setChat((v) => !v)}
+              disabled={!doc || (live === false && !chat)}
+            >
               <span className="mm-toggle__track" aria-hidden="true" />
               <span className="mm-toggle__label">Ask a chatbot instead</span>
               <Icon name="chat" className="mm-toggle__icon" />
@@ -679,17 +707,31 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
                 <SkeletonApp reading={phase.kind === "reading"} />
               ) : null}
               {view === "app" && program && (phase.kind === "ready" || phase.kind === "building" || (phase.kind === "error" && phase.edit)) ? (
-                <form className={`mm-change${editing ? " is-applying" : ""}${phase.kind === "error" && phase.edit ? " is-error" : ""}`} onSubmit={onChange}>
+                <form className={`mm-change${editing ? " is-applying" : ""}${phase.kind === "error" && phase.edit ? " is-error" : ""}${live === false ? " is-locked" : ""}`} onSubmit={onChange}>
                   <div className="mm-change__box">
                     <label className="mm-change__label" htmlFor="mm-change">
                       Change it
                     </label>
-                    <input id="mm-change" className="mm-change__input" value={change} onChange={(e) => setChange(e.target.value)} placeholder={CHANGE_HINT[kind] ?? CHANGE_HINT.other} disabled={building} autoComplete="off" />
-                    <button type="submit" className="mm-btn mm-btn--ink mm-btn--icon" aria-label="Apply the change" disabled={building || !change.trim()}>
+                    <input
+                      id="mm-change"
+                      className="mm-change__input"
+                      value={change}
+                      onChange={(e) => setChange(e.target.value)}
+                      placeholder={live === false ? "Changing the app needs a model key" : (CHANGE_HINT[kind] ?? CHANGE_HINT.other)}
+                      disabled={building || live === false}
+                      aria-describedby={live === false ? "mm-change-locked" : undefined}
+                      autoComplete="off"
+                    />
+                    <button type="submit" className="mm-btn mm-btn--ink mm-btn--icon" aria-label="Apply the change" disabled={building || !change.trim() || live === false}>
                       <Icon name="send" />
                     </button>
                   </div>
-                  {editing ? (
+                  {live === false ? (
+                    <div className="mm-change__note mm-change__note--locked" id="mm-change-locked">
+                      <Icon name="info" className="mm-icon--sm" />
+                      <span>Change it and the chatbot need a model key on the server (see the README). Everything else here works without one.</span>
+                    </div>
+                  ) : editing ? (
                     <div className="mm-change__note" role="status">
                       <span className="mm-status__beat" aria-hidden="true" />
                       Changing your app, {Math.round(elapsed)} s.
