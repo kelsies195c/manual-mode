@@ -1,6 +1,11 @@
 // Checks a quoted passage against the text extracted from the PDF.
 // Both sides are reduced to letters and digits only (case, accents, whitespace, punctuation and
-// line-break hyphenation all disappear), then matched exactly, then with a small edit budget.
+// line-break hyphenation all disappear), then matched exactly, then with a small edit budget, then
+// sentence by sentence. A quote that still isn't there is compared word by word with the cited page:
+// when most of its words sit together in one passage, that passage is a close match.
+//
+// Three outcomes for the reader: word for word (level "exact"), close match on the page (level
+// "close": the app shows the page's own words next to the quote), or not in the document.
 
 export interface PageTextLike {
   n: number;
@@ -22,6 +27,10 @@ export interface QuoteMatch {
   fuzzy: boolean;
   /** when the quote was found as several verbatim sentences of one page: each part's range */
   parts?: [number, number][];
+  /** found: word for word, or a close match (the page's wording differs a little) */
+  level?: "exact" | "close";
+  /** not found: the passage on the cited page (or next to it) that shares the most words with the quote */
+  nearest?: { page: number; start: number; end: number; score: number };
 }
 
 interface Norm {
@@ -107,7 +116,16 @@ export function createMatcher(pages: PageTextLike[]): Matcher {
     const t = norm(n);
     const start = t.map[nStart] ?? 0;
     const end = (t.map[Math.max(nStart, nEnd - 1)] ?? start) + 1;
-    return { status: cited === n ? "verified" : "moved", cited, page: n, start, end, fuzzy };
+    return { status: cited === n ? "verified" : "moved", cited, page: n, start, end, fuzzy, level: fuzzy ? "close" : "exact" };
+  };
+  const words = new Map<number, Word[]>();
+  const wordsOf = (n: number) => {
+    let w = words.get(n);
+    if (!w) {
+      w = pageWords(pages.find((pg) => pg.n === n)?.text ?? "");
+      words.set(n, w);
+    }
+    return w;
   };
 
   return {
@@ -146,6 +164,22 @@ export function createMatcher(pages: PageTextLike[]): Matcher {
       }
       // 3. several sentences of the same page joined into one quote: every part must be there.
       if (!result) result = matchParts(quote ?? "", cited, order, norm, found);
+      // 4. word by word on the cited page and its neighbours: a close match, or the nearest passage.
+      if (!result && cited != null) {
+        const qs = contentStems(quote ?? "");
+        let best: { page: number; start: number; end: number; score: number; hits: number } | null = null;
+        for (const n of order.filter((x) => Math.abs(x - cited) <= 1)) {
+          const w = bestWindow(qs, wordsOf(n));
+          // The cited page wins ties.
+          if (w && (!best || w.score > best.score + (n === cited ? -1e-9 : 1e-9))) best = { page: n, ...w };
+        }
+        if (best && best.score >= CLOSE && best.hits >= 3) {
+          result = { status: best.page === cited ? "verified" : "moved", cited, page: best.page, start: best.start, end: best.end, fuzzy: true, level: "close" };
+        } else {
+          result = { status: "not-found", cited, page: cited, start: 0, end: 0, fuzzy: false };
+          if (best && best.score >= NEAR && best.hits >= 2) result.nearest = { page: best.page, start: best.start, end: best.end, score: best.score };
+        }
+      }
       result ??= { status: "not-found", cited, page: cited, start: 0, end: 0, fuzzy: false };
       cache.set(key, result);
       return result;
@@ -184,7 +218,86 @@ function matchParts(
     const first = found(cited, n, ranges[0][0], ranges[0][1], true);
     const map = norm(n).map;
     first.parts = ranges.map(([a, b]) => [map[a] ?? 0, (map[Math.max(a, b - 1)] ?? 0) + 1]);
+    // Every sentence word for word (only the joins differ) still counts as word for word.
+    first.level = ranges.every(([a, b], i) => b - a === parts[i].length && t.slice(a, b) === parts[i]) ? "exact" : "close";
     return first;
   }
   return null;
+}
+
+// ── word by word ──
+
+/** Share of the quote's content words that must sit together on the page for a close match. */
+const CLOSE = 0.7;
+/** Below this the page has no passage worth pointing at. */
+const NEAR = 0.4;
+
+const STOP = new Set(
+  "a an and or the of to in on at by for from with as is are be been was were it its this that these those your you yours our we they their them he she his her if then than so not no do does into onto per each every all any can may must should will shall only also up out over under about after before when while".split(
+    " ",
+  ),
+);
+
+/** A crude stem: lower case, common endings off, first six letters (so "unplugged" meets "unplug"). */
+export function stem(word: string): string {
+  let w = word.normalize("NFKD").replace(COMBINING, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (/^\d/.test(w)) return w.replace(/s$/, "");
+  if (w.length > 5) w = w.replace(/(ings|ing|edly|ed|es|ly)$/, "");
+  else if (w.length > 3) w = w.replace(/s$/, "");
+  return w.slice(0, 6);
+}
+
+export function contentWords(text: string): string[] {
+  return (text.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu) ?? []).filter((w) => !STOP.has(w.toLowerCase()) && (w.length > 1 || /\d/.test(w)));
+}
+
+const contentStems = (text: string) => [...new Set(contentWords(text).map(stem).filter(Boolean))];
+
+interface Word {
+  s: string;
+  a: number;
+  b: number;
+}
+
+function pageWords(text: string): Word[] {
+  const out: Word[] = [];
+  for (const m of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+    const raw = m[0];
+    if (STOP.has(raw.toLowerCase())) continue;
+    out.push({ s: stem(raw), a: m.index ?? 0, b: (m.index ?? 0) + raw.length });
+  }
+  return out;
+}
+
+/** The window of page words holding the most distinct quote words, trimmed to its first and last hit. */
+function bestWindow(q: string[], words: Word[]): { start: number; end: number; score: number; hits: number } | null {
+  if (q.length < 3 || !words.length) return null;
+  const want = new Set(q);
+  const span = Math.max(q.length + 4, Math.ceil(q.length * 1.6));
+  const count = new Map<string, number>();
+  let hits = 0;
+  let best: { from: number; to: number; hits: number } | null = null;
+  for (let i = 0; i < words.length; i++) {
+    const add = words[i].s;
+    if (want.has(add)) {
+      const c = count.get(add) ?? 0;
+      if (!c) hits++;
+      count.set(add, c + 1);
+    }
+    const drop = i - span;
+    if (drop >= 0 && want.has(words[drop].s)) {
+      const c = (count.get(words[drop].s) ?? 1) - 1;
+      if (!c) hits--;
+      count.set(words[drop].s, c);
+    }
+    if (!hits || (best && hits < best.hits)) continue;
+    // Equal counts: the tighter passage wins.
+    let a = Math.max(0, i - span + 1);
+    let b = i;
+    while (a < b && !want.has(words[a].s)) a++;
+    while (b > a && !want.has(words[b].s)) b--;
+    if (!best || hits > best.hits || b - a < best.to - best.from) best = { from: a, to: b, hits };
+  }
+  if (!best) return null;
+  return { start: words[best.from].a, end: words[best.to].b, score: best.hits / q.length, hits: best.hits };
 }

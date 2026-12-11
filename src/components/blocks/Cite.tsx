@@ -17,10 +17,13 @@ function Chip({ c }: { c: CiteInfo }) {
   const { match, quote, id } = c;
   const shown = match.page ?? match.cited;
   const ok = match.status === "verified" || match.status === "moved";
+  const close = ok && match.level === "close";
   const label = ok
     ? match.status === "moved"
-      ? `Page ${shown}, quote found (cited as page ${match.cited}). Open the page`
-      : `Page ${shown}, quote found. Open the page`
+      ? `Page ${shown}, quote found${close ? " as a close match" : ""} (cited as page ${match.cited}). Open the page`
+      : close
+        ? `Page ${shown}, close match on the page. Open the page to compare`
+        : `Page ${shown}, quote found word for word. Open the page`
     : match.status === "missing"
       ? `Page ${shown}, no quote to check. Open the page`
       : `Page ${shown}, quote not found in the document. Open the page`;
@@ -28,18 +31,22 @@ function Chip({ c }: { c: CiteInfo }) {
   return (
     <button
       type="button"
-      className={`mm-chip${ok ? (born ? " is-verifying" : "") : " is-unverified"}${active ? " is-active" : ""}`}
+      className={`mm-chip${ok ? (born ? " is-verifying" : "") : " is-unverified"}${close ? " is-close" : ""}${active ? " is-active" : ""}`}
       onClick={(e) => {
         e.stopPropagation();
         openSource({ quote, match, id });
       }}
-      title={quote ? `“${quote}”` : undefined}
+      title={quote ? `${close ? "Close match: " : ""}“${quote}”` : undefined}
       aria-label={label}
       aria-haspopup="dialog"
       aria-expanded={active}
     >
       p.&nbsp;{shown ?? "?"}
-      {ok ? (
+      {close ? (
+        <span className="mm-chip__close" aria-hidden="true">
+          ≈
+        </span>
+      ) : ok ? (
         <Icon name="check" className="mm-chip__tick" />
       ) : (
         <span className="mm-chip__miss">{match.status === "missing" ? "no quote" : "not found"}</span>
