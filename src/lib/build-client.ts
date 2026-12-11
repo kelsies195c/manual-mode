@@ -5,6 +5,7 @@
 import { createParser, mergeStatements } from "@openuidev/react-lang";
 import { library } from "./library";
 import type { DocData } from "./pdf";
+import { fieldsForModel } from "./form-fields";
 import { adoptSections, completeStatements, extractProgram, STREAM_ERROR } from "./program-text";
 
 /** A reply worth one more model call. `partial` is the program it carried, when it can still show something. */
@@ -47,7 +48,8 @@ export function checkProgram(program: string): Check {
 }
 
 export function docPayload(doc: DocData) {
-  return { name: doc.name, pages: doc.pages.map((p) => ({ n: p.n, text: p.text, scanned: p.scanned })) };
+  const fields = doc.fields?.length ? fieldsForModel(doc.fields) : undefined;
+  return { name: doc.name, pages: doc.pages.map((p) => ({ n: p.n, text: p.text, scanned: p.scanned })), fields };
 }
 
 export interface BuildOptions {

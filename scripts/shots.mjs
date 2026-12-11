@@ -74,7 +74,11 @@ async function openSaved() {
 
 async function startSample() {
   await page.waitForSelector(".mm-sample, .mm-rail__item", { timeout: 15_000 });
-  await page.locator(".mm-sample, .mm-rail__item", { hasText: CARD[SAMPLE] }).first().click();
+  const card = page.locator(".mm-sample, .mm-rail__item", { hasText: CARD[SAMPLE] }).first();
+  // cards with a ready-made app build live from their "Build it live" button
+  const live = card.getByRole("button", { name: /build it live/i });
+  if (await live.count()) await live.first().click();
+  else await card.click();
 }
 
 async function midstream(minParts = 2) {

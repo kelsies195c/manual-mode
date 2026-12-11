@@ -57,3 +57,19 @@ function textPages(raw: string): EvalPage[] {
   if (cur.trim()) pages.push({ n: pages.length + 1, text: cur.trim() });
   return pages;
 }
+
+/** A fillable PDF's fields as the app sends them to the model (same reader as the app); [] for other PDFs. */
+export async function readFieldsForModel(file: string): Promise<{ key: string; page: number; type: string; label: string }[]> {
+  if (!file.endsWith(".pdf")) return [];
+  const m = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const { readPage } = await import("../src/lib/pdf");
+  const { readFormFields, fieldsForModel } = await import("../src/lib/form-fields");
+  const pdf = await m.getDocument({ data: new Uint8Array(fs.readFileSync(file)), verbosity: 0 }).promise;
+  try {
+    const pages = [];
+    for (let n = 1; n <= pdf.numPages; n++) pages.push({ n, ...(await readPage(m, await pdf.getPage(n))), thumb: null, scanned: false });
+    return fieldsForModel(await readFormFields(pdf, pages));
+  } finally {
+    await pdf.destroy();
+  }
+}

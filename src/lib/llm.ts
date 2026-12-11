@@ -28,7 +28,11 @@ export const nextCall = () => ++calls;
 export interface DocPayload {
   name: string;
   pages: { n: number; text: string; scanned?: boolean }[];
+  /** a fillable PDF's fields: key, page, type and the words printed next to each */
+  fields?: { key: string; page: number; type: string; label: string }[];
 }
+
+const MAX_FIELDS = 200;
 
 /** Parse and bound the document the browser sends. */
 export function readDoc(v: unknown): DocPayload | null {
@@ -38,7 +42,21 @@ export function readDoc(v: unknown): DocPayload | null {
   const pages = d.pages
     .filter((p): p is { n: number; text: string; scanned?: boolean } => !!p && typeof p.n === "number" && typeof p.text === "string")
     .map((p) => ({ n: p.n, text: p.text.slice(0, 20_000), scanned: !!p.scanned }));
-  return { name: typeof d.name === "string" ? d.name.slice(0, 200) : "document.pdf", pages };
+  const raw = (v as { fields?: unknown }).fields;
+  const fields = Array.isArray(raw)
+    ? raw
+        .filter((f): f is { key: string; page: number; type: string; label: string } => !!f && typeof f.key === "string" && typeof f.page === "number" && typeof f.type === "string" && typeof f.label === "string")
+        .slice(0, MAX_FIELDS)
+        .map((f) => ({ key: f.key.slice(0, 80), page: f.page, type: f.type.slice(0, 10), label: f.label.slice(0, 100) }))
+    : undefined;
+  return { name: typeof d.name === "string" ? d.name.slice(0, 200) : "document.pdf", pages, ...(fields?.length ? { fields } : {}) };
+}
+
+/** The FILLABLE FIELDS list the model reads after a fillable PDF's text (empty for other documents). */
+export function fieldsText(doc: DocPayload): string {
+  if (!doc.fields?.length) return "";
+  const rows = doc.fields.map((f) => `${f.key} p${f.page} ${f.type} "${f.label.replace(/"/g, "'")}"`);
+  return `FILLABLE FIELDS (this PDF is a fillable form: field key, page, type, the words printed next to it):\n${rows.join("\n")}\n\n---\n`;
 }
 
 /** The document as the model reads it: [[pN]] before each page; long documents are cut per page. */

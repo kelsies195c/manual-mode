@@ -25,7 +25,7 @@ import { createMatcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
 import { adoptSections, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "../src/lib/program-text";
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
-import { readPages, type EvalPage } from "./eval-pdf.mts";
+import { readFieldsForModel, readPages, type EvalPage } from "./eval-pdf.mts";
 
 const parser = createParser((spec as unknown as { schema: LibraryJSONSchema }).schema, "ManualApp");
 const MIN_FOUND = 0.9;
@@ -320,7 +320,7 @@ interface Attempt {
   log?: string;
 }
 
-async function build(s: Sample, pages: EvalPage[], n: number): Promise<Attempt> {
+async function build(s: Sample, pages: EvalPage[], n: number, fields: Awaited<ReturnType<typeof readFieldsForModel>>): Promise<Attempt> {
   calls++;
   const builtAt = new Date().toISOString();
   const t0 = Date.now();
@@ -328,7 +328,8 @@ async function build(s: Sample, pages: EvalPage[], n: number): Promise<Attempt> 
     new Request("http://prebuild.local/api/build", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ doc: { name: s.file, pages } }),
+      // a fillable PDF's field list goes with it, as the app sends it
+      body: JSON.stringify({ doc: { name: s.file, pages, fields: fields.length ? fields : undefined } }),
     }),
   );
   if (!res.ok || !res.body) return { sample: s.id, try: n, ok: false, error: `${res.status} ${(await res.text()).slice(0, 200)}`, firstPartMs: null, buildMs: Date.now() - t0, builtAt, program: "", check: null };
@@ -379,6 +380,7 @@ async function main() {
 
   for (const s of samples) {
     const pages = await readPages(path.join(root, "samples", s.file));
+    const fields = previous ? [] : await readFieldsForModel(path.join(root, "samples", s.file));
     const mine: Attempt[] = [];
     if (previous) {
       previous.attempts
@@ -390,7 +392,7 @@ async function main() {
         });
     } else {
       for (let n = 1; n <= o.tries; n++) {
-        const a = await build(s, pages, n);
+        const a = await build(s, pages, n, fields);
         if (a.ok) a.check = check(a.program, s, pages);
         mine.push(a);
         console.log(`[prebuild] ${s.id} try ${n}: ${line(a)}`);

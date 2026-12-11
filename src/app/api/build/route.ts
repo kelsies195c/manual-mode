@@ -12,7 +12,7 @@
 import type { ChatCompletionChunk } from "openai/resources/chat/completions";
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "@/lib/program-text";
 import { buildSystemPrompt, FULL_DOC_CHARS } from "@/lib/prompt";
-import { getClient, hasKey, model, NO_KEY, nextCall, readDoc, type DocPayload } from "@/lib/llm";
+import { fieldsText, getClient, hasKey, model, NO_KEY, nextCall, readDoc, type DocPayload } from "@/lib/llm";
 import { modelText } from "../doc-text";
 import { coverageGaps, docLines, followUpRequest } from "./coverage";
 import { QuoteFixer } from "./quotes";
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   // A retry of a new app reads a shorter context: long documents get a tighter excerpt.
   const { text, excerpt } = modelText(doc, retry && !current ? Math.floor(FULL_DOC_CHARS / 2) : FULL_DOC_CHARS);
   const system = buildSystemPrompt({ edit: Boolean(current), excerpt });
-  const head = `Document "${doc.name}" (${doc.pages.length} pages${excerpt ? ", excerpted" : ""}):\n\n${text}\n\n---\n`;
+  const head = `Document "${doc.name}" (${doc.pages.length} pages${excerpt ? ", excerpted" : ""}):\n\n${text}\n\n---\n${fieldsText(doc)}`;
   // A form's printed lines to fill, found in its text, so the Interview has a line for each.
   const lines = current ? [] : docLines(doc);
   const linesNote = lines.length ? ` The form prints these lines to fill (one Outcome each): ${lines.map((l) => (l.box ? `${l.label} (a box to check: "${l.text}")` : l.label)).join(", ")}; label = "<line label as printed>: <the line's 2-4 word name>".` : "";
