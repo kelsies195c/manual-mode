@@ -1,19 +1,9 @@
 import type { Metadata, Viewport } from "next";
-// One stylesheet per area; tokens.css holds the theme variables the others read.
-import "@/styles/tokens.css";
-import "@/styles/shell.css";
-import "@/styles/home.css";
-import "@/styles/workspace.css";
-import "@/styles/drawer.css";
-import "@/styles/blocks.css";
-import "@/styles/troubleshoot.css";
-import "@/styles/wizard.css";
-import "@/styles/checklist.css";
-import "@/styles/lookup.css";
-import "@/styles/calculator.css";
-import "@/styles/form.css";
-import "@/styles/turns.css";
-import "@/styles/chat.css";
+// The design system (tokens, bundled OFL fonts, component classes) straight from design/, then the
+// app's own layer: workspace layout and the few component pieces the mockups don't draw.
+import "../../design/tokens.css";
+import "../../design/components.css";
+import "@/styles/app.css";
 
 export const metadata: Metadata = {
   title: "Manual Mode · stop reading manuals, use them",
@@ -23,13 +13,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f6f2ea",
+  themeColor: "#efece4",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className="mm-root">{children}</body>
     </html>
   );
 }

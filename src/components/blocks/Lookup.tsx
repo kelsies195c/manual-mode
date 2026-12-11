@@ -1,10 +1,14 @@
 "use client";
-// CodeLookup (error/status codes) and RuleLookup (rules Q&A): searchable lists with page cites.
+// CodeLookup (error/status codes as keys, like the panel on the machine) and RuleLookup (rules Q&A):
+// searchable, every answer cited.
 
 import { useId, useMemo, useState } from "react";
 import { normalizeQuote } from "@/lib/verify";
+import { keyOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
-import { Cite, useWeak } from "./Cite";
+import { useEnter } from "@/lib/app-chrome";
+import { Icon } from "../Icon";
+import { CiteLine, RegisterCites, useWeak } from "./Cite";
 
 interface CodeP {
   code?: unknown;
@@ -35,81 +39,184 @@ function useFilter<T>(items: T[], fields: (t: T) => string[]) {
   return { q, setQ, shown };
 }
 
-export function CodeLookupView({ title, codes, placeholder }: { title: string; codes: unknown; placeholder?: string }) {
-  const list = subs<CodeP>(codes);
-  const id = useId();
-  const fields = useMemo(() => (c: CodeP) => [text(c.code), text(c.meaning), text(c.action)], []);
-  const { q, setQ, shown } = useFilter(list, fields);
+function SearchBox({ id, label, q, setQ, placeholder, count }: { id: string; label: string; q: string; setQ: (v: string) => void; placeholder: string; count: string }) {
   return (
-    <div className="mm-lookup mm-lookup--codes">
-      <h3 className="mm-block-title">{title}</h3>
+    <div className="mm-search" role="search">
+      <Icon name="search" className="mm-search__icon" />
       <label className="mm-sr" htmlFor={id}>
-        Search {title}
+        {label}
       </label>
-      <input id={id} className="mm-input mm-lookup__search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder || "Type the code you see, e.g. E3"} />
-      <p className="mm-sr" aria-live="polite">
-        {shown.length} matching
-      </p>
-      {!shown.length ? <p className="mm-empty">No code matches “{q}”. Check the display again, or browse the full list.</p> : null}
-      <ul className="mm-lookup__list">
-        {shown.map((c, i) => (
-          <CodeRow key={`${text(c.code)}-${i}`} c={c} />
-        ))}
-      </ul>
+      <input id={id} className="mm-input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} autoComplete="off" />
+      <span className="mm-search__count" aria-live="polite">
+        {count}
+      </span>
     </div>
   );
 }
 
-function CodeRow({ c }: { c: CodeP }) {
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function CodeLookupView({ title, codes, placeholder }: { title: string; codes: unknown; placeholder?: string }) {
+  const list = subs<CodeP>(codes);
+  const id = useId();
+  const enter = useEnter();
+  const fields = useMemo(() => (c: CodeP) => [text(c.code), text(c.meaning), text(c.action)], []);
+  const { q, setQ, shown } = useFilter(list, fields);
+  const [sel, setSel] = usePersisted<string>(keyOf("code", title), undefined, "");
+  // Short codes (E1, F07) are keys; long ones (a light pattern, a symbol name) are a list.
+  const keys = list.length > 0 && list.every((c) => text(c.code).length <= 6);
+  const shownSet = new Set(shown);
+  const exact = q ? list.find((c) => text(c.code).toLowerCase() === q.trim().toLowerCase()) : undefined;
+  const picked = exact ?? (q && shown.length === 1 ? shown[0] : list.find((c) => text(c.code) === sel && (!q || shownSet.has(c))));
+
+  return (
+    <div className={`mm-codes${enter}`}>
+      <RegisterCites cites={list} />
+      <h3 className="mm-h3">{title}</h3>
+      <SearchBox id={id} label={`Find a code in ${title}`} q={q} setQ={setQ} placeholder={placeholder || "Type the code you see, e.g. E3"} count={q ? plural(shown.length, "match", "matches") : plural(list.length, "code")} />
+      {keys ? (
+        <div className="mm-codes__keys" role="group" aria-label={title}>
+          {list.map((c, i) => (
+            <CodeKey key={`${text(c.code)}-${i}`} c={c} on={picked === c} dim={!!q && !shownSet.has(c)} onPick={() => setSel(picked === c ? "" : text(c.code))} />
+          ))}
+        </div>
+      ) : (
+        <ul className="mm-codes__list" aria-label={title}>
+          {shown.map((c, i) => (
+            <li key={`${text(c.code)}-${i}`}>
+              <CodeRowButton c={c} on={picked === c} onPick={() => setSel(picked === c ? "" : text(c.code))} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {picked ? (
+        <CodeDetail key={text(picked.code)} c={picked} wide={!keys} />
+      ) : q && !shown.length ? (
+        <p className="mm-codes__empty">
+          No code matches “{q}”.{" "}
+          {keys && list.length > 1 ? `This document lists ${text(list[0].code)} to ${text(list[list.length - 1].code)}.` : "Check the display again, or clear the search to see every code."}
+        </p>
+      ) : (
+        <p className="mm-codes__empty">{keys ? "Tap the code the display is showing to see what it means and what to do." : "Pick what you see to find out what it means and what to do."}</p>
+      )}
+    </div>
+  );
+}
+
+function CodeKey({ c, on, dim, onPick }: { c: CodeP; on: boolean; dim: boolean; onPick: () => void }) {
   const weak = useWeak(c.page, c.quote);
   return (
-    <li className={`mm-code${weak ? " is-weak" : ""}`}>
-      <span className="mm-code__code">{text(c.code)}</span>
-      <div className="mm-code__body">
-        <strong>{text(c.meaning)}</strong>
-        {text(c.action) ? <p>{text(c.action)}</p> : null}
-      </div>
-      <Cite page={c.page} quote={c.quote} compact />
-    </li>
+    <button type="button" className={`mm-codekey${dim ? " is-dim" : ""}${weak ? " is-unverified" : ""}`} aria-pressed={on} onClick={onPick} title={text(c.meaning)}>
+      {text(c.code)}
+    </button>
+  );
+}
+
+function CodeRowButton({ c, on, onPick }: { c: CodeP; on: boolean; onPick: () => void }) {
+  const weak = useWeak(c.page, c.quote);
+  return (
+    <button type="button" className={`mm-tree__option${weak ? " is-unverified" : ""}`} aria-pressed={on} onClick={onPick}>
+      <span className="mm-codes__opt">
+        <span className="mm-codes__optcode">{text(c.code)}</span>
+        <span className="mm-meta">{text(c.meaning)}</span>
+      </span>
+      <Icon name="right" />
+    </button>
+  );
+}
+
+function CodeDetail({ c, wide }: { c: CodeP; wide: boolean }) {
+  const weak = useWeak(c.page, c.quote);
+  return (
+    <div className={`mm-codes__detail${wide ? " mm-codes__detail--wide" : ""}${weak ? " is-unverified" : ""}`} aria-live="polite">
+      {!wide ? (
+        <div className="mm-codes__code">
+          <span className="mm-codes__code-text">{text(c.code)}</span>
+        </div>
+      ) : null}
+      <dl className="mm-codes__rows">
+        {wide ? (
+          <div className="mm-codes__row">
+            <dt>Signal</dt>
+            <dd>{text(c.code)}</dd>
+          </div>
+        ) : null}
+        <div className="mm-codes__row">
+          <dt>Meaning</dt>
+          <dd>{text(c.meaning)}</dd>
+        </div>
+        {text(c.action) ? (
+          <div className="mm-codes__row mm-codes__row--act">
+            <dt>What to do</dt>
+            <dd>
+              <span>{text(c.action)}</span>
+              <CiteLine page={c.page} quote={c.quote} register={false} />
+            </dd>
+          </div>
+        ) : (
+          <div className="mm-codes__row">
+            <dt>Source</dt>
+            <dd>
+              <CiteLine page={c.page} quote={c.quote} register={false} />
+            </dd>
+          </div>
+        )}
+      </dl>
+    </div>
   );
 }
 
 export function RuleLookupView({ title, rules, placeholder }: { title: string; rules: unknown; placeholder?: string }) {
   const list = subs<RuleP>(rules);
   const id = useId();
+  const enter = useEnter();
   const fields = useMemo(() => (r: RuleP) => [text(r.question), text(r.answer), text(r.topic)], []);
   const { q, setQ, shown } = useFilter(list, fields);
+  const suggestions = list.slice(0, 3).map((r) => text(r.question)).filter(Boolean);
   return (
-    <div className="mm-lookup mm-lookup--rules">
-      <h3 className="mm-block-title">{title}</h3>
-      <label className="mm-sr" htmlFor={id}>
-        Search {title}
-      </label>
-      <input id={id} className="mm-input mm-lookup__search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder || "Ask about a rule, e.g. “can I…”"} />
-      {!shown.length ? <p className="mm-empty">Nothing in the document matches “{q}”.</p> : null}
-      <ul className="mm-lookup__list">
-        {shown.map((r, i) => (
-          <RuleRow key={i} r={r} open={!!q && shown.length <= 3} />
-        ))}
-      </ul>
+    <div className={`mm-rules${enter}`}>
+      <RegisterCites cites={list} />
+      <h3 className="mm-h3">{title}</h3>
+      <SearchBox id={id} label={`Search ${title}`} q={q} setQ={setQ} placeholder={placeholder || "Ask about a rule, e.g. “can I…”"} count={plural(shown.length, "rule")} />
+      {!q && suggestions.length > 1 ? (
+        <div className="mm-suggest" aria-label="Try asking">
+          {suggestions.map((s) => (
+            <button key={s} type="button" onClick={() => setQ(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {!shown.length ? (
+        <p className="mm-codes__empty">
+          Nothing in the document matches “{q}”. Try one word, like the name of an action or a card.{" "}
+          <button type="button" className="mm-linkbtn" onClick={() => setQ("")}>
+            Clear the search
+          </button>
+        </p>
+      ) : (
+        <div className="mm-rules__list">
+          {shown.map((r, i) => (
+            <RuleRow key={`${text(r.question)}-${i}`} r={r} top={!!q && i === 0} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function RuleRow({ r, open }: { r: RuleP; open: boolean }) {
+function RuleRow({ r, top }: { r: RuleP; top: boolean }) {
   const weak = useWeak(r.page, r.quote);
   return (
-    <li className={`mm-rule${weak ? " is-weak" : ""}`}>
-      <details open={open || undefined}>
-        <summary>
-          {text(r.topic) ? <span className="mm-rule__topic">{text(r.topic)}</span> : null}
-          <span className="mm-rule__q">{text(r.question)}</span>
-        </summary>
-        <div className="mm-rule__a">
-          <p>{text(r.answer)}</p>
-          <Cite page={r.page} quote={r.quote} />
-        </div>
-      </details>
-    </li>
+    <div className={`mm-rule${top ? " is-top" : ""}${weak ? " is-unverified" : ""}`}>
+      <div className="mm-rule__q">
+        <span>{text(r.question)}</span>
+        {text(r.topic) ? <span className="mm-tag">{text(r.topic)}</span> : null}
+      </div>
+      <p className="mm-rule__a">{text(r.answer)}</p>
+      <div className="mm-rule__foot">
+        <CiteLine page={r.page} quote={r.quote} register={false} />
+      </div>
+    </div>
   );
 }
