@@ -5,3 +5,7 @@ node_modules/
 *.log
 /out/
 /shots-tmp/
+*.tsbuildinfo
+next-env.d.ts
+/public/pdf.worker.min.mjs
+/public/samples/*.pdf

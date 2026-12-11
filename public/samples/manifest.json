@@ -1,0 +1,22 @@
+{
+  "samples": [
+    {
+      "file": "brewline-c3-manual.pdf",
+      "title": "Brewline C3 espresso machine",
+      "kind": "Appliance manual",
+      "blurb": "The descale light is blinking. What now?"
+    },
+    {
+      "file": "northwind-expense-procedure.pdf",
+      "title": "Northwind travel & expense procedure",
+      "kind": "Company procedure",
+      "blurb": "File a trip claim inside the limits."
+    },
+    {
+      "file": "lantern-harbor-rules.pdf",
+      "title": "Lantern Harbor rulebook",
+      "kind": "Board game rules",
+      "blurb": "Game night, and nobody has read the rules."
+    }
+  ]
+}
