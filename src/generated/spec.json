@@ -2,11 +2,11 @@
   "root": "ManualApp",
   "components": {
     "ManualApp": {
-      "signature": "ManualApp(title: string, subtitle: string, docKind: \"manual\" | \"procedure\" | \"rulebook\" | \"other\", sections: Section[])",
-      "description": "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | rulebook | other. sections = 2-5 Sections, shown as tabs, most urgent task first."
+      "signature": "ManualApp(title: string, subtitle: string, docKind: \"manual\" | \"procedure\" | \"form\" | \"code\" | \"rulebook\" | \"other\", sections: Section[])",
+      "description": "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | form | code | rulebook | other (code = rules people must follow or are tested on, like a highway code). sections = 2-5 Sections, shown as tabs; the first tab is the person's main job."
     },
     "Section": {
-      "signature": "Section(title: string, children: (StepWizard | TroubleshootTree | Checklist | CodeLookup | RuleLookup | Calculator | FormWizard | TurnTracker | Table | Callout | Text | PageChip | DocReader | DocSearch)[], intro?: string)",
+      "signature": "Section(title: string, children: (Interview | Quiz | BettingTracker | StepWizard | TroubleshootTree | Checklist | CodeLookup | RuleLookup | Calculator | FormWizard | TurnTracker | Table | Callout | Text | PageChip | DocReader | DocSearch)[], intro?: string)",
       "description": "One tab of the app (e.g. \"Fix a problem\", \"Descale\", \"Daily use\"). title is 1-3 words. intro = optional one-line description."
     },
     "TroubleshootTree": {
@@ -89,6 +89,34 @@
       "signature": "Phase(name: string, detail: string, page: number, quote: string)",
       "description": "One phase of a turn, in order: name and a one-line summary of what the player does."
     },
+    "Interview": {
+      "signature": "Interview(title: string, questions: Ask[], results: Outcome[], doneText?: string)",
+      "description": "A form or worksheet whose lines depend on the person's situation (a tax form, an eligibility check, an application with worksheets): its questions one at a time, skipping those that don't apply, while the lines it fills (results) update beside them. doneText = one line shown at the end."
+    },
+    "Ask": {
+      "signature": "Ask(name: string, question: string, kind: \"yesno\" | \"number\" | \"select\", options?: string[], showIf?: string, help?: string, unit?: string, page?: number, quote?: string)",
+      "description": "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+    },
+    "Outcome": {
+      "signature": "Outcome(label: string, formula: string, page: number, quote: string, unit?: string, showIf?: string)",
+      "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
+    },
+    "Quiz": {
+      "signature": "Quiz(title: string, questions: Question[], intro?: string)",
+      "description": "Practice questions, one at a time, with a score and a saved list of mistakes to revise. Only for a document people are tested on or must know by heart (a highway code, an exam syllabus, safety rules); never for a form, a device manual or a procedure."
+    },
+    "Question": {
+      "signature": "Question(question: string, choices: string[], answer: string, explain: string, page: number, quote: string, topic?: string)",
+      "description": "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly); answer = the right choice copied exactly; explain = one sentence why; page/quote = the document's words that give the answer (they are shown after answering). topic = optional short tag."
+    },
+    "BettingTracker": {
+      "signature": "BettingTracker(title: string, rounds: BetRound[], minPlayers?: number, maxPlayers?: number, showdown?: string, showPage?: number, showQuote?: string, page?: number, quote?: string)",
+      "description": "For card games with a dealer button, blinds and betting rounds (poker): seats the players, places the button and the blinds, says whose turn it is, follows fold/check/call/bet/raise, closes each round and says who shows first. showdown/showPage/showQuote = the document's rule for who shows first; page/quote = where the document says who posts the blinds."
+    },
+    "BetRound": {
+      "signature": "BetRound(name: string, firstToAct: \"blinds\" | \"button\", page: number, quote: string, dealt?: string)",
+      "description": "One betting round of a hand, in order. firstToAct: \"blinds\" when the first player left of the blinds starts it (the first round of a blinds game), \"button\" when the first active player left of the button starts it. dealt = what is dealt before it (\"Three boardcards (the flop)\")."
+    },
     "Table": {
       "signature": "Table(title: string, headers: string[], rows: string[][], page?: number, quote?: string)",
       "description": "A small reference table copied from the document (limits by category, settings by level). rows are arrays of cell strings; the first cell of each row is its label."
@@ -157,10 +185,33 @@
       ]
     },
     {
+      "name": "Forms that decide lines",
+      "components": [
+        "Interview",
+        "Ask",
+        "Outcome"
+      ],
+      "notes": [
+        "- An Outcome's constants come only from its cited page; a checkbox line is a yes/no condition."
+      ]
+    },
+    {
+      "name": "Practice",
+      "components": [
+        "Quiz",
+        "Question"
+      ],
+      "notes": [
+        "- Every Question carries the page and the document's words that give its answer."
+      ]
+    },
+    {
       "name": "Games",
       "components": [
         "TurnTracker",
-        "Phase"
+        "Phase",
+        "BettingTracker",
+        "BetRound"
       ]
     },
     {
@@ -250,6 +301,27 @@
       "Phase": {
         "$ref": "#/$defs/Phase"
       },
+      "Interview": {
+        "$ref": "#/$defs/Interview"
+      },
+      "Ask": {
+        "$ref": "#/$defs/Ask"
+      },
+      "Outcome": {
+        "$ref": "#/$defs/Outcome"
+      },
+      "Quiz": {
+        "$ref": "#/$defs/Quiz"
+      },
+      "Question": {
+        "$ref": "#/$defs/Question"
+      },
+      "BettingTracker": {
+        "$ref": "#/$defs/BettingTracker"
+      },
+      "BetRound": {
+        "$ref": "#/$defs/BetRound"
+      },
       "Table": {
         "$ref": "#/$defs/Table"
       },
@@ -292,6 +364,13 @@
       "FormRule",
       "TurnTracker",
       "Phase",
+      "Interview",
+      "Ask",
+      "Outcome",
+      "Quiz",
+      "Question",
+      "BettingTracker",
+      "BetRound",
       "Table",
       "Callout",
       "Text",
@@ -315,6 +394,8 @@
             "enum": [
               "manual",
               "procedure",
+              "form",
+              "code",
               "rulebook",
               "other"
             ]
@@ -333,7 +414,7 @@
           "sections"
         ],
         "additionalProperties": false,
-        "description": "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | rulebook | other. sections = 2-5 Sections, shown as tabs, most urgent task first."
+        "description": "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | form | code | rulebook | other (code = rules people must follow or are tested on, like a highway code). sections = 2-5 Sections, shown as tabs; the first tab is the person's main job."
       },
       "Section": {
         "type": "object",
@@ -345,6 +426,15 @@
             "type": "array",
             "items": {
               "anyOf": [
+                {
+                  "$ref": "#/$defs/Interview"
+                },
+                {
+                  "$ref": "#/$defs/Quiz"
+                },
+                {
+                  "$ref": "#/$defs/BettingTracker"
+                },
                 {
                   "$ref": "#/$defs/StepWizard"
                 },
@@ -400,6 +490,249 @@
         ],
         "additionalProperties": false,
         "description": "One tab of the app (e.g. \"Fix a problem\", \"Descale\", \"Daily use\"). title is 1-3 words. intro = optional one-line description."
+      },
+      "Interview": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Ask"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Outcome"
+            }
+          },
+          "doneText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "questions",
+          "results"
+        ],
+        "additionalProperties": false,
+        "description": "A form or worksheet whose lines depend on the person's situation (a tax form, an eligibility check, an application with worksheets): its questions one at a time, skipping those that don't apply, while the lines it fills (results) update beside them. doneText = one line shown at the end."
+      },
+      "Ask": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "yesno",
+              "number",
+              "select"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "showIf": {
+            "type": "string"
+          },
+          "help": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "question",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "description": "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+      },
+      "Outcome": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "formula": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "showIf": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "formula",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
+      },
+      "Quiz": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Question"
+            }
+          },
+          "intro": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "questions"
+        ],
+        "additionalProperties": false,
+        "description": "Practice questions, one at a time, with a score and a saved list of mistakes to revise. Only for a document people are tested on or must know by heart (a highway code, an exam syllabus, safety rules); never for a form, a device manual or a procedure."
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "answer": {
+            "type": "string"
+          },
+          "explain": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "choices",
+          "answer",
+          "explain",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly); answer = the right choice copied exactly; explain = one sentence why; page/quote = the document's words that give the answer (they are shown after answering). topic = optional short tag."
+      },
+      "BettingTracker": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BetRound"
+            }
+          },
+          "minPlayers": {
+            "type": "number"
+          },
+          "maxPlayers": {
+            "type": "number"
+          },
+          "showdown": {
+            "type": "string"
+          },
+          "showPage": {
+            "type": "number"
+          },
+          "showQuote": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "rounds"
+        ],
+        "additionalProperties": false,
+        "description": "For card games with a dealer button, blinds and betting rounds (poker): seats the players, places the button and the blinds, says whose turn it is, follows fold/check/call/bet/raise, closes each round and says who shows first. showdown/showPage/showQuote = the document's rule for who shows first; page/quote = where the document says who posts the blinds."
+      },
+      "BetRound": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "firstToAct": {
+            "type": "string",
+            "enum": [
+              "blinds",
+              "button"
+            ]
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "dealt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "firstToAct",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One betting round of a hand, in order. firstToAct: \"blinds\" when the first player left of the blinds starts it (the first round of a blinds game), \"button\" when the first active player left of the button starts it. dealt = what is dealt before it (\"Three boardcards (the flop)\")."
       },
       "StepWizard": {
         "type": "object",

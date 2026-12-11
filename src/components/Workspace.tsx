@@ -45,8 +45,8 @@ interface Stats {
 }
 
 const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "";
-const appKind = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\([^\n]*?"(manual|procedure|rulebook|other)"/m)?.[1] ?? "other";
-const KIND_WORD: Record<string, string> = { manual: "manual", procedure: "procedure", rulebook: "rulebook", other: "document" };
+const appKind = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\([^\n]*?"(manual|procedure|form|code|rulebook|other)"/m)?.[1] ?? "other";
+const KIND_WORD: Record<string, string> = { manual: "manual", procedure: "procedure", form: "form", code: "code", rulebook: "rulebook", other: "document" };
 const CHANGE_HINT: Record<string, string> = {
   manual: "Add a checklist for daily cleaning",
   procedure: "Add a mileage line for my own car",

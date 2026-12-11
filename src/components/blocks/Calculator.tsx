@@ -6,7 +6,7 @@
 
 import { useId } from "react";
 import { useCite, useDoc } from "@/lib/doc-context";
-import { formulaNumbers, formulaVars, tryEvaluate, type Value } from "@/lib/expr";
+import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "@/lib/expr";
 import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { numOr, subs, text } from "@/lib/sub";
 import { useChrome, useEnter } from "@/lib/app-chrome";
@@ -67,7 +67,7 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
   const unknown = formulaVars(formula).filter((v) => !(v.replace(/^\$/, "") in vars) && v !== "true" && v !== "false");
   const optionValues = new Set(list.flatMap((inp) => subs<OptionP>(inp.options).map((o) => Number(o.value))));
   const pageText = doc?.pages.find((p) => p.n === (cite.match.page ?? cite.match.cited))?.text ?? "";
-  const unbacked = formulaNumbers(formula).filter((n) => !optionValues.has(n) && !new RegExp(`(^|[^\\d.])${String(n).replace(".", "\\.")}(?![\\d])`).test(pageText.replace(/,(?=\d{3})/g, "")));
+  const unbacked = formulaNumbers(formula).filter((n) => !optionValues.has(n) && !printedOn(n, pageText));
   const { value, error } = !unknown.length && formula ? tryEvaluate(formula, vars) : { value: null, error: unknown.length ? "unknown names" : "no rule" };
   const parts = typeof value === "number" ? amountParts(value, text(unit)) : null;
   const shown = parts ? parts.num : typeof value === "boolean" ? (value ? "Yes" : "No") : value;

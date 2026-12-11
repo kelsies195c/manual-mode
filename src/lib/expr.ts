@@ -231,3 +231,18 @@ export function formulaNumbers(src: string): number[] {
     return [];
   }
 }
+
+const NUMBER_WORDS: Record<number, RegExp> = {
+  2: /\b(two|twice|double)\b/i,
+  3: /\b(three|three times|triple)\b/i,
+  4: /\bfour\b/i,
+  5: /\bfive\b/i,
+  10: /\bten\b/i,
+  12: /\btwelve\b/i,
+};
+
+/** Is the number printed on the page (as digits, "1,500" for 1500, or as a word: "double" for 2, "ten times" for 10)? */
+export function printedOn(n: number, pageText: string): boolean {
+  if (n === 0) return true; // a fallback (": 0"), never a fact from the page
+  return new RegExp(`(^|[^\\d.])${String(n).replace(".", "\\.")}(?![\\d])`).test(pageText.replace(/,(?=\d{3})/g, "")) || !!NUMBER_WORDS[n]?.test(pageText);
+}

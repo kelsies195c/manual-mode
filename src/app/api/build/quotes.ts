@@ -19,7 +19,7 @@ import { variantRow } from "./coverage";
 
 const str = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? JSON.parse(a.trim()) as string : null);
 /** Items whose header-row quote is pointed at the row with their number (FormRule and Rule have their own repairs). */
-const HEADER_FIX = new Set(["CheckItem", "Code", "Step", "Cause", "Table", "Phase", "Callout"]);
+const HEADER_FIX = new Set(["CheckItem", "Code", "Step", "Cause", "Table", "Phase", "Callout", "Question", "Outcome", "BetRound"]);
 const lit = (s: string) => JSON.stringify(s.replace(/\s+/g, " ").trim());
 
 /** A table header row: 3+ words, no digits, nearly all capitals. */

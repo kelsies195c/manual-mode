@@ -19,6 +19,8 @@ import { PlayerPicker, playerAxis, usePlayerCount } from "./Players";
 const KIND_LABEL: Record<string, string> = {
   manual: "Manual",
   procedure: "Procedure",
+  form: "Form",
+  code: "Rules",
   rulebook: "Rulebook",
   other: "Document",
 };

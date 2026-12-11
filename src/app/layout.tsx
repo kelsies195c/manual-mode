@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import "../../design/tokens.css";
 import "../../design/components.css";
 import "@/styles/app.css";
+import "@/styles/tools.css";
 
 export const metadata: Metadata = {
   title: "Manual Mode · stop reading manuals, use them",
