@@ -1,0 +1,301 @@
+/* ==========================================================================
+   Manual Mode design tokens
+   "Field manual": uncoated paper, ink type, a blue-pencil accent for what
+   you act on, and a highlighter yellow reserved for citations.
+   Every value in components.css comes from this file.
+   ========================================================================== */
+
+/* --- Bundled fonts (SIL OFL 1.1, see fonts/OFL.txt) --------------------- */
+/* Archivo is variable on two axes: weight 100-900 and width 62-125%.
+   One family does display, UI and labels by moving along the width axis. */
+@font-face {
+  font-family: "MM Sans";
+  src: url("fonts/archivo-var-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "MM Sans";
+  src: url("fonts/archivo-var-latin-ext.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+    U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: "MM Mono";
+  src: url("fonts/plexmono-400-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MM Mono";
+  src: url("fonts/plexmono-500-latin.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MM Mono";
+  src: url("fonts/plexmono-600-latin.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* --- Paper ------------------------------------------------------------ */
+  --mm-paper: #efece4;          /* desk: the app background */
+  --mm-sheet: #fbfaf6;          /* a printed sheet: app surface, cards */
+  --mm-sheet-2: #ffffff;        /* inputs and nested wells on a sheet */
+  --mm-sunken: #e6e2d7;         /* tracks, skeleton bars, inactive wells */
+  --mm-sunken-2: #dcd7ca;       /* skeleton shimmer peak */
+  --mm-paper-glass: rgba(239, 236, 228, 0.86); /* sticky bars over paper */
+
+  /* --- Ink --------------------------------------------------------------- */
+  --mm-ink: #1b1a17;            /* headings, primary text, verified chip */
+  --mm-ink-2: #3d3b35;          /* body */
+  --mm-ink-3: #6b675c;          /* secondary, captions */
+  --mm-ink-4: #9b968a;          /* placeholders, disabled */
+  --mm-ink-inverse: #fbfaf6;
+
+  --mm-rule: #dfdacd;           /* hairlines, card edges */
+  --mm-rule-2: #cdc7b7;         /* table grid, input edges */
+  --mm-rule-strong: #1b1a17;    /* printed rule under headings */
+
+  /* --- Accent: blue pencil (what you act on, current position) ----------- */
+  --mm-accent: #2a44c6;
+  --mm-accent-hover: #2139ad;
+  --mm-accent-press: #1a2e8f;
+  --mm-accent-ink: #1c2f8c;     /* accent text on tint */
+  --mm-accent-tint: #e7eaf8;
+  --mm-accent-tint-2: #d3d9f3;
+  --mm-on-accent: #ffffff;
+
+  /* --- Marker: highlighter (citations and cited pages only) ------------- */
+  --mm-marker: #ffd23f;
+  --mm-marker-soft: rgba(255, 210, 63, 0.55);
+  --mm-marker-tint: #fff4c7;
+  --mm-marker-ink: #5c4300;
+  --mm-marker-glow: 0 0 0 3px #ffd23f, 0 10px 28px -8px rgba(180, 130, 0, 0.55);
+
+  /* --- Semantic states --------------------------------------------------- */
+  --mm-verified: #1b1a17;       /* quote found: solid ink chip */
+  --mm-verified-mark: #2a44c6;  /* the small check inside the chip */
+  --mm-unverified: #8f897b;     /* quote not found: dashed, de-emphasised */
+  --mm-unverified-ink: #6b675c;
+  --mm-unverified-tint: #ece8de;
+
+  --mm-success: #1d7346;
+  --mm-success-ink: #145233;
+  --mm-success-tint: #e1efe5;
+
+  --mm-warning: #b25a00;
+  --mm-warning-ink: #7a3e00;
+  --mm-warning-tint: #fbead3;
+
+  --mm-danger: #b3261e;
+  --mm-danger-ink: #861b15;
+  --mm-danger-tint: #f9e1dd;
+
+  --mm-note: #2a44c6;
+  --mm-note-ink: #1c2f8c;
+  --mm-note-tint: #e7eaf8;
+
+  /* Player / series colors for trackers (TurnTracker swatches). */
+  --mm-player-1: #d9604a;  /* coral */
+  --mm-player-2: #23837d;  /* teal */
+  --mm-player-3: #c99312;  /* gold */
+  --mm-player-4: #6b54b8;  /* violet */
+  --mm-player-5: #4c6b2f;  /* moss */
+
+  --mm-focus: #2a44c6;
+  --mm-focus-ring: 0 0 0 2px #fbfaf6, 0 0 0 4px #2a44c6;
+  --mm-selection: rgba(255, 210, 63, 0.5);
+
+  /* --- Type families ----------------------------------------------------- */
+  --mm-font-sans: "MM Sans", "Archivo", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mm-font-mono: "MM Mono", "IBM Plex Mono", ui-monospace, "SF Mono",
+    Menlo, Consolas, monospace;
+
+  /* Width axis: the system's second voice. */
+  --mm-stretch-condensed: 84%;  /* meta, chips, table heads, rails */
+  --mm-stretch-text: 100%;      /* body and UI */
+  --mm-stretch-display: 114%;   /* titles and step numerals */
+
+  /* Scale: 1.2 minor third from 15px body, rounded to whole pixels. */
+  --mm-text-2xs: 0.6875rem;   /* 11 chip numbers */
+  --mm-text-xs: 0.75rem;      /* 12 captions, table heads */
+  --mm-text-sm: 0.8125rem;    /* 13 dense UI, quotes */
+  --mm-text-md: 0.9375rem;    /* 15 body */
+  --mm-text-lg: 1.125rem;     /* 18 step text, lead */
+  --mm-text-xl: 1.375rem;     /* 22 component titles */
+  --mm-text-2xl: 1.625rem;    /* 26 section titles */
+  --mm-text-3xl: 2.125rem;    /* 34 app title */
+  --mm-text-4xl: 3rem;        /* 48 step numeral */
+  --mm-text-5xl: 4.25rem;     /* 68 home headline */
+
+  --mm-leading-flat: 0.95;
+  --mm-leading-tight: 1.08;
+  --mm-leading-snug: 1.3;
+  --mm-leading-text: 1.55;
+
+  --mm-weight-regular: 400;
+  --mm-weight-medium: 520;
+  --mm-weight-semibold: 620;
+  --mm-weight-bold: 720;
+  --mm-weight-heavy: 820;
+
+  --mm-tracking-display: -0.028em;
+  --mm-tracking-title: -0.014em;
+  --mm-tracking-text: 0;
+  --mm-tracking-meta: 0.01em;
+
+  /* --- Space (4px base) -------------------------------------------------- */
+  --mm-space-1: 0.25rem;  /* 4 */
+  --mm-space-2: 0.5rem;   /* 8 */
+  --mm-space-3: 0.75rem;  /* 12 */
+  --mm-space-4: 1rem;     /* 16 */
+  --mm-space-5: 1.25rem;  /* 20 */
+  --mm-space-6: 1.5rem;   /* 24 */
+  --mm-space-7: 2rem;     /* 32 */
+  --mm-space-8: 2.5rem;   /* 40 */
+  --mm-space-9: 3rem;     /* 48 */
+  --mm-space-10: 4rem;    /* 64 */
+  --mm-space-11: 5rem;    /* 80 */
+  --mm-space-12: 7rem;    /* 112 */
+
+  /* --- Radii: hierarchy, not one value everywhere ------------------------ */
+  --mm-radius-chip: 3px;     /* page chips, codes, tags */
+  --mm-radius-control: 7px;  /* inputs, buttons, segments */
+  --mm-radius-card: 10px;    /* component panels inside a sheet */
+  --mm-radius-sheet: 14px;   /* the app sheet, drawer, drop zone */
+  --mm-radius-round: 999px;  /* avatars, step dots */
+
+  /* --- Elevation: paper on a desk, never plastic ------------------------- */
+  --mm-shadow-sheet: 0 0 0 1px rgba(27, 26, 23, 0.06),
+    0 1px 1px rgba(27, 26, 23, 0.04), 0 12px 32px -20px rgba(27, 26, 23, 0.28);
+  --mm-shadow-lift: 0 0 0 1px rgba(27, 26, 23, 0.08),
+    0 2px 4px rgba(27, 26, 23, 0.06), 0 18px 40px -18px rgba(27, 26, 23, 0.38);
+  --mm-shadow-page: 0 1px 2px rgba(27, 26, 23, 0.14),
+    0 6px 16px -10px rgba(27, 26, 23, 0.4);
+  --mm-shadow-drawer: -24px 0 64px -28px rgba(27, 26, 23, 0.45);
+  --mm-shadow-press: inset 0 1px 2px rgba(27, 26, 23, 0.12);
+  --mm-shadow-knob: 0 1px 2px rgba(27, 26, 23, 0.25);           /* toggle knob */
+  --mm-shadow-seg: 0 0 0 1px #cdc7b7, 0 1px 2px rgba(27, 26, 23, 0.08); /* selected segment */
+  --mm-shadow-sheet-up: 0 -20px 60px -20px rgba(27, 26, 23, 0.45);  /* bottom sheet */
+  --mm-on-ink-quiet: rgba(255, 255, 255, 0.12);                  /* button on ink toast */
+  --mm-scrim: rgba(27, 26, 23, 0.28);
+
+  /* --- Motion ------------------------------------------------------------ */
+  --mm-dur-press: 90ms;     /* button press */
+  --mm-dur-hover: 140ms;    /* hover, chip states */
+  --mm-dur-reveal: 200ms;   /* small reveals, accordion */
+  --mm-dur-enter: 360ms;    /* a streamed part enters */
+  --mm-dur-drawer: 320ms;   /* drawer, bottom sheet */
+  --mm-dur-light: 520ms;    /* cited page lights up, highlighter sweep */
+  --mm-dur-verify: 600ms;   /* chip verify tick */
+  --mm-dur-skeleton: 1400ms;
+  --mm-stagger: 70ms;       /* between children of a streamed part */
+
+  --mm-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --mm-ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  --mm-ease-print: cubic-bezier(0.32, 0.72, 0, 1); /* fast start, long settle */
+  --mm-ease-ink: cubic-bezier(0.5, 0, 0.1, 1);     /* highlighter stroke */
+
+  /* --- Z-index ------------------------------------------------------------ */
+  --mm-z-base: 0;
+  --mm-z-raised: 1;
+  --mm-z-sticky: 10;
+  --mm-z-rail: 20;
+  --mm-z-scrim: 39;
+  --mm-z-drawer: 40;
+  --mm-z-popover: 50;
+  --mm-z-toast: 60;
+
+  /* --- Layout -------------------------------------------------------------- */
+  --mm-page-max: 1280px;
+  --mm-app-max: 820px;     /* app column: one readable sheet */
+  --mm-measure: 66ch;
+  --mm-contents-w: 232px;  /* app contents rail */
+  --mm-pages-w: 264px;     /* PDF page column in build view */
+  --mm-drawer-w: 560px;
+  --mm-bar-h: 56px;
+  --mm-tap: 44px;          /* minimum target: one hand, next to the machine */
+}
+
+/* --- Dark theme (optional): graphite desk, same hierarchy ---------------- */
+[data-mm-theme="dark"] {
+  color-scheme: dark;
+  --mm-paper: #171715;
+  --mm-sheet: #20201d;
+  --mm-sheet-2: #282825;
+  --mm-sunken: #2c2c28;
+  --mm-sunken-2: #383833;
+  --mm-paper-glass: rgba(23, 23, 21, 0.86);
+
+  --mm-ink: #f1eee6;
+  --mm-ink-2: #d6d2c7;
+  --mm-ink-3: #a29e93;
+  --mm-ink-4: #75726a;
+  --mm-ink-inverse: #1b1a17;
+  --mm-rule: #34332f;
+  --mm-rule-2: #44433e;
+  --mm-rule-strong: #f1eee6;
+
+  --mm-accent: #8c9dff;
+  --mm-accent-hover: #a3b1ff;
+  --mm-accent-press: #7486f2;
+  --mm-accent-ink: #c4cdff;
+  --mm-accent-tint: #252b4a;
+  --mm-accent-tint-2: #2f3760;
+  --mm-on-accent: #10153a;
+
+  --mm-marker: #f2c53a;
+  --mm-marker-soft: rgba(242, 197, 58, 0.35);
+  --mm-marker-tint: #3b3214;
+  --mm-marker-ink: #f8e2a0;
+
+  --mm-verified: #f1eee6;
+  --mm-verified-mark: #8c9dff;
+  --mm-unverified: #77736a;
+  --mm-unverified-ink: #a29e93;
+  --mm-unverified-tint: #2a2925;
+
+  --mm-success: #5cc08a;  --mm-success-ink: #a9e2c1;  --mm-success-tint: #1b3326;
+  --mm-warning: #e39a45;  --mm-warning-ink: #f5cc9a;  --mm-warning-tint: #3a2a16;
+  --mm-danger: #ef7d71;   --mm-danger-ink: #f7b8b0;   --mm-danger-tint: #3d1f1c;
+  --mm-note: #8c9dff;     --mm-note-ink: #c4cdff;     --mm-note-tint: #252b4a;
+
+  --mm-focus: #8c9dff;
+  --mm-focus-ring: 0 0 0 2px #20201d, 0 0 0 4px #8c9dff;
+
+  --mm-shadow-sheet: 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 12px 32px -20px rgba(0, 0, 0, 0.8);
+  --mm-shadow-lift: 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 18px 40px -18px rgba(0, 0, 0, 0.85);
+  --mm-scrim: rgba(0, 0, 0, 0.55);
+  --mm-shadow-seg: 0 0 0 1px #44433e;
+  --mm-on-ink-quiet: rgba(0, 0, 0, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mm-dur-enter: 1ms;
+    --mm-dur-drawer: 1ms;
+    --mm-dur-light: 1ms;
+    --mm-dur-verify: 1ms;
+    --mm-dur-reveal: 1ms;
+    --mm-stagger: 0ms;
+  }
+}
