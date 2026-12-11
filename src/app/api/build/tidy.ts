@@ -12,7 +12,8 @@
 //    It also wires Calculators: when a formula is one bare name and its only input arrives under
 //    another name, or a formula reads an input by its statement name (i5 instead of "coins"), the
 //    input's name becomes what the formula reads (an identifier, not document content).
-// 5. tidyStatement also drops a Field max that carries no citation: the app can't check that cap.
+// 5. tidyStatement also drops a Field max that carries no citation: the app can't check that cap,
+//    and maps an invented Callout kind ("caution") to one the component has ("warning").
 // All are logged by the route so the eval can report how often the model needed them.
 
 import librarySpec from "@/generated/spec.json";
@@ -49,7 +50,21 @@ const FIELD = /^(\s*[A-Za-z_]\w*\s*=\s*Field\()([\s\S]*)\)\s*$/;
 
 const CHECK_ITEM = /^(\s*[A-Za-z_]\w*\s*=\s*CheckItem\()([\s\S]*)\)\s*$/;
 
+/** Callout kinds the model invents, mapped to the three the component has (an unknown kind drops the Callout). */
+const CALLOUT_KIND: Record<string, string> = { caution: "warning", danger: "warning", important: "warning", alert: "warning", info: "note", notice: "note", hint: "tip" };
+const CALLOUT = /^(\s*[A-Za-z_]\w*\s*=\s*Callout\(\s*)"(\w+)"/;
+
 export function tidyStatement(st: string): { statement: string; uncited: boolean; uncitedMax: boolean } {
+  const k = st.match(CALLOUT);
+  if (k && CALLOUT_KIND[k[2].toLowerCase()]) st = st.replace(CALLOUT, `$1"${CALLOUT_KIND[k[2].toLowerCase()]}"`);
+  // More arguments than the component has (a page and quote written twice): the parser would drop
+  // the extra ones with an error; they are cut here instead.
+  const call = st.match(CALL);
+  const arity = call ? LIST_TYPES.get(call[4])?.length : undefined;
+  if (call && arity) {
+    const a = splitArgs(call[5]);
+    if (a.length > arity && !(call[4] === "CheckItem" && a.length === 5)) st = `${call[1]}${call[2]}${call[3]}${call[4]}(${a.slice(0, arity).join(", ")})`;
+  }
   // CheckItem(label, page, detail, page, quote): the page written twice pushes the quote out of place and
   // a number into the group; keep label, page and the quote (the item has no detail slot).
   const c = st.match(CHECK_ITEM);
@@ -60,6 +75,9 @@ export function tidyStatement(st: string): { statement: string; uncited: boolean
   if (!m) return { statement: st, uncited: false, uncitedMax: false };
   const args = splitArgs(m[2]);
   const kind = args[2]?.replace(/"/g, "");
+  // options must be a list of strings: anything else in that slot (a number, a string) is dropped
+  const badOptions = args.length > 3 && !isNull(args[3]) && !/^\[[\s\S]*\]$/.test(args[3].trim());
+  if (badOptions) args[3] = "null";
   const cited = !isNull(args[6]) || !isNull(args[7]);
   // A cap with no page and quote can't be checked against the document: drop the cap, keep the field.
   const uncitedMax = !cited && !isNull(args[4]);
@@ -68,7 +86,7 @@ export function tidyStatement(st: string): { statement: string; uncited: boolean
   if (cited && plain) {
     args[6] = "null";
     args[7] = "null";
-  } else if (!uncitedMax) return { statement: st, uncited: false, uncitedMax: false };
+  } else if (!uncitedMax && !badOptions) return { statement: st, uncited: false, uncitedMax: false };
   while (args.length > 3 && isNull(args[args.length - 1])) args.pop();
   return { statement: `${m[1]}${args.join(", ")})`, uncited: cited && plain, uncitedMax };
 }
@@ -322,7 +340,10 @@ export class NameGuard {
       // same-named, same-titled Checklists are one list.
       const a = splitArgs(body);
       const items = listRefs(a[1]);
-      if (a[2] && a[2].startsWith('"')) {
+      if (a[2] && /^"[^"]*\?"$/.test(a[2].trim()) && a.length === 3) {
+        // the picker question written in the done slot: Checklist(title, items, null, "How many players?")
+        a.splice(2, 1, "null", a[2]);
+      } else if (a[2] && a[2].startsWith('"')) {
         for (const ref of items) this.groupFor.set(ref, a[2]);
         a.length = 2;
       }

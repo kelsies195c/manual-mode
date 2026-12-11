@@ -16,6 +16,9 @@ import { createMatcher, type Matcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars } from "../src/lib/expr";
 import { adoptSections, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "../src/lib/program-text";
 import { readPages, type EvalPage } from "./eval-pdf.mts";
+import { echoes, isCapLabel } from "../src/app/api/build/structure";
+import { isHeaderQuote, isQuestionQuote } from "../src/app/api/build/quotes";
+import { contentWords, stem } from "../src/lib/verify";
 
 const parser = createParser((spec as unknown as { schema: LibraryJSONSchema }).schema, "ManualApp");
 
@@ -28,6 +31,10 @@ interface DocCase {
   kind: string[];
   /** named checks of the component mix; all must pass */
   mix: (a: Analysis) => Record<string, boolean>;
+  /** facts of the document the app must carry (round 3): name -> present */
+  coverage?: (a: Analysis) => Record<string, boolean>;
+  /** what the user typed in "Say what you need first" (the judge's W-4 run) */
+  request?: string;
   edits: EditCase[];
 }
 
@@ -51,6 +58,7 @@ const DOCS: DocCase[] = [
       "Code(status light)": a.nodes.some((n) => n.typeName === "Code" && /light/i.test(String(n.props.code))),
       "Calculator(hardness -> interval)": a.nodes.some((n) => n.typeName === "Calculator" && /hard/i.test(text(n)) && /brew|week|interval|descal/i.test(text(n))),
     }),
+    coverage: brewlineCoverage,
     edits: [
       { request: "add a reminder for the next descale", target: /descal/i },
       { request: "make the error code actions shorter", target: /CodeLookup/ },
@@ -70,6 +78,7 @@ const DOCS: DocCase[] = [
       // the per-diem caps by tier, checked against a per-day amount the user enters
       "FormRule(meals by tier)": tierRules(a).some((r) => /meal|per diem|per-diem|daily/i.test(text(r))),
     }),
+    coverage: northwindCoverage,
     edits: [
       { request: "add a mileage line for my own car", target: /FormWizard/ },
       { request: "warn me when a hotel night is over the lodging cap", target: /FormWizard/ },
@@ -87,6 +96,7 @@ const DOCS: DocCase[] = [
       TurnTracker: a.has("TurnTracker"),
       RuleLookup: a.has("RuleLookup"),
     }),
+    coverage: lanternCoverage,
     edits: [
       { request: "make it for 3 players", target: /Checklist|TurnTracker/ },
       { request: "add the rule about what happens when a supply runs out", target: /RuleLookup/ },
@@ -99,6 +109,8 @@ const DOCS: DocCase[] = [
     robust: true,
     kind: ["procedure", "manual"],
     mix: (a) => ({ "an interactive tool": INTERACTIVE.some((t) => a.has(t)), "FormWizard or Calculator": a.has("FormWizard") || a.has("Calculator") }),
+    // the judge's run (round 3): this request made the build fail after 102 s
+    request: "second job, married filing jointly",
     edits: [],
   },
   {
@@ -118,6 +130,131 @@ const DOCS: DocCase[] = [
     edits: [],
   },
 ];
+
+// ── Coverage (round 3): the facts the judge looked for, from the sample PDFs ──
+
+const kidsOf = (v: unknown): ElementNode[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object" && (x as ElementNode).type === "element") as ElementNode[]) : []);
+const strOf = (n: ElementNode, k: string) => String(n.props[k] ?? "");
+
+function brewlineCoverage(a: Analysis): Record<string, boolean> {
+  const codes = a.nodes.filter((n) => n.typeName === "Code").map((n) => `${strOf(n, "code")} ${strOf(n, "meaning")}`);
+  const out: Record<string, boolean> = {};
+  for (let i = 1; i <= 9; i++) out[`code E${i}`] = codes.some((c) => new RegExp(`\\bE-?${i}(?!\\d)`).test(c));
+  const lights: [string, RegExp][] = [
+    ["Power pulsing white", /power.*puls/i],
+    ["Power solid white", /power.*solid/i],
+    ["Single or Double pulsing", /(single|double).*puls/i],
+    ["Steam solid green", /steam.*(solid|green)/i],
+    ["Steam pulsing amber", /steam.*(puls|amber)/i],
+    ["Descale light blinking amber", /descal/i],
+    ["Power flashing red", /power.*(flash|red)/i],
+    ["All lights off", /\boff\b/i],
+  ];
+  for (const [k, re] of lights) out[`light ${k}`] = codes.some((c) => re.test(c));
+  // p17: symptom -> causes listed
+  const symptoms: [string, RegExp, number][] = [
+    ["No water flow", /no water|water flow/i, 3],
+    ["Weak or slow coffee", /weak or slow|slow coffee|weak.*coffee/i, 3],
+    ["Fast, pale coffee", /fast|pale/i, 3],
+    ["Leaks around portafilter", /leak.*portafilter|portafilter.*leak/i, 3],
+    ["Water beneath machine", /beneath|under the machine|below/i, 3],
+    ["Noisy pump", /nois/i, 3],
+    ["Steam weak or wet", /steam.*(weak|wet)/i, 3],
+    ["Milk large bubbles", /milk|bubble/i, 3],
+    ["Coffee not hot enough", /not hot|hot enough/i, 3],
+    ["Descale light remains on", /descale light|light remains/i, 2],
+  ];
+  const problems = a.nodes.filter((n) => n.typeName === "Problem");
+  for (const [k, re, causes] of symptoms) {
+    const p = problems.find((x) => re.test(strOf(x, "symptom")));
+    out[`symptom ${k}`] = !!p;
+    const n = p ? kidsOf(p.props.causes).length : 0;
+    for (let i = 1; i <= causes; i++) out[`cause ${i}/${causes} of ${k}`] = n >= i;
+  }
+  return out;
+}
+
+function lanternCoverage(a: Analysis): Record<string, boolean> {
+  // p6 "Setup by player count": coastal offer, market tiles, starting coins, special setup per count
+  const rows: Record<number, { coastal: number; market: number; coins: number; special: RegExp }> = {
+    2: { coastal: 3, market: 4, coins: 6, special: /ember/i },
+    3: { coastal: 4, market: 5, coins: 5, special: /bell/i },
+    4: { coastal: 5, market: 6, coins: 5, special: /all six|no closed|no .*seal/i },
+    5: { coastal: 6, market: 7, coins: 4, special: /4 goods|four goods/i },
+  };
+  const items = a.nodes.filter((n) => n.typeName === "CheckItem");
+  const calcs = a.nodes.filter((n) => n.typeName === "Calculator");
+  const out: Record<string, boolean> = {};
+  for (const [count, r] of Object.entries(rows)) {
+    const group = items.filter((i) => new RegExp(`(^|\\D)${count}(\\D|$)`).test(strOf(i, "group"))).map((i) => strOf(i, "label")).join("\n");
+    const has = (re: RegExp, n: number) =>
+      group.split("\n").some((l) => re.test(l) && new RegExp(`(^|\\D)${n}(\\D|$)`).test(l)) ||
+      // or a calculator by player count whose option for this count gives the number
+      calcs.some((c) => re.test(text(c)) && kidsOf(c.props.inputs).some((i) => kidsOf(i.props.options).some((o) => new RegExp(`(^|\\D)${count}(\\D|$)`).test(strOf(o, "label")) && String(o.props.value).includes(String(n)))));
+    out[`${count}p coastal offer ${r.coastal}`] = has(/coastal|contract|offer/i, r.coastal);
+    out[`${count}p market tiles ${r.market}`] = has(/market|tile/i, r.market);
+    out[`${count}p coins ${r.coins}`] = has(/coin/i, r.coins);
+    out[`${count}p special setup`] = r.special.test(group);
+  }
+  return out;
+}
+
+function northwindCoverage(a: Analysis): Record<string, boolean> {
+  const rules = a.nodes.filter((n) => n.typeName === "FormRule").map((n) => ({ when: strOf(n, "when"), all: `${strOf(n, "when")} ${strOf(n, "message")}` }));
+  // the number is the rule's own threshold (in its condition), the words may be in its message
+  const rule = (num: number, re?: RegExp) => rules.some((r) => new RegExp(`(^|[^\\d.])${num}(?![\\d])`).test(r.when) && (!re || re.test(r.all)));
+  const out: Record<string, boolean> = {};
+  [["Tier 1", 83], ["Tier 2", 100], ["Tier 3", 124]].forEach(([t, n]) => (out[`meals cap ${t} $${n}`] = rule(n as number, new RegExp(String(t), "i"))));
+  [["Tier 1", 180], ["Tier 2", 240], ["Tier 3", 325]].forEach(([t, n]) => (out[`lodging cap ${t} $${n}`] = rule(n as number, new RegExp(String(t), "i"))));
+  out["approval above $500"] = rule(500, /approv|director|manager/i);
+  out["approval above $2,500"] = rule(2500, /approv|VP|vice/i);
+  out["deadline 30 days"] = rule(30);
+  return out;
+}
+
+// ── Guard violations (round 3): the wrong tool for the content, quotes that verify nothing ──
+
+function guardViolations(a: Analysis, docKind: string | null, tabs: ElementNode[], excerpt: boolean): string[] {
+  const out: string[] = [];
+  for (const n of a.nodes) {
+    if (n.typeName === "TurnTracker" && docKind !== "rulebook") out.push(`TurnTracker in a ${docKind} document`);
+    if (n.typeName === "Checklist") {
+      const labels = kidsOf(n.props.items).map((i) => strOf(i, "label"));
+      if (labels.length >= 2 && labels.filter(isCapLabel).length >= Math.max(2, Math.ceil(labels.length * 0.67))) out.push(`Checklist of caps "${n.props.title}"`);
+      const groups = new Map<string, number>();
+      for (const i of kidsOf(n.props.items)) if (i.props.group) groups.set(strOf(i, "group"), (groups.get(strOf(i, "group")) ?? 0) + 1);
+      for (const [g] of groups) if (/[.!]\s*$/.test(g) || g.split(/\s+/).length > 5) out.push(`CheckItem group used as a note "${g.slice(0, 40)}"`);
+    }
+    if (n.typeName === "Rule") {
+      if (echoes(strOf(n, "answer"), strOf(n, "question"))) out.push(`Rule answer repeats its question "${strOf(n, "question").slice(0, 40)}"`);
+      if (isQuestionQuote(strOf(n, "quote"), strOf(n, "question"))) out.push(`Rule quotes the question "${strOf(n, "quote").slice(0, 40)}"`);
+    }
+    if (["FormRule", "Code", "Rule", "CheckItem", "Step", "Cause", "Calculator", "Phase"].includes(n.typeName) && isHeaderQuote(strOf(n, "quote"))) out.push(`${n.typeName} quotes a header row "${strOf(n, "quote").slice(0, 40)}"`);
+    if (n.typeName === "StepWizard") {
+      // a step whose text says what a neighbouring step's quote says, more than its own (the step's
+      // text and quote shifted by one, as in the judge's descale wizard)
+      const steps = kidsOf(n.props.steps).filter((x) => x.typeName === "Step");
+      const stems = (t: string) => new Set(contentWords(t).map(stem));
+      const shared = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
+      steps.forEach((st, i) => {
+        const said = stems(`${strOf(st, "title")} ${strOf(st, "detail")}`);
+        const own = shared(said, stems(strOf(st, "quote")));
+        const near = Math.max(...[steps[i - 1], steps[i + 1]].filter(Boolean).map((x) => shared(said, stems(strOf(x, "quote")))), 0);
+        if (near > own) out.push(`Step text matches a neighbour's quote better than its own "${strOf(st, "title").slice(0, 40)}"`);
+      });
+    }
+  }
+  for (const t of tabs) {
+    if (!/\b(set ?up|prepar|before)/i.test(strOf(t, "title"))) continue;
+    for (const c of kidsOf(t.props.children)) if (c.typeName === "Calculator" && /\b(scor\w*|renown|victory|points?)\b/i.test(`${c.props.title} ${c.props.resultLabel}`) && !/\bstart/i.test(strOf(c, "title"))) out.push(`scoring Calculator "${c.props.title}" in "${t.props.title}"`);
+  }
+  if (excerpt) {
+    const ds = a.nodes.find((n) => n.typeName === "DocSearch");
+    if (!ds) out.push("long document without a search");
+    else if ((ds.props.query as { k?: string } | undefined)?.k !== "StateRef" || (ds.props.results as { obj?: { refType?: string } } | undefined)?.obj?.refType !== "query") out.push("search not wired to search_doc");
+  }
+  return out;
+}
 
 /** Nodes inside FormWizards. */
 function formOf(a: Analysis): ElementNode[] {
@@ -330,7 +467,15 @@ interface Score {
   itemsInline: number;
   biggestStatement: number;
   leaks: string[];
+  /** round 3: facts the app carries / facts the document has (null when the doc has no fact list) */
+  coverage: { found: number; total: number; missing: string[] } | null;
+  /** round 3: wrong tool for the content, quotes that verify nothing */
+  guardViolations: string[];
+  /** round 3: Options of lookup Calculators, how many carry their own row's quote, and how many of those are found */
+  optionQuotes: { options: number; quoted: number; found: number };
 }
+
+const EXCERPT_CHARS = 60_000;
 
 function score(program: string, c: DocCase, pages: EvalPage[], resent: string[] = []): Score {
   const matcher = createMatcher(pages);
@@ -382,6 +527,18 @@ function score(program: string, c: DocCase, pages: EvalPage[], resent: string[] 
     itemsInline: g.inline,
     biggestStatement: g.biggest,
     leaks: leaks(program),
+    coverage: c.coverage && r.root ? (() => {
+      const f = c.coverage!(a);
+      const miss = Object.entries(f).filter(([, ok]) => !ok).map(([k]) => k);
+      return { found: Object.keys(f).length - miss.length, total: Object.keys(f).length, missing: miss };
+    })() : null,
+    optionQuotes: (() => {
+      const opts = nodes.filter((n) => n.typeName === "Calculator").flatMap((c) => kidsOf(c.props.inputs)).flatMap((i) => kidsOf(i.props.options));
+      const quoted = opts.filter((o) => typeof o.props.quote === "string" && String(o.props.quote).trim());
+      const found = quoted.filter((o) => ["verified", "moved"].includes(matcher.match(typeof o.props.page === "number" ? o.props.page : null, String(o.props.quote)).status));
+      return { options: opts.length, quoted: quoted.length, found: found.length };
+    })(),
+    guardViolations: r.root ? guardViolations(a, docKind, secs, pages.reduce((n, p) => n + p.text.length, 0) > EXCERPT_CHARS) : [],
   };
 }
 
@@ -428,9 +585,25 @@ interface Call {
   structureFixes: number;
   /** edits: existing tools or titles put back */
   keptBack: number;
+  /** round 3: follow-up calls the route made (coverage gaps, never-written names) */
+  followUps: number;
+  /** round 3: statements the follow-up added */
+  followUpAdded: number;
+  /** round 3: quotes repaired by the route (header rows, FAQ questions) */
+  quotesRepaired: number;
+  /** round 3: component guard fixes by the route */
+  guardFixes: number;
+  /** round 3: the reply was stopped early (runaway, length, timeout) and finished from what was there */
+  stoppedEarly: string | null;
 }
 
 async function callBuild(name: string, pages: EvalPage[], current?: string, request?: string): Promise<Call> {
+  const r = await callBuildRaw(name, pages, current, request);
+  calls += r.followUps;
+  return r;
+}
+
+async function callBuildRaw(name: string, pages: EvalPage[], current?: string, request?: string): Promise<Call> {
   calls++;
   const logFrom = routeLog.length;
   const t0 = Date.now();
@@ -441,7 +614,7 @@ async function callBuild(name: string, pages: EvalPage[], current?: string, requ
       body: JSON.stringify({ doc: { name, pages }, current, request }),
     }),
   );
-  if (!res.ok || !res.body) return { raw: "", ok: false, status: res.status, error: (await res.text()).slice(0, 200), firstTokenMs: null, firstStatementMs: null, totalMs: Date.now() - t0, tidied: 0, adopted: 0, plan: [], uncitedMax: 0, renamed: 0, rewired: 0, resent: [], dangling: 0, structureFixes: 0, keptBack: 0 };
+  if (!res.ok || !res.body) return { raw: "", ok: false, status: res.status, error: (await res.text()).slice(0, 200), firstTokenMs: null, firstStatementMs: null, totalMs: Date.now() - t0, tidied: 0, adopted: 0, plan: [], uncitedMax: 0, renamed: 0, rewired: 0, resent: [], dangling: 0, structureFixes: 0, keptBack: 0, followUps: 0, followUpAdded: 0, quotesRepaired: 0, guardFixes: 0, stoppedEarly: null };
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let raw = "";
@@ -455,7 +628,7 @@ async function callBuild(name: string, pages: EvalPage[], current?: string, requ
     if (firstStmt == null && (current ? raw.includes("\n") : completeStatements(extractProgram(raw)).trim())) firstStmt = Date.now() - t0;
   }
   const error = raw.includes(STREAM_ERROR) ? raw.slice(raw.indexOf(STREAM_ERROR)).trim() : null;
-  return { raw: error ? raw.slice(0, raw.indexOf(STREAM_ERROR)) : raw, ok: !error, status: res.status, error, firstTokenMs: firstToken, firstStatementMs: firstStmt, totalMs: Date.now() - t0, tidied: tidied(logFrom), adopted: adopted(logFrom), plan: planOf(logFrom), uncitedMax: logCount(logFrom, /dropped (\d+) uncited Field max/), renamed: logCount(logFrom, /renamed (\d+) reused name/), rewired: logCount(logFrom, /rewired (\d+) lookup input/), resent: routeLog.slice(logFrom).flatMap((l) => [...l.matchAll(/(?:unlisted new item\(s\): .*? into|from lists: .*? in|\), resent) ([\w]+(?:, [\w]+)*)/g)].flatMap((m) => m[1].split(/,\s*/))), dangling: logCount(logFrom, /dropped (\d+) never-written/), structureFixes: logCount(logFrom, /structure: (\d+) fix/), keptBack: logCount(logFrom, /kept (\d+) existing part/) };
+  return { raw: error ? raw.slice(0, raw.indexOf(STREAM_ERROR)) : raw, ok: !error, status: res.status, error, firstTokenMs: firstToken, firstStatementMs: firstStmt, totalMs: Date.now() - t0, tidied: tidied(logFrom), adopted: adopted(logFrom), plan: planOf(logFrom), uncitedMax: logCount(logFrom, /dropped (\d+) uncited Field max/), renamed: logCount(logFrom, /renamed (\d+) reused name/), rewired: logCount(logFrom, /rewired (\d+) lookup input/), resent: routeLog.slice(logFrom).flatMap((l) => [...l.matchAll(/(?:unlisted new item\(s\): .*? into|from lists: .*? in|\), resent) ([\w]+(?:, [\w]+)*)/g)].flatMap((m) => m[1].split(/,\s*/))), dangling: logCount(logFrom, /dropped (\d+) never-written/), structureFixes: logCount(logFrom, /structure: (\d+) fix/), keptBack: logCount(logFrom, /kept (\d+) existing part/), followUps: logCount(logFrom, /follow-up (\d+) call/), followUpAdded: logCount(logFrom, /follow-up \d+ call for \d+ gap\(s\): \+(\d+)/), quotesRepaired: logCount(logFrom, /repaired (\d+) quote/), guardFixes: logCount(logFrom, /guards: (\d+) fix/), stoppedEarly: routeLog.slice(logFrom).find((l) => /stopped early/.test(l))?.match(/stopped early \(([^)]*)\)/)?.[1] ?? null };
 }
 
 // ── Edits ──
@@ -607,6 +780,11 @@ interface BuildRun {
   dangling?: number;
   structureFixes?: number;
   plan?: string[];
+  followUps?: number;
+  followUpAdded?: number;
+  quotesRepaired?: number;
+  guardFixes?: number;
+  stoppedEarly?: string | null;
   score: Score | null;
   program: string;
 }
@@ -659,6 +837,19 @@ function summarize(builds: BuildRun[], edits: (EditScore & { doc: string })[]) {
       firstStatementMsMean: mean(bs.map((b) => b.firstStatementMs ?? NaN).filter((x) => !Number.isNaN(x))),
       firstStatementMsMax: bs.length ? Math.max(...bs.map((b) => b.firstStatementMs ?? 0)) : null,
       totalMsMean: mean(bs.map((b) => b.totalMs)),
+      optionQuotes: s.reduce((a, x) => a + (x.optionQuotes?.options ?? 0), 0),
+      optionQuotesQuoted: s.reduce((a, x) => a + (x.optionQuotes?.quoted ?? 0), 0),
+      optionQuotesFound: s.reduce((a, x) => a + (x.optionQuotes?.found ?? 0), 0),
+      coveragePct: pct(s.reduce((a, x) => a + (x.coverage?.found ?? 0), 0), s.reduce((a, x) => a + (x.coverage?.total ?? 0), 0)),
+      coverageFacts: s.reduce((a, x) => a + (x.coverage?.total ?? 0), 0),
+      guardViolations: s.reduce((a, x) => a + (x.guardViolations?.length ?? 0), 0),
+      runsWithGuardViolations: s.filter((x) => x.guardViolations?.length).length,
+      followUpCalls: bs.reduce((a, b) => a + (b.followUps ?? 0), 0),
+      followUpStatements: bs.reduce((a, b) => a + (b.followUpAdded ?? 0), 0),
+      quotesRepaired: bs.reduce((a, b) => a + (b.quotesRepaired ?? 0), 0),
+      guardFixes: bs.reduce((a, b) => a + (b.guardFixes ?? 0), 0),
+      stoppedEarly: bs.filter((b) => b.stoppedEarly).length,
+      failed: bs.filter((b) => !b.ok).length,
     };
   };
   for (const g of groups) per[g] = agg(builds.filter((b) => b.doc === g));
@@ -709,14 +900,14 @@ async function main() {
       const n = d.robust ? o.robust : o.runs;
       for (let run = 1; run <= n; run++)
         jobs.push(async () => {
-          const call = await callBuild(path.basename(d.file), pages.get(d.id)!);
+          const call = await callBuild(path.basename(d.file), pages.get(d.id)!, undefined, d.request);
           const program = adoptSections(extractProgram(call.raw));
           const s = call.ok && program ? score(program, d, pages.get(d.id)!, call.resent) : null;
           const line = s
-            ? `render=${s.renders} kind=${s.docKind} sections=${s.sections} mix=${s.mixOk} cites=${s.citesFound}/${s.cites} plain=${s.plainFieldCites.length} inline=${s.itemsInline} leaks=${s.leaks.length}`
+            ? `render=${s.renders} kind=${s.docKind} sections=${s.sections} mix=${s.mixOk} cites=${s.citesFound}/${s.cites} coverage=${s.coverage ? `${s.coverage.found}/${s.coverage.total}` : "-"} guards=${s.guardViolations.length} followUps=${call.followUps} repaired=${call.quotesRepaired} plain=${s.plainFieldCites.length} leaks=${s.leaks.length}`
             : `FAILED ${call.error ?? call.status}`;
           console.log(`[eval] ${d.id} #${run}: first stmt ${call.firstStatementMs} ms, total ${call.totalMs} ms, ${line}`);
-          return { doc: d.id, run, ok: call.ok, error: call.error, firstTokenMs: call.firstTokenMs, firstStatementMs: call.firstStatementMs, totalMs: call.totalMs, tidied: call.tidied, uncitedMax: call.uncitedMax, renamed: call.renamed, rewired: call.rewired, resent: call.resent, dangling: call.dangling, structureFixes: call.structureFixes, plan: call.plan, score: s, program };
+          return { doc: d.id, run, ok: call.ok, error: call.error, firstTokenMs: call.firstTokenMs, firstStatementMs: call.firstStatementMs, totalMs: call.totalMs, tidied: call.tidied, uncitedMax: call.uncitedMax, renamed: call.renamed, rewired: call.rewired, resent: call.resent, dangling: call.dangling, structureFixes: call.structureFixes, plan: call.plan, followUps: call.followUps, followUpAdded: call.followUpAdded, quotesRepaired: call.quotesRepaired, guardFixes: call.guardFixes, stoppedEarly: call.stoppedEarly, score: s, program };
         });
     }
     builds = await pool(jobs, o.concurrency);

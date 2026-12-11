@@ -50,7 +50,8 @@ function snippet(text: string, q: string[], phrase: string): string {
   const start = Math.max(0, lower.lastIndexOf(".", at) + 1, at - 120);
   const endDot = text.indexOf(".", at);
   const end = Math.min(text.length, endDot >= 0 ? Math.min(endDot + 1, at + 200) : at + 200);
-  return text.slice(start, end).replace(/\s+/g, " ").trim();
+  // page furniture before the passage (sidebar chapter numbers "06 07 08 10-1") is left out
+  return text.slice(start, end).replace(/\s+/g, " ").trim().replace(/^(?:\d{1,3}(?:-\d{1,3})?\s+){2,}/, "");
 }
 
 export function makeToolProvider(doc: DocData | null) {

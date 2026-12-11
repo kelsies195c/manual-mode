@@ -1,6 +1,6 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59.
 
 ## Summary
 
@@ -24,6 +24,62 @@ All numbers below come from `scripts/eval.mts` and the JSON files in `eval/resul
 The tabs limit, statement-per-item streaming and plain-field citations are fixed. The program renders more often, and fewer quotes and numbers fail the check. The component mix target is still missed (details below), the quote target is close but not met (92%, with single runs reaching 96–98%), and edits went from 44% to 78%.
 
 Versions: v1 is the original prompt (baseline), v2–v4 are iterations 1–3, v5 is `final.json` and v6 is the committed prompt (`final-fix*.json`). "After" is v6. It got 1 run per sample plus 3 Lantern edits because the 90-call budget was used up. v5 had the full run (3 runs per sample, robustness docs, 9 edits) and differs from v6 in a few prompt lines: the rulebook wording, a name-uniqueness rule with a 40-item list cap, and one recipe example. In v5 the rulebook wording made the Lantern app loop (see "Failures the eval caught"). v5's numbers are listed below so nothing is hidden. The edit rules are the same in v5 and v6, so the "After" edit score combines v5's Brewline and Northwind edits with v6's Lantern edits.
+
+## Round 3: complete lookups, guarded tool choices, quotes that point at the row
+
+Round 3 answers the second judge review: lookups missing rows (Brewline E1–E9, Lantern's per-player-count numbers), tools in the wrong place (a turn tracker in a manual, a checklist of caps, a scoring calculator in Setup), header-row and question quotes, an empty search on the 100-page SideKick guide and a W-4 build that failed after 102 s. Final run: `round3-final.json`, 2 runs per sample and 1 per robustness document, 13 calls (9 builds + 4 follow-ups). "Before" re-scores the shipped ready-made apps (`r3-before-prebuilt.json`) and the round-2 final programs (`r3-before-round2.json`) with the round-3 checks and no model call.
+
+| Metric (three samples) | Shipped apps before (3) | Round 2 final (9 runs) | Round 3 final (6 runs) |
+|---|---|---|---|
+| Coverage of the facts a judge looks for | 45.7% (37/81) | 51.0% (124/243) | **82.7%** (134/162) |
+| Brewline (9 codes, 8 lights, 10 symptoms with their causes) | 44.6% | 54.2% | **92.9%** |
+| Northwind (meal and lodging caps per tier, approvals, deadline) | 88.9% | 66.7% | 72.2% |
+| Lantern (coastal offer, market tiles, coins, special setup per player count) | 25.0% | 31.3% | **53.1%** |
+| Guard violations (wrong tool or quote kind) / runs with any | 23 / 3 of 3 | 42 / 6 of 9 | **5 / 4 of 6** |
+| Quotes found | 100% (150) | 98.5% (461) | 97.3% (402) |
+| Calculator choices with their own verified row quote | – | – | **50/50** (78/78 with robustness docs) |
+| Renders | 3/3 | 8/9 | **6/6** (9/9 with robustness docs) |
+| First statement, mean / worst | 2.12 s / 2.80 s | 1.61 s / 2.33 s | 1.92 s / 2.85 s |
+| Whole app, mean | 19.1 s | 19.2 s | 21.9 s (follow-ups included) |
+
+Coverage facts are listed per document in `scripts/eval.mts` (`brewlineCoverage`, `northwindCoverage`, `lanternCoverage`): a fact counts when an item of the right kind states it with its number. Guard violations: a TurnTracker outside a game rulebook, a Checklist of caps, a checklist group that is a note, a Rule whose answer repeats its question or whose quote is the question, a header-row quote, a scoring Calculator in a setup tab, a step whose text matches a neighbour's quote better than its own, and a long document's search that is missing or not wired to `search_doc`.
+
+**Robustness documents.** IRS W-4 (with the request "second job, married filing jointly"): renders, 48/48 quotes, 33 s; in round 2 it never rendered. LulzBot SideKick: renders, 5 tabs, 83.3% quotes (round 2: 82.5%), search wired. Gift of the Magi: DocReader only, 1.5 s.
+
+### Mechanisms
+
+1. **Coverage check and one follow-up** (`src/app/api/build/coverage.ts`, `route.ts`). The plan now gives a row count per tool (`# Care: CodeLookup (p15-16 error codes: 9 rows; p17 lights: 8 rows)`). After the main reply, the route compares the built app with: the codes the document prints on its error-code pages (`E1`…`E9`), the plan's row and cause counts, each player-count group against its own table row on the page (the numbers in the row must appear in the group's labels or in a player-count Calculator), a player-count checklist with no groups, a cap rule written for some categories of the form's select but not all, and names that were listed but never written. Gaps go to **one** edit-mode call in the same stream (4,000 tokens, only the parts of the app the gaps are about, new names `x1_…`), which streams more items; the follow-up stops early if it only copies the program back. In the final run 4 of 9 builds needed one (31 statements added, 2.8–4.2 s each). In both Brewline runs the main reply had only 2 of the 9 codes; the follow-up brought them to 7/9 and 9/9.
+2. **Guards** (`structure.ts` `applyGuards`, run before the coverage check and again at the end): TurnTracker outside a game → StepWizard; a Checklist that is mostly caps → `Table(["Item", "Limit"])`; a scoring Calculator in a setup tab → the score or play tab; Rules that echo their question are dropped; a group that is really a note goes into its item's label; on an excerpted long document the search is rewired to `$docQuery` + `Query("search_doc", …)` and added as a tab if missing. 1 guard fix in the final run (SideKick search rewired), several in iterations.
+3. **Quote repair** (`quotes.ts`): a FormRule whose quote lacks its threshold gets the page line that holds it (for `total > 2500`, the "Above $2,500" row, not the range row); a header-row quote on an item, Calculator or Field gets the row with the item's number or the first data row; an FAQ Rule quoting its question gets the answer sentence. 20 repairs in the final run, all logged. The matcher is unchanged.
+4. **Prompt**: row counts in the plan; every code and every light; one Cause per listed cause; one CheckItem per number of each variant row with `pick = "How many players?"`; caps never as CheckItems; a quote on every Calculator Option (the UI shows the picked row); `capOf` on cap rules; a Step's quote is its whole instruction sentence (the UI shows it as the main text) with the title naming that same action.
+5. **Search on long documents** (task 4). Searching itself worked (`searchDoc` finds "filament" on pp. 90-91); the judge's app had a DocSearch whose query was a value the Query never read, so nothing re-ran. The guard above makes the wiring canonical. `scripts/smoke-search.sh` checks this with no model call: 5 searches on the SideKick guide with every snippet found on its page, and 5 wiring variants run through the guards, parsed and queried (all pass). Snippets also drop the sidebar number runs.
+6. **W-4 failure** (task 5). The round-2 and judge runs hit the token limit while writing the 12×12 Multiple Jobs table as one formula; the route then skipped its dangling-name pass, so the app read undefined names and the client gave up after its retry. Now an unfinished statement over 4,000 characters (or a list of 80+ names) stops the reply at once (`stopped early (runaway)`: 12–23 s instead of 50+), never-written names go to the follow-up, dangling names are always dropped, and a retry reads half the excerpt with "keep every statement short". Iterations 1 and 4 each stopped a runaway W-4 build this way and finished it with the follow-up (iteration 4 then failed on a number in a Field's options slot, which tidy now drops); the final W-4 run had no runaway.
+7. **Added after the final run** (checked by replaying saved programs through the route with a mock provider, no model call): a cap field read against daily or nightly caps gets "per day" / "per night" in its label; a TurnTracker whose end condition names the last round ("After round 6") gets `maxRounds`; an Option quote that isn't on its page is pointed at its own table row; a player-count item with no group gets the group of the row it was copied from, and each group's items are kept together.
+8. **Tidy**: invented Callout kinds (`caution` → `warning`), extra arguments, a Field `options` slot that is not a list, and a picker question in the `done` slot.
+
+### Remaining issues after round 3
+
+- **Lantern variance.** One of two final runs put only the island column of the p6 table in its player-count checklist, without groups (4/16 facts). The coverage check did not cover that shape; it does now (replayed: the follow-up gets the four rows with their columns). In the ready-made runs below, the follow-up wrote 10 of the 12 missing setup items in 4 of 5 tries (it stops before the 5-player row) and twice swapped the coastal-offer and market columns.
+- **Northwind.** One run had no lodging rules, the other missed the Tier 3 meal rule and the 30-day deadline. The missing-category case now triggers the follow-up (replayed); a whole missing cap table does not. Some FAQ quotes are question plus answer (found, but longer than needed).
+- **Brewline "Descale light remains on"** (a symptom with 2 causes on p17) is missing in every run.
+- **Long document quotes** stay at 83%: the model reads excerpts.
+- All 5 guard violations left are header-row quotes on lookup Calculators (repaired since, replayed). SideKick has 2 steps whose text matches a neighbour's quote better.
+
+### Ready-made apps, round 3 (21 live calls)
+
+`scripts/prebuild.sh` has three more gates: Brewline's CodeLookup has E1–E9 (plus the descale light, as before), Lantern's setup has the coastal offer, market tiles and starting coins for each player count (in the groups or a player-count Calculator), and every Calculator choice has a quote that is found on its page. Follow-up calls now count as calls.
+
+| Sample | Live tries | Shipped | Tabs | Quotes found | Build / first part |
+|---|---|---|---|---|---|
+| Brewline | 1 | try 1 of `prebuild-2026-12-11-11-29-54-…` | 4 | 91/96 | 30.5 s / 2.6 s |
+| Northwind | 6 | try 1 of `prebuild-2026-12-11-11-36-40-…` | 4 | 52/52 | 18.8 s / 2.0 s |
+| Lantern | 7 | try 2 of `prebuild-2026-12-11-11-29-54-…`, replayed | 3 | 62/63 | 16.9 s / 1.3 s |
+
+Northwind failed "meals per day checked against the city-tier caps" in 5 tries: the rules were right, but the meal field was labelled "Total meal and incidental spend". The label guard above was added for that; the next try qualified. No Lantern try passed every gate live. The shipped Lantern app is a live build (try 2, which had all the setup numbers) passed again through the final route with its saved program as the model reply (`prebuild-replay-lantern-try2.json`, 0 calls): the route added `maxRounds` 6 from its end condition, pointed the "2 players" choice at its table row and grouped 8 setup items by their rows. Times are the live build's. Screenshots of every tab were checked in the dev app; the player picker shows one group at a time.
+
+### Live calls
+
+Round 3: 59 calls (eval iterations 1–4: 25, final eval: 13, ready-made apps: 21). Total across rounds: 90 + 76 + 59.
 
 ## Round 2: a plan step and server-side repairs
 

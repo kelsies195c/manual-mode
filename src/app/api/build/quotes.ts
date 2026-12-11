@@ -1,0 +1,175 @@
+// Quotes that are found on the page but verify nothing, pointed at the passage that does. Applied to
+// each statement of a new app before it is sent; every repair is logged (the eval counts them).
+// The new quote is always words copied from the cited page, so the trust check still holds:
+// 1. A FormRule whose quote doesn't hold its threshold (often the table's header row, "TOTAL CLAIM
+//    AMOUNT REQUIRED APPROVAL ROUTE"): the quote becomes the start of the line on that page that
+//    holds the number ("Above $2,500 Manager, department director, then Finance VP").
+// 2. Another item (a CheckItem, a Code, a Table) quoting a header row while its own text states a
+//    number ("Tier 1: Breakfast $15"): the quote becomes the line with that number.
+// 3. A Rule whose quote is the FAQ question itself ("Do I receive the full per diem
+//    automatically?"): the quote becomes the start of the sentence that follows it on the page.
+// 4. A lookup's header-row quote becomes its first data row; an Option's row that isn't on its page
+//    becomes the line that starts with the Option's number and shows its value.
+
+import { formulaNumbers } from "@/lib/expr";
+import { createMatcher, type Matcher } from "@/lib/verify";
+import type { DocPayload } from "@/lib/llm";
+import { CALL, splitArgs } from "./tidy";
+import { variantRow } from "./coverage";
+
+const str = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? JSON.parse(a.trim()) as string : null);
+/** Items whose header-row quote is pointed at the row with their number (FormRule and Rule have their own repairs). */
+const HEADER_FIX = new Set(["CheckItem", "Code", "Step", "Cause", "Table", "Phase", "Callout"]);
+const lit = (s: string) => JSON.stringify(s.replace(/\s+/g, " ").trim());
+
+/** A table header row: 3+ words, no digits, nearly all capitals. */
+export function isHeaderQuote(q: string): boolean {
+  const words = q.trim().split(/\s+/);
+  const letters = q.replace(/[^A-Za-z]/g, "");
+  return words.length >= 3 && !/\d/.test(q) && letters.length >= 8 && letters.replace(/[^A-Z]/g, "").length / letters.length >= 0.8;
+}
+
+/** Does the text show this number as printed ("2500" as "2,500" or "$2,500")? */
+export function hasNumber(text: string, n: number): boolean {
+  return new RegExp(`(^|[^\\d.,])${String(n).replace(".", "\\.")}(?![\\d]|[.,]\\d)`).test(text.replace(/(\d),(?=\d{3}\b)/g, "$1"));
+}
+
+/** 6-12 words copied from `text` starting at `from` (whole words, one line break joins the next line). */
+function wordsFrom(text: string, from: number, max = 12): string {
+  const words = text.slice(from).split(/\s+/).filter(Boolean);
+  return words.slice(0, max).join(" ");
+}
+
+export class QuoteFixer {
+  private matcher: Matcher;
+  private pages: Map<number, string>;
+  /** what was repaired, for the log: "fr2 header row -> threshold row" */
+  fixed: string[] = [];
+
+  constructor(private doc: DocPayload) {
+    this.matcher = createMatcher(doc.pages);
+    this.pages = new Map(doc.pages.map((p) => [p.n, p.text]));
+  }
+
+  fix(st: string): string {
+    const m = st.match(CALL);
+    if (!m) return st;
+    const [, pad, name, eq, type, body] = m;
+    const args = splitArgs(body);
+    if (type === "FormRule") {
+      const q = str(args[3]);
+      const page = Number(args[2]);
+      const nums = formulaNumbers(str(args[0]) ?? "").filter((x) => x !== 0);
+      const text = this.pages.get(page);
+      if (q == null || !text || !nums.length || nums.some((x) => hasNumber(q, x))) return st;
+      // the line on the cited page that holds the rule's threshold, from its first word: for a lower
+      // bound only ("total > 2500") the row that says above/over it, for a range the row without
+      const when = str(args[0]) ?? "";
+      const lowerOnly = />/.test(when) && !/</.test(when);
+      const lines = text.split("\n");
+      const target = [...nums].sort((a, b) => b - a);
+      const ABOVE = /\b(above|over|more than|exceed\w*|greater than)\b|>/i;
+      for (const n of target) {
+        const hits = lines.map((l, i) => ({ l, i })).filter(({ l }) => hasNumber(l, n));
+        if (!hits.length) continue;
+        const best = hits.find(({ l }) => ABOVE.test(l) === lowerOnly) ?? hits[0];
+        const i = best.i;
+        let row = lines[i];
+        if (row.split(/\s+/).filter(Boolean).length < 6 && lines[i + 1]) row += " " + lines[i + 1];
+        args[3] = lit(wordsFrom(row, 0));
+        this.fixed.push(`${name} ${isHeaderQuote(q) ? "header row" : "quote without its threshold"} -> the row with ${n}`);
+        return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+      }
+      return st;
+    }
+    if (type === "Option") {
+      // a choice's own row that isn't on its page ("2 players: 6 each"): the page line that starts
+      // with the label's number and shows the value ("2 Gull, Pine, Saffron, Moon (4) 3 face up 4 face up 6 each")
+      const q = str(args[3]);
+      const page = Number(args[2]);
+      const text = this.pages.get(page);
+      const lead = (str(args[0]) ?? "").match(/^\s*(\d+)\b/)?.[1];
+      const value = Number(args[1]);
+      if (q == null || !text || !lead || !Number.isFinite(value)) return st;
+      const m = this.matcher.match(page, q);
+      if (m.status === "verified" || m.status === "moved") return st;
+      const row = variantRow(this.doc, [page], str(args[0]) ?? "")?.text;
+      if (!row || !hasNumber(row.replace(/^\s*\d+/, ""), value)) return st;
+      const fixedQuote = wordsFrom(row, 0, 25);
+      const check = this.matcher.match(page, fixedQuote);
+      if (check.status !== "verified" && check.status !== "moved") return st;
+      args[3] = lit(fixedQuote);
+      this.fixed.push(`${name} choice row not on its page -> the row that starts with ${lead}`);
+      return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+    }
+    if (type === "Calculator" || type === "Field") {
+      // a lookup's header row: the first data row under it (each Option quotes its own row)
+      const at = args.findIndex((a, i) => i > 0 && /^\d+$/.test(a.trim()) && str(args[i + 1]) != null);
+      const q = at > 0 ? str(args[at + 1]) : null;
+      const text = at > 0 ? this.pages.get(Number(args[at])) : undefined;
+      if (q == null || !text || !isHeaderQuote(q)) return st;
+      const lines = text.split("\n");
+      const head = q.split(/\s+/).slice(0, 3).join(" ").toLowerCase();
+      const i = lines.findIndex((l) => l.replace(/\s+/g, " ").toLowerCase().includes(head));
+      const row = i >= 0 ? lines.slice(i + 1).find((l) => /\d/.test(l) && !isHeaderQuote(l)) : undefined;
+      if (!row) return st;
+      args[at + 1] = lit(wordsFrom(row, 0));
+      this.fixed.push(`${name} header row -> the first row under it`);
+      return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+    }
+    if (HEADER_FIX.has(type)) {
+      // a header-row quote on an item that states a number: the line of the page that holds it
+      const at = args.findIndex((a, i) => /^\d+$/.test(a.trim()) && str(args[i + 1]) != null && i > 0);
+      const q = at > 0 ? str(args[at + 1]) : null;
+      const text = at > 0 ? this.pages.get(Number(args[at])) : undefined;
+      if (q == null || !text || !isHeaderQuote(q)) return st;
+      const own = args.filter((_, i) => i !== at + 1).map((a) => str(a) ?? (/^\[/.test(a) ? a : "")).join(" ");
+      const nums = [...new Set((own.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number))].sort((a, b) => String(b).length - String(a).length);
+      const lines = text.split("\n");
+      for (const n of nums) {
+        const i = lines.findIndex((l) => hasNumber(l, n) && !isHeaderQuote(l));
+        if (i < 0) continue;
+        let row = lines[i];
+        if (row.split(/\s+/).filter(Boolean).length < 6 && lines[i + 1]) row += " " + lines[i + 1];
+        args[at + 1] = lit(wordsFrom(row, 0));
+        this.fixed.push(`${name} header row -> the row with ${n}`);
+        return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+      }
+      return st;
+    }
+    if (type === "Rule") {
+      const question = str(args[0]) ?? "";
+      const q = str(args[3]);
+      const page = Number(args[2]);
+      if (q == null || !isQuestionQuote(q, question)) return st;
+      const hit = this.matcher.match(page, q);
+      if (hit.status !== "verified" && hit.status !== "moved") return st;
+      const text = this.pages.get(hit.page ?? page) ?? "";
+      // the answer: the text after the question, from its first word
+      let at = hit.end;
+      const qm = text.indexOf("?", Math.max(0, at - 2));
+      if (qm >= 0 && qm < at + 40) at = qm + 1;
+      const answer = wordsFrom(text, at);
+      if (answer.split(/\s+/).length < 4 || /\?/.test(answer.split(/(?<=[.?!])\s/)[0])) return st;
+      args[3] = lit(answer);
+      if (hit.page && hit.page !== page) args[2] = String(hit.page);
+      this.fixed.push(`${name} FAQ question -> its answer`);
+      return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+    }
+    return st;
+  }
+}
+
+const words = (s: string) => new Set(s.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+
+/** A quote that is the FAQ's question, not its answer. */
+export function isQuestionQuote(quote: string, question: string): boolean {
+  const q = quote.trim();
+  if (/\?\s*$/.test(q)) return true;
+  if (!q.includes("?")) return false;
+  const a = words(q);
+  const b = words(question);
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared++;
+  return a.size > 0 && shared / a.size >= 0.6;
+}
