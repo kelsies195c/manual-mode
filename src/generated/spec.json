@@ -66,7 +66,7 @@
       "description": "A choice from a list (e.g. a level or category from the document). name = identifier used in the formula."
     },
     "Option": {
-      "signature": "Option(label: string, value: number | string)",
+      "signature": "Option(label: string, value: number | string, page?: number, quote?: string)",
       "description": "One choice of a SelectInput: the label shown and the value the formula reads (a number; a category name as a string also works, e.g. \"Tier 2\")."
     },
     "FormWizard": {
@@ -793,6 +793,12 @@
               "number",
               "string"
             ]
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
           }
         },
         "required": [

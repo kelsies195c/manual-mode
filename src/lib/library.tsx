@@ -158,7 +158,15 @@ const RuleLookup = defineComponent({
 const Option = defineComponent({
   name: "Option",
   description: "One choice of a SelectInput: the label shown and the value the formula reads (a number; a category name as a string also works, e.g. \"Tier 2\").",
-  props: z.object({ label: z.string(), value: z.union([z.number(), z.string()]) }),
+  props: z.object({
+    label: z.string(),
+    value: z.union([z.number(), z.string()]),
+    page: z.number().optional().describe("page of this choice's own row or sentence (optional)"),
+    quote: z
+      .string()
+      .optional()
+      .describe("this choice's own row copied exactly from that page, with the numbers the result shows (e.g. \"Very hard 181+ ppm H4 Every 150 brews or 4 weeks\"); the app shows it under the result while this choice is picked"),
+  }),
   component: () => null,
 });
 

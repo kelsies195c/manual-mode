@@ -617,3 +617,6 @@
   .mm-bar__titled { display: grid; gap: 0; line-height: 1.2; }
   .mm-builtby { padding-left: 0; border-left: 0; font-size: 11px; }
 }
+
+/* Calculator: when the rule's quote is another row, a link to the table's page instead. */
+.mm-calc__see { display: inline-flex; align-items: center; gap: var(--mm-space-2); font-size: var(--mm-text-sm); }
