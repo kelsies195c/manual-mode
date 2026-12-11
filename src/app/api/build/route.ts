@@ -251,8 +251,8 @@ function isRunaway(reply: string): boolean {
 
 interface Forwarder {
   forward(reply: string, final: boolean): void;
-  /** finished statements of the reply so far that are identical to the base */
-  unchanged(reply: string): number;
+  /** finished statements of the reply so far: how many are identical to the base, how many are not */
+  unchanged(reply: string): { same: number; changed: number };
   sent: string[];
   guard: NameGuard;
   keptBack: string[];
@@ -272,7 +272,8 @@ function forwarder(o: { base: string; request: string; edit: boolean; fixer: Quo
     uncitedMax: 0,
     unchanged(reply) {
       const stmts = splitStatements(completeStatements(splitPlan(extractProgram(reply)).code));
-      return stmts.length - changedStatements(o.base, stmts).length;
+      const changed = changedStatements(o.base, stmts).length;
+      return { same: stmts.length - changed, changed };
     },
     forward(reply, final) {
       // The model's # plan lines are its first pass over the document; they are logged, not sent.
@@ -331,8 +332,12 @@ async function followUp(o: {
     const stream = await open(buildSystemPrompt({ edit: true, excerpt: o.excerpt, followUp: true }), `${o.head}CURRENT app program (the parts this change is about; the rest stays as it is):\n${focus}\n\nChange request: ${ask}`, 4000, callAbort.signal);
     // keepExisting gets no request words: a follow-up never removes or renames anything
     const fw = forwarder({ base, request: "", edit: true, fixer: o.fixer, emit: o.emit });
-    // A reply that only copies CURRENT back (statement after statement unchanged) is stopped early.
-    const r = await consume(stream, callAbort, (reply) => fw.forward(reply, false), (reply) => fw.unchanged(reply) >= 8);
+    // A reply that only copies CURRENT back (8 statements unchanged, none new) is stopped early; one
+    // that also copies a few items while adding the missing ones runs to its end.
+    const r = await consume(stream, callAbort, (reply) => fw.forward(reply, false), (reply) => {
+      const u = fw.unchanged(reply);
+      return u.same >= 8 && u.changed === 0;
+    });
     fw.forward(r.reply, r.why === "stop");
     const adoption = adoptNewItems(splitStatements(base), fw.sent);
     adoption.parents.forEach(o.emit);
