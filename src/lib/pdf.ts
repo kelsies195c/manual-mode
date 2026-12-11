@@ -60,7 +60,7 @@ const MAX_THUMBS = 120;
 export async function ingestPdf(
   bytes: ArrayBuffer,
   name: string,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, page: PageInfo) => void,
 ): Promise<{ doc: DocData; pdf: PDFDocumentProxy }> {
   const m = await pdfjs();
   const pdf = await openPdf(bytes);
@@ -93,9 +93,10 @@ export async function ingestPdf(
     const scanned = text.replace(/[^A-Za-z0-9]/g, "").length < 12;
     let thumb: string | null = null;
     if (n <= MAX_THUMBS) thumb = await renderToDataUrl(page, THUMB_W);
-    pages.push({ n, text, items, width: vp.width, height: vp.height, thumb, scanned });
+    const info: PageInfo = { n, text, items, width: vp.width, height: vp.height, thumb, scanned };
+    pages.push(info);
     page.cleanup();
-    onProgress?.(n, pdf.numPages);
+    onProgress?.(n, pdf.numPages, info);
   }
   const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0) };
   return { doc, pdf };
@@ -142,6 +143,19 @@ export async function renderPage(pdf: PDFDocumentProxy, n: number, canvas: HTMLC
 }
 
 const running = new WeakMap<HTMLCanvasElement, { cancel(): void }>();
+
+/** Render page 1 of a PDF to a JPEG data URL (sample covers on the home screen). */
+export async function renderCover(bytes: ArrayBuffer, width: number): Promise<{ url: string | null; pages: number }> {
+  const pdf = await openPdf(bytes);
+  try {
+    const page = await pdf.getPage(1);
+    const url = await renderToDataUrl(page, width);
+    page.cleanup();
+    return { url, pages: pdf.numPages };
+  } finally {
+    void pdf.destroy();
+  }
+}
 
 /** Boxes (scale 1) of the text items that overlap a character range of the page text. */
 export function boxesFor(page: PageInfo, start: number, end: number): TextItemBox[] {

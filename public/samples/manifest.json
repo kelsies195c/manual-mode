@@ -2,21 +2,27 @@
   "samples": [
     {
       "file": "brewline-c3-manual.pdf",
-      "title": "Brewline C3 espresso machine",
+      "title": "Brewline C3 espresso machine manual",
       "kind": "Appliance manual",
-      "blurb": "The descale light is blinking. What now?"
+      "blurb": "The descale light is blinking. What now?",
+      "moment": "Morning. The descale light is blinking amber.",
+      "becomes": ["Error-code lookup", "Descaling, step by step", "Next-descale calculator"]
     },
     {
       "file": "northwind-expense-procedure.pdf",
-      "title": "Northwind travel & expense procedure",
+      "title": "Northwind travel and expense procedure",
       "kind": "Company procedure",
-      "blurb": "File a trip claim inside the limits."
+      "blurb": "File a trip claim inside the limits.",
+      "moment": "Noon. Back from a two-day customer visit.",
+      "becomes": ["Claim form with meal limits", "Who approves what", "Receipt rules"]
     },
     {
       "file": "lantern-harbor-rules.pdf",
       "title": "Lantern Harbor rulebook",
-      "kind": "Board game rules",
-      "blurb": "Game night, and nobody has read the rules."
+      "kind": "Board-game rules",
+      "blurb": "Game night, and nobody has read the rules.",
+      "moment": "Evening. Three players, nobody has read the rules.",
+      "becomes": ["Setup checklist by player count", "Turn tracker", "Is this move legal?"]
     }
   ]
 }

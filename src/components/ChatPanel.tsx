@@ -1,29 +1,41 @@
 "use client";
-// "Ask a chatbot instead": the same model, answering in plain Markdown. Shown for contrast.
+// "Ask a chatbot instead": the same model, answering in plain Markdown, set next to the app so the
+// difference is real, not mocked.
 
 import { useRef, useState, type ReactNode } from "react";
 import { askChat } from "@/lib/build-client";
 import type { DocData } from "@/lib/pdf";
+import { Icon } from "./Icon";
 
-export function ChatPanel({ doc }: { doc: DocData }) {
+const ASK_HINT: Record<string, string> = {
+  manual: "The descale light is blinking. What do I do?",
+  procedure: "I spent $53 on dinner on a trip. What do I get back?",
+  rulebook: "How do we set up for 3 players?",
+  other: "What is this document about?",
+};
+
+export function ChatPanel({ doc, kind, onAsk }: { doc: DocData; kind: string; onAsk?: (question: string) => void }) {
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const hint = ASK_HINT[kind] ?? ASK_HINT.other;
 
-  const onAsk = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const question = q.trim();
-    if (!question || busy) return;
+    const question = q.trim() || hint;
+    if (busy) return;
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
     setBusy(true);
     setError(null);
     setAsked(question);
+    onAsk?.(question);
     setAnswer("");
+    setQ("");
     try {
       await askChat(doc, question, setAnswer, ctrl.signal);
     } catch (err) {
@@ -33,22 +45,49 @@ export function ChatPanel({ doc }: { doc: DocData }) {
     }
   };
 
+  const words = answer.trim() ? answer.trim().split(/\s+/).length : 0;
+  const refs = (answer.match(/\bp(?:p|age)?\.?\s*\d+/gi) ?? []).length;
+
   return (
-    <section className="mm-chat" aria-label="Chatbot answer">
-      <p className="mm-chat__note">The same model, answering the usual way: a paragraph you still have to read and follow.</p>
-      <form className="mm-chat__form" onSubmit={onAsk}>
-        <label className="mm-sr" htmlFor="mm-chat-q">
-          Question
-        </label>
-        <input id="mm-chat-q" className="mm-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask the document anything" />
-        <button className="mm-btn" type="submit" disabled={busy || !q.trim()}>
-          {busy ? "Answering…" : "Ask"}
-        </button>
-      </form>
-      {asked ? <p className="mm-chat__q">{asked}</p> : null}
-      {error ? <p className="mm-error">{error}</p> : null}
-      {answer ? <div className="mm-chat__a">{markdown(answer)}</div> : null}
-    </section>
+    <>
+      <div className="mm-compare__ask">
+        <h1 className="mm-compare__q">{asked || "Ask both of them the same thing."}</h1>
+        <form className="mm-compare__form" onSubmit={submit}>
+          <label className="mm-sr" htmlFor="mm-chat-q">
+            Question for the chatbot
+          </label>
+          <input id="mm-chat-q" className="mm-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={hint} autoComplete="off" />
+          <button className="mm-btn mm-btn--ink" type="submit" disabled={busy}>
+            <Icon name="chat" />
+            {busy ? "Answering…" : "Ask the chatbot"}
+          </button>
+        </form>
+      </div>
+      <section className="mm-compare__chat" aria-label="Chatbot answer">
+        <div className="mm-compare__colhead">
+          <h2>Chatbot</h2>
+          <p>Same model, same document, plain text</p>
+        </div>
+        <div className="mm-chatanswer" aria-live="polite" aria-busy={busy}>
+          {error ? (
+            <p className="mm-field__error">{error}</p>
+          ) : answer ? (
+            markdown(answer)
+          ) : busy ? (
+            <span className="mm-streamline">The chatbot is writing</span>
+          ) : (
+            <p className="mm-chatanswer__empty">The answer arrives here the usual way: a paragraph you still have to read, remember and follow by hand.</p>
+          )}
+          {answer && !busy ? (
+            <div className="mm-chatanswer__tally">
+              <span>{refs ? `${refs} page mention${refs === 1 ? "" : "s"}, none checked` : "No page references"}</span>
+              <span>Nothing to tick off</span>
+              <span>{words} words to read</span>
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -66,9 +105,18 @@ function markdown(src: string): ReactNode[] {
     }
     const h = line.match(/^(#{1,4})\s+(.*)$/);
     if (h) {
-      const Tag = (`h${Math.min(6, h[1].length + 2)}`) as "h3";
-      out.push(<Tag key={key++}>{inline(h[2])}</Tag>);
+      out.push(
+        <p key={key++}>
+          <strong>{inline(h[2])}</strong>
+        </p>,
+      );
       i++;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const quote: string[] = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push(<blockquote key={key++}>{inline(quote.join(" "))}</blockquote>);
       continue;
     }
     if (/^\s*([-*•]|\d+[.)])\s+/.test(line)) {
@@ -82,7 +130,7 @@ function markdown(src: string): ReactNode[] {
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(#{1,4})\s|^\s*([-*•]|\d+[.)])\s+/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4})\s|^\s*([-*•]|\d+[.)])\s+|^\s*>/.test(lines[i])) para.push(lines[i++]);
     out.push(<p key={key++}>{inline(para.join(" "))}</p>);
   }
   return out;

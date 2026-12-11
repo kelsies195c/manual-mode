@@ -15,9 +15,13 @@ export interface SavedApp {
   pdf: Blob;
   createdAt: number;
   updatedAt: number;
+  /** quotes found / citations, when saved (for the shelf) */
+  trust?: { found: number; total: number };
+  /** section titles, when saved (for the shelf) */
+  parts?: string[];
 }
 
-export type SavedSummary = Pick<SavedApp, "id" | "title" | "docKind" | "docName" | "updatedAt"> & { thumb: string | null; pages: number };
+export type SavedSummary = Pick<SavedApp, "id" | "title" | "docKind" | "docName" | "updatedAt" | "trust" | "parts"> & { thumb: string | null; pages: number };
 
 const DB = "manual-mode";
 const STORE = "apps";
@@ -56,7 +60,7 @@ export const deleteApp = (id: string) => tx("readwrite", (s) => s.delete(id)).th
 export async function listApps(): Promise<SavedSummary[]> {
   const all = await tx<SavedApp[]>("readonly", (s) => s.getAll());
   return all
-    .map((a) => ({ id: a.id, title: a.title, docKind: a.docKind, docName: a.docName, updatedAt: a.updatedAt, thumb: a.doc.pages[0]?.thumb ?? null, pages: a.doc.pageCount }))
+    .map((a) => ({ id: a.id, title: a.title, docKind: a.docKind, docName: a.docName, updatedAt: a.updatedAt, trust: a.trust, parts: a.parts, thumb: a.doc.pages[0]?.thumb ?? null, pages: a.doc.pageCount }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
