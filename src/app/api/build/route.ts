@@ -103,6 +103,8 @@ export async function POST(req: Request) {
         sent.push(st);
         controller.enqueue(encoder.encode(st + "\n"));
       };
+      // what the server is doing after the reply (never part of the program; the client strips these lines)
+      const phase = (step: "checking" | "adding" | "finishing", n?: number) => controller.enqueue(encoder.encode(`\n#manual-mode-phase ${step}${n != null ? ` ${n}` : ""}\n`));
       const fixer = current ? null : new QuoteFixer(doc);
       const main = forwarder({ base: current, request, edit: !!current, fixer, emit });
       try {
@@ -128,6 +130,7 @@ export async function POST(req: Request) {
         if (!current) {
           // Unlisted items the model wrote are listed first, and the right tool is in place, so the
           // check sees the app as it will be shown.
+          phase("checking");
           const a = adoptNewItems([], splitStatements(programOf(sent)), NEW_APP_ADOPT);
           a.parents.forEach(emit);
           early.adopted = a.adopted;
@@ -142,8 +145,11 @@ export async function POST(req: Request) {
           const gaps = [...coverageGaps(sent, doc, plan), ...ck.gaps];
           const left = TOTAL_MS - (Date.now() - t0);
           if (gaps.length) console.log(`[manual-mode] build call #${n} coverage: ${gaps.length} gap(s): ${gaps.map((g) => `${g.kind} ${g.owner} ${g.have}/${g.want}`).join("; ")}`);
-          if (gaps.length && left > FOLLOW_UP_MS && !abort.signal.aborted)
+          if (gaps.length && left > FOLLOW_UP_MS && !abort.signal.aborted) {
+            phase("adding", gaps.length);
             follow = await followUp({ doc, head, excerpt, sent, gaps, fixer, emit, abort, n });
+          }
+          phase("finishing");
         }
 
         // Items written but never listed: an edit's new item, or in a new app an unlisted FormRule, Rule, ...

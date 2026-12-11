@@ -276,18 +276,20 @@ function passageAfter(text: string, end: number, maxWords = 70): string {
 
 /** The sentence a sign group is described by, above a caption ("Signs with red circles are mostly prohibitive."), else its heading ("Warning signs"). */
 function signGroup(ctx: Ctx, page: number, end: number): string | null {
-  let heading: string | null = null;
+  // the nearest group heading above the caption ("Signs giving orders", "Warning signs"); else the
+  // sentence about signs above it. A sentence under the heading ("Signs with red circles are mostly
+  // prohibitive.") may not fit every sign of the group (a give-way triangle), so the heading comes first.
+  let sentence: string | null = null;
   for (let p = page; p >= Math.max(1, page - 2); p--) {
     const text = ctx.pages.get(p) ?? "";
     const before = (p === page ? text.slice(0, Math.max(0, end)) : text).split("\n").reverse();
     for (const l of before) {
       const t = l.trim();
-      if (/^[A-Z]/.test(t) && /\bsigns?\b/i.test(t) && /[.]$/.test(t) && t.split(/\s+/).length >= 5) return t.match(/^[^.]*\./)?.[0] ?? t;
-      if (!heading && /^(Signs\b.{0,40}|[A-Z][a-z]+ signs)$/.test(t)) heading = t;
+      if (/^(Signs\b.{0,40}|[A-Z][a-z]+ signs)$/.test(t)) return t;
+      if (!sentence && /^[A-Z]/.test(t) && /\bsigns?\b/i.test(t) && /[.]$/.test(t) && t.split(/\s+/).length >= 5) sentence = t.match(/^[^.]*\./)?.[0] ?? t;
     }
-    if (heading) return heading;
   }
-  return heading;
+  return sentence;
 }
 
 /** "there are only two jobs total" -> "Are there only two jobs total?" */
@@ -426,6 +428,30 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
       }
     }
   }
+
+  // Signs and symbols listed by their caption: the page shows the picture above the caption, so what an
+  // entry says about it comes from the page (the heading of its group: "Signs with red circles are mostly
+  // prohibitive."), never a description the page doesn't print.
+  if (!opts.dry)
+    for (const [ownerType, prop, type, says] of [["CodeLookup", "codes", "Code", ["meaning", "action"]], ["RuleLookup", "rules", "Rule", ["answer"]]] as const)
+      for (const { item } of p.listed(ownerType, prop)) {
+        if (p.types.get(item) !== type) continue;
+        const quote = (p.str(item, "quote") ?? "").replace(/\s+/g, " ").trim();
+        const where = pageOf(ctx, p.num(item, "page"), quote);
+        if (!where.found || where.page == null || quote.split(" ").length > 14 || /[.!?]["”’)]*$/.test(quote)) continue;
+        const group = signGroup(ctx, where.page, where.end);
+        if (!group) continue;
+        const pageText = ctx.pages.get(where.page) ?? "";
+        const set: Record<string, string> = {};
+        for (const k of says) {
+          const v = p.str(item, k) ?? "";
+          if (!v.trim() || coverage(v, `${pageText} ${quote}`) >= 0.8) continue;
+          set[k] = lit(k === "action" ? "" : `${group.replace(/[.\s]*$/, "")}.`);
+        }
+        if (!Object.keys(set).length) continue;
+        p.set(item, set);
+        fixed(item, `said about the sign "${quote}" what its page doesn't print; the page's words for its group instead`);
+      }
 
   // Interview boxes: the question asks the condition the box line prints.
   const boxes = docLines(doc).filter((l) => l.box);

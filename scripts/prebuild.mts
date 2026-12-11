@@ -25,6 +25,7 @@ import { checkConsistency } from "../src/app/api/build/consistency";
 import spec from "../src/generated/spec.json";
 import { createMatcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
+import { withoutPhases } from "../src/lib/build-client";
 import { adoptSections, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "../src/lib/program-text";
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
 import { readFieldsForModel, readPages, type EvalPage } from "./eval-pdf.mts";
@@ -393,7 +394,7 @@ async function build(s: Sample, pages: EvalPage[], n: number, fields: Awaited<Re
   lastDone = "";
   if (raw.includes(STREAM_ERROR)) return { sample: s.id, try: n, ok: false, error: raw.slice(raw.indexOf(STREAM_ERROR)).trim(), firstPartMs: firstPart, buildMs, builtAt, program: "", check: null };
   // What the app keeps after a build (build-client.ts), with repeated statements merged.
-  const program = mergeRepeats(adoptSections(extractProgram(raw)));
+  const program = mergeRepeats(adoptSections(extractProgram(withoutPhases(raw))));
   return { sample: s.id, try: n, ok: true, error: null, firstPartMs: firstPart, buildMs, builtAt, program, check: null, routeLog };
 }
 
