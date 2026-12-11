@@ -5,7 +5,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const pub = path.join(root, "public");
 
-const worker = path.join(root, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs");
+const worker = path.join(root, "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs");
 fs.copyFileSync(worker, path.join(pub, "pdf.worker.min.mjs"));
 
 const samples = path.join(root, "samples");

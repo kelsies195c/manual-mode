@@ -39,7 +39,8 @@ let lib: Promise<PdfJs> | null = null;
 
 export function pdfjs(): Promise<PdfJs> {
   if (!lib) {
-    lib = import("pdfjs-dist").then((m) => {
+    // Legacy build: polyfills newer JS APIs (Map.getOrInsertComputed etc.) so older Chromium (e.g. Thorium 138) can open PDFs.
+    lib = import("pdfjs-dist/legacy/build/pdf.mjs").then((m) => {
       m.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
       return m;
     });
