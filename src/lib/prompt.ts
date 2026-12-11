@@ -13,9 +13,9 @@ const GUIDE = [
   // Planning: a cheap in-band first pass. The route hides the # lines from the app.
   "PLAN FIRST: begin with one # line per tab, 3-5 lines in total (the app hides them). Scan the WHOLE document for the cues below and put each tool the document calls for in a tab, with the page and the cue: # <Tab>: <Tool> (p<N> <cue in 2-6 words>), <Tool> (p<N> <cue>). For a FormWizard, the cue names its fields and its caps and thresholds (# Request: FormWizard (fields region, nights, room rate, total; p3 approval > $1,000, > $5,000; p6 room cap by region)); every field a FormRule reads must be one of its Fields. Then write root with exactly those tabs and build EVERY tool the plan names, with all its items.",
   "CUES -> TOOLS (use the document's own content; never the examples' words):\n" +
-    "- a table that maps a choice (a level, tier, size, class, player count) to numbers (an interval, limit, dose, cap, count) -> Calculator (only when the values are numbers; a table of names or labels stays a Table): its own SelectInput whose Options are the table rows (Option value = that row's number), formula = exactly the SelectInput's name (its first argument), quote = the first data row as printed (under the header row). One Calculator per number column the user needs; never share a SelectInput between Calculators. When each row gives two limits (\"every 300 cycles or 6 months, whichever comes first\"), one Calculator shows both: Option values 1, 2, 3 (the row number) and a formula that returns the row's words: level == 1 ? \"<first row's two limits, as printed>\" : level == 2 ? \"<second row's>\" : \"<last row's>\", with unit left out.\n" +
+    "- a table that maps a choice (a level, tier, size, class, player count) to numbers (an interval, limit, dose, cap, count) -> Calculator (only when the values are numbers; a table of names or labels stays a Table): its own SelectInput whose Options are the table rows (Option value = that row's result number, never the number in its label: for a row \"3 players: 7 cards each\" the Option is Option(\"3 players\", 7)), formula = exactly the SelectInput's name (its first argument), quote = the first data row as printed (under the header row). One Calculator per number column the user needs; never share a SelectInput between Calculators. When each row gives two limits (\"every 300 cycles or 6 months, whichever comes first\"), one Calculator shows both: Option values 1, 2, 3 (the row number) and a formula that returns the row's words: level == 1 ? \"<first row's two limits, as printed>\" : level == 2 ? \"<second row's>\" : \"<last row's>\", with unit left out.\n" +
     "- an amount per unit (per mile, per day, per cup) -> Calculator with a NumberInput and the rate.\n" +
-    "- something the person fills in and submits that has caps, limits or approvals (a claim, a request, an order, an application) -> ONE FormWizard: a Field per thing they enter (Field max only for a cap the document states for everyone). When caps depend on a category (tier, class, region): a select Field with the document's categories, one number Field per capped amount without max (a per-day allowance gets a per-day Field, e.g. \"Meals per day\"), and one FormRule per category and cap (when = category == \"<category>\" && amount > <that category's cap>), even if a Calculator also shows that table. One FormRule per approval threshold (message = who approves). At most 12 FormRules: the largest and most common caps rather than every line item.\n" +
+    "- something the person fills in and submits that has caps, limits or approvals (a claim, a request, an order, an application) -> ONE FormWizard: a Field per thing they enter (Field max only for a cap the document states for everyone). When caps depend on a category (tier, class, region): a select Field with the document's categories, one number Field per capped amount without max (a per-day allowance gets a per-day Field whose label ends with \"per day\", e.g. \"Meals per day\"; a daily cap is never compared with a trip total), and one FormRule per category and cap (when = category == \"<category>\" && amount > <that category's cap>), even if a Calculator also shows that table. One FormRule per approval threshold (message = who approves). At most 12 FormRules: the largest and most common caps rather than every line item.\n" +
     "- error codes AND status lights or symbols a device shows -> one CodeLookup with all of them: every E-code and every indicator state on the control-panel / signals page is a Code (code = the light and its state as the user sees it, e.g. \"Power light blinking white\"; the reminder lights, like a maintenance light blinking, are the ones people look up first). Nothing else is a CodeLookup.\n" +
     "- symptoms with causes and fixes -> TroubleshootTree.\n" +
     "- a numbered or ordered procedure -> a StepWizard (several share one tab).\n" +
@@ -88,19 +88,23 @@ o3 = Option("<row label as in the table>", <that row's number>)
 o4 = Option("<row label as in the table>", <that row's number>)
 A rate rule is a NumberInput and arithmetic, e.g. Calculator("<Amount>", [i3], "dist * <rate from the document>", ...) with i3 = NumberInput("dist", "<label>", "<unit>"). The formula uses the input's name argument ("dist"), not its statement name.`;
 
-const FORM_EXAMPLE = `Shape of a form with limits (placeholders). Caps that depend on a category are FormRules per category; only fields with a documented limit or documented options are cited; a deadline is a "days since" number, never a date computation:
-# Claim: FormWizard (fields region, nights, room rate, total, days since; p4 room cap by region; p5 approval > <threshold>, > <higher threshold>; p6 deadline)
-claim = FormWizard("<Form name>", [f1, f2, f3, f4, f5], [fr1, fr2, fr3, fr4, fr5])
+const FORM_EXAMPLE = `Shape of a form with limits (placeholders). Caps that depend on a category are FormRules per category and per capped amount (a per-night rate and a per-day allowance each get their own Field, labelled "per night" or "per day", and their own FormRule for every category); only fields with a documented limit or documented options are cited; a deadline is a "days since" number, never a date computation:
+# Claim: FormWizard (fields region, nights, room rate per night, allowance per day, total, days since; p4 room cap and daily allowance by region; p5 approval > <threshold>, > <higher threshold>; p6 deadline)
+claim = FormWizard("<Form name>", [f1, f2, f3, f4, f5, f6, f7], [fr1, fr2, fr3, fr4, fr5, fr6, fr7])
 f1 = Field("traveler", "<Your name>", "text")
 f2 = Field("region", "<Category the caps depend on>", "select", ["<category as in the table>", "<another category>"], null, null, 4, "<6-12 words copied exactly from page 4: the first data row under the header>")
-f3 = Field("rate", "<Capped amount, per unit>", "number", null, null, "<unit>")
-f4 = Field("total", "<Total amount>", "number", null, null, "<unit>")
-f5 = Field("daysSince", "<Days since ...>", "number")
+f3 = Field("nights", "<Nights>", "number")
+f4 = Field("rate", "<What is capped> per night", "number", null, null, "<unit>")
+f5 = Field("perDay", "<What is capped> per day", "number", null, null, "<unit>")
+f6 = Field("total", "<Total amount>", "number", null, null, "<unit>")
+f7 = Field("daysSince", "<Days since ...>", "number")
 fr1 = FormRule("region == \\"<category as in the table>\\" && rate > <that category's cap>", "<what happens above the cap>", 4, "<6-12 words copied exactly from page 4: that category's row>")
 fr2 = FormRule("region == \\"<another category>\\" && rate > <that category's cap>", "<what happens above the cap>", 4, "<6-12 words copied exactly from page 4: that category's row>")
-fr3 = FormRule("total > <threshold from the document>", "<who must approve>", 5, "<6-12 words copied exactly from page 5, the row with the threshold>")
-fr4 = FormRule("total > <higher threshold>", "<who must approve>", 5, "<6-12 words copied exactly from page 5, the row with the threshold>")
-fr5 = FormRule("daysSince > <deadline in days from the document>", "<what happens when late>", 6, "<6-12 words copied exactly from page 6>")`;
+fr3 = FormRule("region == \\"<category as in the table>\\" && perDay > <that category's daily cap>", "<what happens above the daily cap>", 4, "<6-12 words copied exactly from page 4: that category's row>")
+fr4 = FormRule("region == \\"<another category>\\" && perDay > <that category's daily cap>", "<what happens above the daily cap>", 4, "<6-12 words copied exactly from page 4: that category's row>")
+fr5 = FormRule("total > <threshold from the document>", "<who must approve>", 5, "<6-12 words copied exactly from page 5, the row with the threshold>")
+fr6 = FormRule("total > <higher threshold>", "<who must approve>", 5, "<6-12 words copied exactly from page 5, the row with the threshold>")
+fr7 = FormRule("daysSince > <deadline in days from the document>", "<what happens when late>", 6, "<6-12 words copied exactly from page 6>")`;
 
 const GAME_EXAMPLE = `Shape of a game app (placeholders): setup is a Checklist plus a Checklist of player-count differences grouped by count and a Calculator per number that depends on the count, turns are a TurnTracker, rules are a RuleLookup.
 # Setup: Checklist (p4 setup steps), Checklist (p5 differences by player count), Calculator (p5 player count -> starting money)
@@ -117,8 +121,8 @@ k4 = CheckItem("<another change at the same count>", 5, "<6-12 words copied exac
 k5 = CheckItem("<what changes at the next count>", 5, "<6-12 words copied exactly from page 5>", "3 players")
 money = Calculator("<Starting money>", [i1], "players", "<Each player gets>", "<unit>", 5, "<6-12 words copied exactly from page 5>")
 i1 = SelectInput("players", "Players", [o1, o2])
-o1 = Option("<2 players>", <that row's number>)
-o2 = Option("<3 players>", <that row's number>)
+o1 = Option("<2 players>", <the starting money for 2 players>)
+o2 = Option("<3 players>", <the starting money for 3 players>)
 play = Section("Play", [tracker])
 tracker = TurnTracker("Turn order", [ph1, ph2], <min players>, <max players>, "<how the game ends>", 14, "<6-12 words copied exactly from page 14>")
 ph1 = Phase("<phase name>", "<what the player does>", 7, "<6-12 words copied exactly from page 7>")

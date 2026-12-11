@@ -85,6 +85,21 @@ Edits run before the final run: `r2-edits1.json` 7/9 and `r2-edits2.json` 6/9. T
 - **Variance.** Single runs still swing: in iteration 12, Brewline compressed its Step quotes and only 52.9% were found. The 9-run average is the number to use.
 - **Not done here (renderer lane).** The grouped "Setup for your player count" Checklist shows every group. A player-count filter in the Checklist view would make it read as a selector.
 
+## Ready-made sample apps (13 live calls)
+
+`scripts/prebuild.sh` builds each sample through the real route and keeps the first run that renders with no skipped part, has at most 5 tabs, finds at least 90% of its quotes, has the sample's story parts and has no Calculator the app would flag (a name no input defines, a constant not on its page, or a lookup that only repeats the choice). The chosen programs are in `public/prebuilt/`, every attempt in `eval/results/prebuild-*.json`.
+
+| Sample | Tries | Chosen run | Tabs | Quotes found (word for word + close) | Build / first part |
+|---|---|---|---|---|---|
+| Brewline | 1 | try 1 | 4 | 67/67 (40 + 27) | 23.2 s / 2.0 s |
+| Northwind | 10 | try 10 | 3 | 31/31 (30 + 1) | 13.5 s / 1.6 s |
+| Lantern | 2 | try 2 | 3 | 52/52 (51 + 1) | 20.4 s / 2.8 s |
+
+What the checks caught, and the prompt fixes they led to (the shipped Northwind and Lantern apps come from the fixed prompt, Brewline from the round-2 prompt):
+- **Northwind never had meals per day against the tier caps** in 4 runs on the round-2 prompt: the claim form copied the example's one capped field (a room rate), and 2 of the 4 runs wrote `Option("Tier 1", "Tier 1")`, which the schema rejected (the app dropped those calculators). Fixes: an `Option` value may be a string (the calculator already compared names), and the form example now has a per-night and a per-day field, labelled "per night" / "per day", each with a FormRule per category. Runs 5-9 still missed: no meal rules, or a meal field not labelled per day (e.g. "Total meal and incidental spend" checked against the daily cap); run 10 has meals per day and lodging per night checked for all three tiers plus approval routing.
+- **Lookup calculators that only repeat the choice**: "Starting coins" with `Option("3 players", 3)` and formula `players` shows "3 coins" (the rulebook says 5), and the Northwind daily-max calculator showed "$1" for Tier 1. The cue now says the Option value is the row's result, not the number in its label, and the game example says so too.
+- **Still in the shipped Northwind app**: the approval FormRules quote the table header ("TOTAL CLAIM AMOUNT REQUIRED APPROVAL ROUTE ..."), so their chips are found but don't show the threshold. The Lantern app files a scoring calculator ("Coins Renown") under Setup; its rule is right.
+
 ## Method
 
 `scripts/eval.sh` bundles `scripts/eval.mts` with esbuild and runs it in Node. No browser is involved.

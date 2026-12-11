@@ -6,6 +6,19 @@ Drop in a PDF (an appliance manual, a company procedure, a board-game rulebook) 
 
 Built for the Burn The Chat buildathon (OpenUI / Thesys), Application track.
 
+## Try it in 30 seconds
+
+Requirements: Node 22+. No model key needed for this part.
+
+```bash
+npm install
+npm run dev      # http://127.0.0.1:3000
+```
+
+On the home screen, pick a sample and click **Open the ready-made app**. It opens at once with no model call: Manual Mode built these three apps earlier, through the same route and the same checks as a live build, and the app bar says so ("Built earlier by Manual Mode · <model> · <date>"). Quotes are still checked against the PDF in your browser, and every page chip opens the page.
+
+To build your own apps (and use **Build it live**, **Change it** and **Ask a chatbot instead**), add a model key: see [Run it](#run-it).
+
 ## How it works
 
 1. **Read** (in the browser): pdf.js extracts each page's text, text boxes and a thumbnail. Pages without text are marked "scanned page, text not readable". The PDF never leaves the browser; only its text goes to the model.
@@ -41,6 +54,12 @@ npm run dev      # http://127.0.0.1:3000
 
 Sample documents live in `samples/` (sources in `samples/src/`); the home screen lists them from `public/samples/manifest.json`.
 
+Without a key, the server says so (`/api/status`): the home screen hides "Build it live" and the build, edit and chatbot routes answer "Live building needs a model key".
+
+### The ready-made sample apps
+
+`public/prebuilt/<sample>.json` holds each sample's program with how it was built (model, date, build time, time to the first part, quote counts). `scripts/prebuild.sh` makes them: it builds each sample through the real `/api/build` handler and keeps a run only if it renders with no skipped part, has at most 5 tabs, at least 90% of its quotes are found in the PDF, it has the sample's story parts (Brewline: the descale light in the code lookup, the descaling wizard, a hardness calculator that gives "… brews or … weeks"; Northwind: a claim form with the city tier, meals per day checked against the tier caps, and approval routing; Lantern: setup by player count, a turn tracker that stops after round 6, a rule lookup), and no calculator the app would flag. The model's program is kept as written. Every attempt is logged in `eval/results/prebuild-*.json`; `scripts/prebuild.sh --from <logs>` re-checks them and writes the files again with no model call.
+
 ## Component library
 
 Defined in `src/lib/library.tsx` (each prop documented there, which is what the prompt teaches):
@@ -75,6 +94,7 @@ src/lib/library.tsx   OpenUI component library
 src/components/       Home, Workspace (build + app view), SourceDrawer, PagesColumn, ChatPanel, blocks/
 scripts/shots.mjs     drives the app in headless Chrome and saves screenshots (dev tool)
 scripts/check-quotes.mts  re-checks a saved program's quotes against a PDF (dev tool)
+scripts/prebuild.mts  builds and checks the ready-made sample apps in public/prebuilt/
 ```
 
 Limits: text PDFs only (no OCR). Everything runs locally; there is no account or cloud sync.

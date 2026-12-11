@@ -66,8 +66,8 @@
       "description": "A choice from a list (e.g. a level or category from the document). name = identifier used in the formula."
     },
     "Option": {
-      "signature": "Option(label: string, value: number)",
-      "description": "One choice of a SelectInput: the label shown and the number used in the formula."
+      "signature": "Option(label: string, value: number | string)",
+      "description": "One choice of a SelectInput: the label shown and the value the formula reads (a number; a category name as a string also works, e.g. \"Tier 2\")."
     },
     "FormWizard": {
       "signature": "FormWizard(title: string, fields: Field[], rules?: FormRule[], submitLabel?: string)",
@@ -789,7 +789,10 @@
             "type": "string"
           },
           "value": {
-            "type": "number"
+            "type": [
+              "number",
+              "string"
+            ]
           }
         },
         "required": [
@@ -797,7 +800,7 @@
           "value"
         ],
         "additionalProperties": false,
-        "description": "One choice of a SelectInput: the label shown and the number used in the formula."
+        "description": "One choice of a SelectInput: the label shown and the value the formula reads (a number; a category name as a string also works, e.g. \"Tier 2\")."
       },
       "FormWizard": {
         "type": "object",

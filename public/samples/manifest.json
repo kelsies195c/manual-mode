@@ -6,7 +6,8 @@
       "kind": "Appliance manual",
       "blurb": "The descale light is blinking. What now?",
       "moment": "Morning. The descale light is blinking amber.",
-      "becomes": ["Error-code lookup", "Descaling, step by step", "Next-descale calculator"]
+      "becomes": ["Error-code lookup", "Descaling, step by step", "Next-descale calculator"],
+      "prebuilt": "brewline.json"
     },
     {
       "file": "northwind-expense-procedure.pdf",
@@ -14,7 +15,8 @@
       "kind": "Company procedure",
       "blurb": "File a trip claim inside the limits.",
       "moment": "Noon. Back from a two-day customer visit.",
-      "becomes": ["Claim form with meal limits", "Who approves what", "Receipt rules"]
+      "becomes": ["Claim form with meal limits", "Who approves what", "Receipt rules"],
+      "prebuilt": "northwind.json"
     },
     {
       "file": "lantern-harbor-rules.pdf",
@@ -22,7 +24,8 @@
       "kind": "Board-game rules",
       "blurb": "Game night, and nobody has read the rules.",
       "moment": "Evening. Three players, nobody has read the rules.",
-      "becomes": ["Setup checklist by player count", "Turn tracker", "Is this move legal?"]
+      "becomes": ["Setup checklist by player count", "Turn tracker", "Is this move legal?"],
+      "prebuilt": "lantern.json"
     }
   ]
 }

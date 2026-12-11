@@ -12,6 +12,7 @@
 //   edit      saved SAMPLE app + one "Change it" (one model call); REQUEST=...
 //   upload    choose PDF=<path> through the file picker (one model call unless it has no text); NAME=...
 //   drop      drag a non-PDF over the drop zone and drop it (no model call)
+//   ready     open the ready-made SAMPLE app from its card (no model call): main tab and its story parts
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
@@ -225,6 +226,103 @@ try {
     await page.locator("input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
     await wait(500);
     await shot(`state-notpdf${phone ? "-390" : "-1440"}`);
+  } else if (flow === "ready") {
+    await page.waitForSelector(".mm-sample, .mm-rail__item", { timeout: 15_000 });
+    const t0 = Date.now();
+    const card = page.locator(".mm-sample, .mm-rail__cell", { hasText: { brewline: /espresso|appliance/i, northwind: /expense|procedure/i, lantern: /lantern|board/i }[SAMPLE] }).first();
+    await card.getByRole("button", { name: /ready-made/i }).first().click();
+    await page.waitForSelector(".mm-work--app .mm-app:not(.mm-app--skel)", { timeout: 20_000 });
+    console.log(`ready-made app on screen in ${Date.now() - t0} ms`);
+    await page.waitForFunction(() => /quotes found/.test(document.querySelector(".mm-trust__line")?.textContent ?? "") || innerWidth < 700, null, { timeout: 10_000 }).catch(() => {});
+    await wait(900);
+    console.log("trust:", await page.locator(".mm-trust__line").innerText().catch(() => "(rail hidden)"), "| label:", await page.locator(".mm-builtby").innerText().catch(() => "none"), "| skipped:", await page.locator(".mm-skipped").count());
+    await shot(`ready-${tag}-main`);
+    const openTab = async (re) => {
+      const t = page.locator(phone ? ".mm-tabs__tab" : ".mm-contents__item[role=tab]", { hasText: re }).first();
+      if (await t.count()) await t.click();
+      await wait(500);
+    };
+    const show = async (loc, name, pad = 90) => {
+      if (phone) pad = Math.max(pad, 140); // the sticky bar and tab strip
+      await loc.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.evaluate((y) => window.scrollBy(0, -y), pad);
+      const main = page.locator(".mm-stage");
+      await main.evaluate((el, y) => el.scrollBy(0, -y), pad).catch(() => {});
+      await wait(400);
+      await shot(name);
+    };
+    if (SAMPLE === "brewline") {
+      await openTab(/fix/i);
+      const search = page.locator(".mm-codes input, input[type=search]").first();
+      await search.fill("descale light");
+      await wait(500);
+      const hit = page.locator(".mm-codes__item, .mm-codes li").filter({ hasText: /descale/i }).first();
+      if (await hit.count()) await hit.click().catch(() => {});
+      await wait(500);
+      await show(search, `ready-${tag}-descale-light`);
+      await openTab(/care/i);
+      const calc = page.locator(".mm-calc", { hasText: /descal|hard/i }).filter({ hasText: /brews/i }).first();
+      const hard = calc.getByRole("radio", { name: /^Hard/ }).first();
+      if (await hard.count()) await hard.click();
+      else await calc.locator("select").first().selectOption({ index: 2 }).catch(() => {});
+      await wait(400);
+      console.log("calculator:", (await calc.locator(".mm-calc__result").innerText()).replace(/\s+/g, " "));
+      await show(calc, `ready-${tag}-hardness`);
+    } else if (SAMPLE === "northwind") {
+      const form = page.locator(".mm-form").first();
+      const fill = async (re, v) => {
+        const f = form.getByLabel(re).first();
+        if (await f.count()) await f.fill(v);
+      };
+      await fill(/name/i, "Ana Ruiz");
+      const tier = form.getByLabel(/tier/i).first();
+      if (await tier.count()) {
+        if ((await tier.evaluate((el) => el.tagName)) === "SELECT") await tier.selectOption({ label: "Tier 2" });
+        else await form.getByRole("radio", { name: "Tier 2" }).first().click();
+      } else await form.getByRole("radio", { name: "Tier 2" }).first().click().catch(() => {});
+      await fill(/night/i, "2");
+      await fill(/per night|room|lodging/i, "210");
+      await fill(/per day|meal/i, "112");
+      await fill(/total/i, "720");
+      await fill(/days since/i, "5");
+      await wait(400);
+      await show(form, `ready-${tag}-meal-form`, 70);
+      const review = form.getByRole("button", { name: /review|next|check/i }).last();
+      if (await review.count()) {
+        await review.click();
+        await wait(600);
+        await show(form.getByText(/what applies/i).first(), `ready-${tag}-meal-review`, phone ? 60 : 420);
+      }
+    } else if (SAMPLE === "lantern") {
+      await openTab(/setup/i);
+      // The player-count setup: a picker over a table by player count, or a Checklist grouped by count.
+      const pick = page.locator(".mm-playerpick").first();
+      if (await pick.count()) {
+        await pick.getByRole("radio", { name: "3" }).click();
+        await wait(500);
+        await show(pick, `ready-${tag}-players`);
+      } else {
+        const head = page.getByText(/for your player count|by player count/i).first();
+        if (await head.count()) await show(head, `ready-${tag}-players`, 110);
+      }
+      await openTab(/play|turn/i);
+      const tracker = page.locator(".mm-turns").first();
+      for (const n of ["Ana", "Ben", "Cy"]) {
+        await tracker.locator("input").first().fill(n);
+        await tracker.locator("input").first().press("Enter");
+      }
+      await wait(300);
+      for (let i = 0; i < 80; i++) {
+        if (await page.locator(".mm-turns.is-over, .mm-turns__over").count()) break;
+        const next = tracker.locator(".mm-turns__foot .mm-btn--primary").first();
+        if (!(await next.count()) || !(await next.isEnabled())) break;
+        await next.click();
+        await wait(60);
+      }
+      await wait(500);
+      if (phone) await show(tracker.locator(".mm-turns__foot"), `ready-${tag}-game-end`, 420);
+      else await show(tracker, `ready-${tag}-game-end`, 70);
+    }
   } else if (flow === "edit") {
     await openSaved();
     if (args.TAB) await page.getByRole("tab", { name: new RegExp(args.TAB, "i") }).first().click();
