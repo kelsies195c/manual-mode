@@ -194,12 +194,18 @@ function matchParts(
   norm: (n: number) => Norm,
   found: (cited: number | null, n: number, s: number, e: number, fuzzy: boolean) => QuoteMatch,
 ): QuoteMatch | null {
-  const parts = quote
+  const all = quote
     .split(/(?<=[.;:!?])\s+|\s*(?:\.\.\.|…)\s*/)
-    .map((x) => normalizeQuote(x))
-    .filter((x) => x.length >= 12);
-  if (parts.length < 2) return null;
-  for (const n of order.slice(0, 3)) {
+    .map((x) => normalizeQuote(x));
+  const parts = all.filter((x) => x.length >= 12);
+  // short pieces (a table cell, "60 (96)") only have to be on the same page
+  const cells = all.filter((x) => x.length > 0 && x.length < 12);
+  if (parts.length < 2 && !(parts.length === 1 && cells.length)) return null;
+  // the cited page and its neighbours, then any page that has the longest part word for word
+  // (a model may cite a rule number as the page)
+  const longest = [...parts].sort((a, b) => b.length - a.length)[0];
+  const pagesToTry = [...new Set([...order.slice(0, 3), ...order.filter((n) => norm(n).s.includes(longest))])];
+  for (const n of pagesToTry) {
     const t = norm(n).s;
     const ranges: [number, number][] = [];
     for (const q of parts) {
@@ -214,12 +220,12 @@ function matchParts(
       }
       ranges.push([i, e]);
     }
-    if (ranges.length !== parts.length) continue;
+    if (ranges.length !== parts.length || !cells.every((c) => t.includes(c))) continue;
     const first = found(cited, n, ranges[0][0], ranges[0][1], true);
     const map = norm(n).map;
     first.parts = ranges.map(([a, b]) => [map[a] ?? 0, (map[Math.max(a, b - 1)] ?? 0) + 1]);
     // Every sentence word for word (only the joins differ) still counts as word for word.
-    first.level = ranges.every(([a, b], i) => b - a === parts[i].length && t.slice(a, b) === parts[i]) ? "exact" : "close";
+    first.level = !cells.length && ranges.every(([a, b], i) => b - a === parts[i].length && t.slice(a, b) === parts[i]) ? "exact" : "close";
     return first;
   }
   return null;

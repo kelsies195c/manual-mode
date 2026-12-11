@@ -14,7 +14,7 @@ import { changedStatements, completeStatements, extractProgram, splitStatements,
 import { buildSystemPrompt, FULL_DOC_CHARS } from "@/lib/prompt";
 import { getClient, hasKey, model, NO_KEY, nextCall, readDoc, type DocPayload } from "@/lib/llm";
 import { modelText } from "../doc-text";
-import { coverageGaps, followUpRequest } from "./coverage";
+import { coverageGaps, docLines, followUpRequest } from "./coverage";
 import { QuoteFixer } from "./quotes";
 import { applyGuards, enforceStructure } from "./structure";
 import { adoptNewItems, dropDangling, keepExisting, NameGuard, NEW_APP_ADOPT, splitPlan, tidyStatement } from "./tidy";
@@ -66,7 +66,10 @@ export async function POST(req: Request) {
   const { text, excerpt } = modelText(doc, retry && !current ? Math.floor(FULL_DOC_CHARS / 2) : FULL_DOC_CHARS);
   const system = buildSystemPrompt({ edit: Boolean(current), excerpt });
   const head = `Document "${doc.name}" (${doc.pages.length} pages${excerpt ? ", excerpted" : ""}):\n\n${text}\n\n---\n`;
-  const task = current ? editTask(current, request) : `Build the app for this document.${request ? ` The user wants: ${request}` : ""}`;
+  // A form's printed lines to fill, found in its text, so the Interview has a line for each.
+  const lines = current ? [] : docLines(doc);
+  const linesNote = lines.length ? ` The form prints these lines to fill (one Outcome each): ${lines.map((l) => (l.box ? `${l.label} (a box to check: "${l.text}")` : l.label)).join(", ")}; label = "<line label as printed>: <the line's 2-4 word name>".` : "";
+  const task = current ? editTask(current, request) : `Build the app for this document.${linesNote}${request ? ` The user wants: ${request}` : ""}`;
   const retryNote = retry ? `\n\n(Your previous reply could not be used: ${retry}. Write it again, following the rules, and keep every statement short.)` : "";
 
   const abort = new AbortController();
@@ -124,7 +127,7 @@ export async function POST(req: Request) {
           const a = adoptNewItems([], splitStatements(programOf(sent)), NEW_APP_ADOPT);
           a.parents.forEach(emit);
           early.adopted = a.adopted;
-          const gd = applyGuards(sent, { excerpt, docText, doc });
+          const gd = applyGuards(sent, { excerpt, docText, doc, plan });
           gd.statements.forEach(emit);
           early.guards = gd.notes;
           const gaps = coverageGaps(sent, doc, plan);
@@ -145,7 +148,7 @@ export async function POST(req: Request) {
         const dangling = current ? { parents: [], dropped: [] } : dropDangling(sent);
         dangling.parents.forEach(emit);
         // New app: the right tool for the content, then at most 5 tabs, no tool shown twice, no part that can't work.
-        const late = current ? { statements: [], notes: [] } : applyGuards(sent, { excerpt, docText, doc });
+        const late = current ? { statements: [], notes: [] } : applyGuards(sent, { excerpt, docText, doc, plan });
         late.statements.forEach(emit);
         const guards = { notes: [...early.guards, ...late.notes] };
         const shape = current ? { statements: [], notes: [] } : enforceStructure(sent, { excerpt });
