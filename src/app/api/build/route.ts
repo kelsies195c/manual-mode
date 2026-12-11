@@ -1,9 +1,10 @@
-// Streams an OpenUI Lang app for a document. New apps stream raw text; edits stream only the
-// finished statements that differ from the current app (a real patch).
+// Streams an OpenUI Lang app for a document, finished statement by finished statement (each tidied,
+// see tidy.ts). Edits stream only the statements that differ from the current app (a real patch).
 
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "@/lib/program-text";
 import { buildSystemPrompt, FULL_DOC_CHARS } from "@/lib/prompt";
 import { docText, getClient, model, nextCall, readDoc } from "@/lib/llm";
+import { adoptNewItems, tidyStatement } from "./tidy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,8 +36,7 @@ export async function POST(req: Request) {
   const { text, excerpt } = docText(doc, FULL_DOC_CHARS);
   const system = buildSystemPrompt({ edit: Boolean(current), excerpt });
   const head = `Document "${doc.name}" (${doc.pages.length} pages${excerpt ? ", excerpted" : ""}):\n\n${text}\n\n---\n`;
-  const task = current
-    ? `CURRENT app program:\n${current}\n\nChange request: ${request}`
+  const task = current ? editTask(current, request)
     : `Build the app for this document.${request ? ` The user wants: ${request}` : ""}`;
   const retryNote = retry ? `\n\n(Your previous reply could not be used: ${retry}. Write it again, following the rules.)` : "";
   const user = `${head}${task}${retryNote}`;
@@ -78,14 +78,18 @@ export async function POST(req: Request) {
       let first = 0;
       let seen = 0;
       const sent: string[] = [];
+      let uncited = 0;
+      // Finished statements only (an edit: only those that differ from the current app), each tidied.
       const forward = (final: boolean) => {
         const program = extractProgram(reply);
         const stmts = splitStatements(final ? program : completeStatements(program));
         const fresh = stmts.slice(seen);
         seen = stmts.length;
-        for (const st of changedStatements(current, fresh)) {
-          sent.push(st);
-          controller.enqueue(encoder.encode(st + "\n"));
+        for (const raw of changedStatements(current, fresh)) {
+          const t = tidyStatement(raw);
+          if (t.uncited) uncited++;
+          sent.push(t.statement);
+          controller.enqueue(encoder.encode(t.statement + "\n"));
         }
       };
       let idle = setTimeout(() => abort.abort(), IDLE_MS);
@@ -97,14 +101,20 @@ export async function POST(req: Request) {
           if (!piece) continue;
           if (!first) first = Date.now() - t0;
           reply += piece;
-          if (current) forward(false);
-          else controller.enqueue(encoder.encode(piece));
+          forward(false);
         }
-        if (current) forward(true);
+        forward(true);
+        const adoption = current ? adoptNewItems(splitStatements(current), sent) : { parents: [], adopted: [] };
+        for (const st of adoption.parents) {
+          sent.push(st);
+          controller.enqueue(encoder.encode(st + "\n"));
+        }
         const names = statementNames(extractProgram(reply));
         console.log(
           `[manual-mode] build call #${n} done in ${Date.now() - t0} ms (first token ${first} ms): ${names.length} statements` +
-            (current ? `, sent ${sent.length} changed: ${sent.map((x) => statementNames(x)[0]).join(", ")}` : ""),
+            (current ? `, sent ${sent.length} changed: ${sent.map((x) => statementNames(x)[0]).join(", ")}` : "") +
+            (uncited ? `, dropped ${uncited} citation(s) from plain fields` : "") +
+            (adoption.adopted.length ? `, adopted ${adoption.adopted.length} unlisted new item(s): ${adoption.adopted.join(", ")}` : ""),
         );
       } catch (err) {
         console.error(`[manual-mode] build call #${n} failed mid-stream: ${abort.signal.aborted ? "timeout" : (err as Error).message}`);
@@ -123,4 +133,29 @@ export async function POST(req: Request) {
   return new Response(out, {
     headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" },
   });
+}
+
+/** A statement-name prefix no statement of the current app uses, so an edit's new items can't overwrite old ones. */
+function newPrefix(program: string): string {
+  const names = statementNames(program);
+  for (let k = 1; ; k++) {
+    const p = `e${k}_`;
+    if (!names.some((n) => n.startsWith(p))) return p;
+  }
+}
+
+/** The user message of an edit. The browser appends the open tab to the request; it is restated as a weak hint. */
+function editTask(current: string, request: string): string {
+  const hint = request.match(/\s*\(The user is looking at the "(.+?)" tab\.\)\s*$/);
+  const ask = hint ? request.slice(0, hint.index) : request;
+  // The open tab only helps with "here"/"this"; otherwise it pulls edits into the wrong tab.
+  const open =
+    hint && /\b(here|this|these|tab|screen|page)\b/i.test(ask)
+      ? `\nOpen tab: "${hint[1]}" (what "here" or "this" refers to).`
+      : "";
+  const prefix = newPrefix(current);
+  return (
+    `CURRENT app program:\n${current}\n\nChange request: ${ask}${open}\n\n` +
+    `Statements you change keep their exact names. Statements that don't exist yet get names starting with ${prefix} (${prefix}1, ${prefix}2, ...).`
+  );
 }

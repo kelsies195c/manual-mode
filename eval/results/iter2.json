@@ -1,0 +1,669 @@
+{
+ "tag": "iter2",
+ "date": "2026-12-11T02:02:58.926Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 0,
+ "callsInSource": 12,
+ "editHint": true,
+ "summary": {
+  "samples": {
+   "runs": 3,
+   "completed": 3,
+   "parseOk": 3,
+   "renders": 2,
+   "wouldRetry": 0,
+   "kindOk": 3,
+   "mixOk": 2,
+   "sectionsMean": 4,
+   "sectionsMax": 5,
+   "over5Sections": 0,
+   "cites": 169,
+   "citesFoundPct": 95.9,
+   "citesExactPagePct": 90.5,
+   "quotesOver25Words": 15,
+   "plainFieldCites": 4,
+   "plainFieldCitesTidied": 0,
+   "unbackedNumbers": 4,
+   "badFormulas": 3,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 77.67,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 601,
+   "leakRuns": 0,
+   "firstStatementMsMean": 1133,
+   "firstStatementMsMax": 1277,
+   "totalMsMean": 19154
+  },
+  "all": {
+   "runs": 3,
+   "completed": 3,
+   "parseOk": 3,
+   "renders": 2,
+   "wouldRetry": 0,
+   "kindOk": 3,
+   "mixOk": 2,
+   "sectionsMean": 4,
+   "sectionsMax": 5,
+   "over5Sections": 0,
+   "cites": 169,
+   "citesFoundPct": 95.9,
+   "citesExactPagePct": 90.5,
+   "quotesOver25Words": 15,
+   "plainFieldCites": 4,
+   "plainFieldCitesTidied": 0,
+   "unbackedNumbers": 4,
+   "badFormulas": 3,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 77.67,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 601,
+   "leakRuns": 0,
+   "firstStatementMsMean": 1133,
+   "firstStatementMsMax": 1277,
+   "totalMsMean": 19154
+  },
+  "perDoc": {
+   "brewline": {
+    "runs": 1,
+    "completed": 1,
+    "parseOk": 1,
+    "renders": 1,
+    "wouldRetry": 0,
+    "kindOk": 1,
+    "mixOk": 1,
+    "sectionsMean": 4,
+    "sectionsMax": 4,
+    "over5Sections": 0,
+    "cites": 64,
+    "citesFoundPct": 100,
+    "citesExactPagePct": 95.3,
+    "quotesOver25Words": 11,
+    "plainFieldCites": 0,
+    "plainFieldCitesTidied": 0,
+    "unbackedNumbers": 0,
+    "badFormulas": 0,
+    "itemsOwnStatementPct": 100,
+    "statementsMean": 90,
+    "runsWithDuplicateNames": 0,
+    "biggestStatementMax": 411,
+    "leakRuns": 0,
+    "firstStatementMsMean": 1277,
+    "firstStatementMsMax": 1277,
+    "totalMsMean": 22841
+   },
+   "northwind": {
+    "runs": 1,
+    "completed": 1,
+    "parseOk": 1,
+    "renders": 0,
+    "wouldRetry": 0,
+    "kindOk": 1,
+    "mixOk": 1,
+    "sectionsMean": 5,
+    "sectionsMax": 5,
+    "over5Sections": 0,
+    "cites": 48,
+    "citesFoundPct": 85.4,
+    "citesExactPagePct": 77.1,
+    "quotesOver25Words": 3,
+    "plainFieldCites": 4,
+    "plainFieldCitesTidied": 0,
+    "unbackedNumbers": 4,
+    "badFormulas": 3,
+    "itemsOwnStatementPct": 100,
+    "statementsMean": 78,
+    "runsWithDuplicateNames": 0,
+    "biggestStatementMax": 299,
+    "leakRuns": 0,
+    "firstStatementMsMean": 1103,
+    "firstStatementMsMax": 1103,
+    "totalMsMean": 16863
+   },
+   "lantern": {
+    "runs": 1,
+    "completed": 1,
+    "parseOk": 1,
+    "renders": 1,
+    "wouldRetry": 0,
+    "kindOk": 1,
+    "mixOk": 0,
+    "sectionsMean": 3,
+    "sectionsMax": 3,
+    "over5Sections": 0,
+    "cites": 57,
+    "citesFoundPct": 100,
+    "citesExactPagePct": 96.5,
+    "quotesOver25Words": 1,
+    "plainFieldCites": 0,
+    "plainFieldCitesTidied": 0,
+    "unbackedNumbers": 0,
+    "badFormulas": 0,
+    "itemsOwnStatementPct": 100,
+    "statementsMean": 65,
+    "runsWithDuplicateNames": 0,
+    "biggestStatementMax": 601,
+    "leakRuns": 0,
+    "firstStatementMsMean": 1019,
+    "firstStatementMsMax": 1019,
+    "totalMsMean": 17758
+   }
+  },
+  "edits": {
+   "n": 9,
+   "pass": 5,
+   "inTarget": 5,
+   "renders": 9,
+   "stateKept": 9,
+   "adoptedItems": 0,
+   "firstStatementMsMean": 968.78,
+   "totalMsMean": 3438.89
+  }
+ },
+ "builds": [
+  {
+   "doc": "brewline",
+   "run": 1,
+   "ok": true,
+   "error": null,
+   "firstTokenMs": 1121,
+   "firstStatementMs": 1277,
+   "totalMs": 22841,
+   "score": {
+    "parseOk": true,
+    "renders": true,
+    "wouldRetry": false,
+    "errors": [],
+    "unresolved": [],
+    "docKind": "manual",
+    "kindOk": true,
+    "sections": 4,
+    "nonSectionTabs": 0,
+    "sectionTitles": [
+     "Fix it",
+     "Daily use",
+     "Care",
+     "Descaling"
+    ],
+    "components": {
+     "ManualApp": 1,
+     "Section": 4,
+     "TroubleshootTree": 1,
+     "Problem": 6,
+     "Cause": 6,
+     "CodeLookup": 1,
+     "Code": 9,
+     "StepWizard": 5,
+     "Step": 34,
+     "Checklist": 2,
+     "CheckItem": 12,
+     "Calculator": 1,
+     "SelectInput": 1,
+     "Option": 4,
+     "Callout": 1
+    },
+    "mix": {
+     "CodeLookup": true,
+     "StepWizard": true,
+     "Calculator(hardness)": true
+    },
+    "mixOk": true,
+    "cites": 64,
+    "citesFound": 64,
+    "citesExactPage": 61,
+    "notFound": [],
+    "quotesOver25Words": 11,
+    "plainFieldCites": [],
+    "unbacked": [],
+    "badFormulas": [],
+    "statements": 90,
+    "duplicateNames": [],
+    "itemsOwn": 72,
+    "itemsInline": 0,
+    "biggestStatement": 411,
+    "leaks": []
+   },
+   "program": "root = ManualApp(\"Brewline C3 Helper\", \"From the Brewline C3 User Manual\", \"manual\", [fix, use, care, desc])\n\nfix = Section(\"Fix it\", [tree, codes], \"When lights flash or flow slows\")\ntree = TroubleshootTree(\"What's wrong?\", [p1, p2, p3, p4, p5, p6], \"Contact Brewline Service\", 17, \"If in doubt, stop and call service\")\np1 = Problem(\"No water flow\", [c1])\nc1 = Cause(\"Is the tank empty or not seated?\", [\"Fill and firmly seat the tank\", \"Open HOT WATER for up to 30 seconds\"], 17, \"Fill and seat tank. Open HOT WATER for up to 30 seconds\")\np2 = Problem(\"Weak or slow coffee\", [c2])\nc2 = Cause(\"Is the grind too fine or dose too high?\", [\"Use a coarser grind and correct dose\", \"Clean basket and shower screen\"], 17, \"Use a coarser grind and correct dose. Clean basket/screen.\")\np3 = Problem(\"Fast, pale coffee\", [c3])\nc3 = Cause(\"Is the grind too coarse or dose too low?\", [\"Grind finer, use 8–10 g or 16–18 g\", \"Use fresher beans\"], 17, \"Grind finer, use 8–10 g or 16–18 g, and use fresher beans.\")\np4 = Problem(\"Water leaks around portafilter\", [c4])\nc4 = Cause(\"Are grounds on the basket rim?\", [\"Cool, clean rim and seal, reduce dose, and lock fully\", \"Replace seal if leakage continues\"], 17, \"Cool, clean rim and seal, reduce dose, and lock fully. Replace seal if leakage continues.\")\np5 = Problem(\"Water beneath machine\", [c5])\nc5 = Cause(\"Is the drip tray full or misaligned?\", [\"Empty and refit tray\", \"Inspect tank valve\", \"If base becomes wet again with tray dry, unplug and call service\"], 17, \"Empty and refit tray. Inspect tank valve. If base becomes wet again with tray dry, unplug and call service.\")\np6 = Problem(\"Noisy pump\", [c6])\nc6 = Cause(\"Is there low water or air in the circuit?\", [\"Fill tank and prime through HOT WATER\", \"Descale if sustained rattling after prime\"], 17, \"Fill tank and prime through HOT WATER. A brief change in sound is normal; sustained rattling after prime requires descaling or service.\")\n\ncodes = CodeLookup(\"Error codes\", [e1, e2, e3, e4, e5, e6, e7, e8, e9])\ne1 = Code(\"E1\", \"Boiler temperature sensor is open or disconnected\", \"Switch off, unplug for 10 minutes, then restart once. Call immediately if E1 returns.\", 15, \"Switch off, unplug for 10 minutes, then restart once. Call immediately if E1 returns.\")\ne2 = Code(\"E2\", \"Boiler overheated above its safe limit\", \"Switch off and unplug. Let cool for 30 minutes. Confirm vents are clear and tank has water. Call if E2 returns after cooling, or if there is odor or smoke.\", 15, \"Switch off and unplug. Let cool for 30 minutes. Confirm vents are clear and tank has water. Call if E2 returns after cooling, or if there is odor or smoke.\")\ne3 = Code(\"E3\", \"Flow meter did not detect water during pumping\", \"Fill and firmly seat the tank. Prime by opening HOT WATER for up to 30 seconds. Clean tank-valve seat. Call if no water reaches either outlet after two prime attempts.\", 15, \"Fill and firmly seat the tank. Prime by opening HOT WATER for up to 30 seconds. Clean tank-valve seat. Call if no water reaches either outlet after two prime attempts.\")\ne4 = Code(\"E4\", \"Water tank is empty, removed or not seated\", \"Fill above MIN and press the tank down. During descale, press the flashing stage button to resume. Call if E4 remains with a full, seated tank and clean valve.\", 15, \"Fill above MIN and press the tank down. During descale, press the flashing stage button to resume. Call if E4 remains with a full, seated tank and clean valve.\")\ne5 = Code(\"E5\", \"Pump ran continuously for 90 seconds or pressure did not release\", \"Press Power, wait 5 minutes, remove and clean the basket, then run a blank shot. Call if E5 occurs with no portafilter or during a blank shot.\", 15, \"Press Power, wait 5 minutes, remove and clean the basket, then run a blank shot. Call if E5 occurs with no portafilter or during a blank shot.\")\ne6 = Code(\"E6\", \"Steam valve position conflict: dial is open when startup or brew requires OFF\", \"Turn the steam dial fully to OFF, wipe around the dial, and restart. Call if E6 remains with the dial firmly at OFF.\", 16, \"Turn the steam dial fully to OFF, wipe around the dial, and restart. Call if E6 remains with the dial firmly at OFF.\")\ne7 = Code(\"E7\", \"Scale restriction detected from reduced flow and extended heating\", \"Allow cooling, clean the shower screen, then complete the descale procedure on pages 13–14. Call if E7 returns after one complete descale and rinse.\", 16, \"Allow cooling, clean the shower screen, then complete the descale procedure on pages 13–14. Call if E7 returns after one complete descale and rinse.\")\ne8 = Code(\"E8\", \"Control-board communication fault\", \"Switch off, unplug for 10 minutes, and restart once. Call immediately if E8 returns.\", 16, \"Switch off, unplug for 10 minutes, and restart once. Call immediately if E8 returns.\")\ne9 = Code(\"E9\", \"Internal leak sensor detected water in the base\", \"Switch off, unplug with dry hands, close the water source area, and move the machine only after cooling. Always call service. Do not restart or tilt the machine.\", 16, \"Switch off, unplug with dry hands, close the water source area, and move the machine only after cooling. Always call service. Do not restart or tilt the machine.\")\n\nuse = Section(\"Daily use\", [brew, steam, after], \"Your morning ritual\")\nbrew = StepWizard(\"Pull espresso\", [s1, s2, s3, s4, s5, s6], \"Enjoy your espresso\", 7)\ns1 = Step(\"Warm up\", 7, \"Warm. Fill the tank above MIN. Switch on and wait for the power light to become solid white. Warm the cup with a blank Single shot.\", \"Fill tank above MIN. Wait for solid white power light.\")\ns2 = Step(\"Dose coffee\", 7, \"Dose. Fit a dry basket. Use 8–10 g for Single or 16–18 g for Double. Fresh coffee ground to fine table-salt texture is a reliable starting point.\", \"Use 8–10 g or 16–18 g. Grind like fine table salt.\")\ns3 = Step(\"Level and tamp\", 7, \"Level and tamp. Distribute grounds to the edges. Tamp level with about 13–15 kg pressure. Brush grounds from the basket rim.\", \"Tamp with 13–15 kg pressure. Brush rim clean.\")\ns4 = Step(\"Lock portafilter\", 7, \"Lock. Insert the portafilter at the open-padlock mark and rotate right until the handle points forward. Never force it past center.\", \"Rotate until handle points forward.\")\ns5 = Step(\"Brew\", 7, \"Brew. Put the cup on the tray and press Single or Double. Flow should begin after 5–8 seconds.\", \"Press Single or Double. Wait 5–8 sec for flow.\")\ns6 = Step(\"Finish\", 7, \"Finish. The programmed volume stops automatically: approximately 30 mL Single or 60 mL Double. Press the lit button to stop early.\", \"Stop early by pressing lit button.\")\n\nsteam = StepWizard(\"Froth milk\", [s7, s8, s9, s10, s11, s12], \"Perfect microfoam every time\", 8)\ns7 = Step(\"Prepare milk\", 8, \"Fill the cold 450 mL jug with 120–180 mL milk; keep milk below the bottom of the spout.\", \"Use cold whole milk. Fill 120–180 mL.\")\ns8 = Step(\"Purge wand\", 8, \"Press Steam. Wait until the Steam light is solid green. Point the wand into the drip tray and open the dial for 2 seconds to purge condensate.\", \"Wait for solid green. Purge 2 sec into tray.\")\ns9 = Step(\"Steam milk\", 8, \"Place the tip just below the milk surface near the jug wall. Open the dial fully. Admit air for 3–5 seconds with a soft paper-tearing sound.\", \"Tip near wall. Admit air 3–5 sec with tearing sound.\")\ns10 = Step(\"Whirlpool\", 8, \"Raise the jug slightly so the tip stays submerged. Angle the jug to create a whirlpool without large bubbles.\", \"Submerge tip. Create whirlpool, no bubbles.\")\ns11 = Step(\"Stop and wipe\", 8, \"Stop at 60–65 °C, or when the jug is too hot to hold for more than 2 seconds. Close the dial before removing the tip.\", \"Stop when jug is too hot to hold. Close dial before removing.\")\ns12 = Step(\"Clean wand\", 8, \"Wipe the wand immediately with a damp cloth, then purge for 2 seconds. Tap and swirl the jug before pouring.\", \"Wipe wand. Purge 2 sec. Swirl jug.\")\n\nafter = StepWizard(\"After every use\", [s13, s14, s15], \"Five minutes now saves a repair\", 9)\ns13 = Step(\"Rinse brew path\", 9, \"Knock out the puck after pressure releases. Rinse the basket and portafilter under hot water. Run a 3-second blank flush through the group.\", \"Knock puck. Rinse basket/portafilter. Flush 3 sec.\")\ns14 = Step(\"Clean steam wand\", 9, \"Wipe the wand while warm with a dedicated damp cloth. Purge steam for 2 seconds. Never soak the assembled wand.\", \"Wipe wand warm. Purge 2 sec. Never soak.\")\ns15 = Step(\"Empty and wipe\", 9, \"Empty the drip tray when the red float rises. Rinse the tray and grid; wipe the machine with a soft damp cloth.\", \"Empty tray when float rises. Wipe machine.\")\n\ncare = Section(\"Care\", [clean, filter, inspect], \"Keep it running smoothly\")\nclean = Checklist(\"Daily cleaning\", [i1, i2, i3, i4, i5, i6, i7], $dailyDone)\ni1 = CheckItem(\"Rinse portafilter and basket after each shot\", 9, \"Knock out the puck after pressure releases. Rinse the basket and portafilter under hot water.\")\ni2 = CheckItem(\"Wipe and purge steam wand after milk use\", 9, \"Wipe the wand while warm with a dedicated damp cloth. Purge steam for 2 seconds.\")\ni3 = CheckItem(\"Run a 3-second blank flush through the group\", 9, \"Run a 3-second blank flush through the group.\")\ni4 = CheckItem(\"Empty drip tray when float rises\", 9, \"Empty the drip tray when the red float rises.\")\ni5 = CheckItem(\"Refresh tank water every 24 hours\", 10, \"Discard water left more than 24 hours. Rinse and refill with fresh cold water.\")\ni6 = CheckItem(\"Backflush with water at day’s end\", 10, \"Insert the blind disc. Lock in. Run five cycles of 5 seconds on, 5 seconds off. Remove and rinse.\")\ni7 = CheckItem(\"Dry open: leave tray and tank lid ajar until dry\", 9, \"Leave the empty drip tray and tank lid ajar until dry. Reduces odor and trapped moisture.\")\n\nfilter = StepWizard(\"Replace water filter\", [s16, s17, s18, s19, s20], \"Replace every 2 months or 40 L\", 11)\ns16 = Step(\"Soak new filter\", 11, \"Soak a new C3 filter upright in cold water for 10 minutes.\", \"Soak new filter 10 min in cold water.\")\ns17 = Step(\"Debubble filter\", 11, \"Squeeze it gently under water until bubbles stop.\", \"Squeeze under water until no more bubbles.\")\ns18 = Step(\"Set month dial\", 11, \"Set the month dial two months ahead.\", \"Turn dial to two months ahead.\")\ns19 = Step(\"Replace filter\", 11, \"Remove the old filter from the tank socket and press the new filter down until seated.\", \"Press new filter down until seated.\")\ns20 = Step(\"Flush system\", 11, \"Fill the tank, reinstall it, and run two blank Double shots.\", \"Run two blank Double shots.\")\n\ninspect = Checklist(\"Monthly inspection\", [i8, i9, i10, i11, i12], $monthlyDone)\ni8 = CheckItem(\"Inspect power cord and plug for damage\", 11, \"No cuts, heat marks, looseness or bent pins.\")\ni9 = CheckItem(\"Check tank valve for drips\", 11, \"No drips when the filled tank is lifted out.\")\ni10 = CheckItem(\"Inspect group seal for cuts or hardness\", 11, \"Flexible, uncut, and seals under pressure.\")\ni11 = CheckItem(\"Clean steam tip and confirm four open holes\", 11, \"Cool, remove, soak for 15 min, clear holes, rinse and refit.\")\ni12 = CheckItem(\"Check machine base for leaks after brew and steam cycle\", 11, \"Dry after a full brew and steam cycle.\")\n\ndesc = Section(\"Descaling\", [descCalc, descSteps, descReset], \"Remove scale before it slows your brew\")\ndescCalc = Calculator(\"When to descale\", [hardness], \"hardness\", \"Next descale in\", \"brews or weeks\", 12, \"Descale at the brew-count limit or the calendar limit below, whichever occurs first.\")\nhardness = SelectInput(\"hardness\", \"Water hardness setting\", [h1, h2, h3, h4])\nh1 = Option(\"Soft (H1)\", 600)\nh2 = Option(\"Medium (H2)\", 400)\nh3 = Option(\"Hard (H3)\", 250)\nh4 = Option(\"Very hard (H4)\", 150)\ndescSteps = StepWizard(\"Run descale cycle\", [s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34], \"Cycle complete: reminder reset\", 13)\ns21 = Step(\"Cool and prepare\", 13, \"Finish brewing, switch off, and wait 15 minutes. Remove the portafilter. Empty the drip tray.\", \"Wait 15 min after last brew.\")\ns22 = Step(\"Remove water filter\", 13, \"Lift out the water tank and remove its water filter. Keep the filter out for the entire descale and rinse procedure.\", \"Remove filter. Keep out.\")\ns23 = Step(\"Mix descaler solution\", 13, \"Pour 100 mL Brewline liquid descaler into the empty tank, then add 900 mL cold drinking water. Do not exceed MAX.\", \"100 mL descaler + 900 mL water.\")\ns24 = Step(\"Position container\", 13, \"Refit the tank. Place one container of at least 1.5 L under both the brew group and steam wand. Turn the steam dial to OFF.\", \"Container under both outlets. Steam dial OFF.\")\ns25 = Step(\"Enter descale mode\", 13, \"Switch on. When ready, hold Double + Steam together for 5 seconds. The descale light becomes solid amber and the Double button flashes.\", \"Hold Double + Steam 5 sec. Light solid amber.\")\ns26 = Step(\"Start solution stage\", 13, \"Press Double once. The machine alternates flow through the brew group and steam wand, with soaking pauses.\", \"Press Double. Do not press buttons.\")\ns27 = Step(\"Wait for rinse signal\", 13, \"After approximately 18 minutes, flow stops. The descale light remains solid amber and the Single button flashes. Empty and rinse the container carefully.\", \"Wait 18 min. Container empty and rinsed.\")\ns28 = Step(\"Rinse tank\", 14, \"Remove the tank, discard any solution, and rinse it three times with clean water. Do not reinstall the water filter yet.\", \"Rinse tank 3x with clean water.\")\ns29 = Step(\"Fill for rinse\", 14, \"Fill the tank to MAX with fresh cold drinking water and seat it firmly.\", \"Fill to MAX with fresh water.\")\ns30 = Step(\"Replace container\", 14, \"Put the empty 1.5 L container under both outlets and confirm the steam dial is OFF.\", \"Container under outlets. Steam dial OFF.\")\ns31 = Step(\"Start rinse\", 14, \"Press Single once. The machine alternates clean water through both circuits for approximately 9 minutes.\", \"Press Single. Rinse 9 min.\")\ns32 = Step(\"Refill when prompted\", 14, \"If Single flashes twice and pauses, refill to MAX, empty the container, replace both, and press Single to continue.\", \"Refill to MAX. Press Single to continue.\")\ns33 = Step(\"Confirm completion\", 14, \"When all button lights turn solid white for 3 seconds, the cycle is complete. The descale light turns off and the brew/time counters reset automatically.\", \"All lights solid white for 3 sec.\")\ns34 = Step(\"Restore and flush\", 14, \"Reinstall the filter or a new filter, refill the tank, then brew and discard one blank Double shot. Wash hands and rinse the tray and container.\", \"Reinstall filter. Brew one blank Double shot.\")\ndescReset = Callout(\"tip\", \"Reset reminder manually\", 14, \"Use a manual reset only if service completed an equivalent descale outside automatic mode. With the machine ready, hold Power + Single for 8 seconds until the descale light flashes green three times.\", \"Manual reset only after service descale. Hold Power + Single 8 sec until green flashes 3x.\")\n\n$dailyDone = \"\"\n$monthlyDone = \"\""
+  },
+  {
+   "doc": "northwind",
+   "run": 1,
+   "ok": true,
+   "error": null,
+   "firstTokenMs": 916,
+   "firstStatementMs": 1103,
+   "totalMs": 16863,
+   "score": {
+    "parseOk": true,
+    "renders": false,
+    "wouldRetry": false,
+    "errors": [
+     "field \"/options\" expects array but got number"
+    ],
+    "unresolved": [],
+    "docKind": "procedure",
+    "kindOk": true,
+    "sections": 5,
+    "nonSectionTabs": 0,
+    "sectionTitles": [
+     "Submit Claim",
+     "Approve Claim",
+     "Calculate Reimbursement",
+     "Rules & Exceptions",
+     "Reference & Contacts"
+    ],
+    "components": {
+     "ManualApp": 1,
+     "Section": 5,
+     "FormWizard": 1,
+     "Field": 8,
+     "FormRule": 5,
+     "Checklist": 1,
+     "CheckItem": 5,
+     "Text": 2,
+     "RuleLookup": 4,
+     "Rule": 25,
+     "Calculator": 3,
+     "NumberInput": 10,
+     "SelectInput": 1,
+     "Option": 3,
+     "Callout": 2,
+     "Table": 1,
+     "PageChip": 1
+    },
+    "mix": {
+     "FormWizard": true,
+     "Field.max(limit)": true,
+     "FormRule(approval)": true
+    },
+    "mixOk": true,
+    "cites": 48,
+    "citesFound": 41,
+    "citesExactPage": 37,
+    "notFound": [
+     {
+      "type": "Rule",
+      "page": 5,
+      "quote": "Tier 1 ... $83"
+     },
+     {
+      "type": "Rule",
+      "page": 5,
+      "quote": "Tier 2 ... $100"
+     },
+     {
+      "type": "Rule",
+      "page": 5,
+      "quote": "Tier 3 ... $124"
+     },
+     {
+      "type": "Calculator",
+      "page": 5,
+      "quote": "Tier 1 ... $83 | Tier 2 ... $100 | Tier 3 ... $124"
+     },
+     {
+      "type": "Callout",
+      "page": 9,
+      "quote": "Requesting an exception: 1. Describe rule, amount, need, alternatives. 2. Obtain written approval from director and Finance before commitment. 3. Attach approval to request and claim."
+     },
+     {
+      "type": "Callout",
+      "page": 10,
+      "quote": "Finance compares merchant, date and amount across claims for duplicates. Approved claims may be sampled for evidence for 7 years after payment. Overpayments are repaid. Suspected fraud is escalated."
+     },
+     {
+      "type": "Table",
+      "page": 5,
+      "quote": "CITY TIER BREAKFAST LUNCH DINNER INCIDENTALS DAILY MAXIMUM | Tier 1 ... $83 | Tier 2 ... $100 | Tier 3 ... $124"
+     }
+    ],
+    "quotesOver25Words": 3,
+    "plainFieldCites": [
+     "Cost Center",
+     "Project Code",
+     "Original Currency",
+     "Concise Business Purpose"
+    ],
+    "unbacked": [
+     "Calculator \"Meal & Incidentals Per Diem\": 83",
+     "Calculator \"Meal & Incidentals Per Diem\": 100",
+     "Calculator \"Meal & Incidentals Per Diem\": 124",
+     "Calculator \"Meal & Incidentals Per Diem\": 0"
+    ],
+    "badFormulas": [
+     "FormRule \"Requires Finance VP approval; may be denied\": dates.end > (today() + 90) (today())",
+     "FormRule \"Attach OANDA rate screenshot for transaction date\": currency != 'USD' && !cardposted (cardposted)",
+     "FormRule \"Attach route record showing origin, destination, date, purpose and miles\": mileage > 0 && !routerecord (mileage, routerecord)"
+    ],
+    "statements": 78,
+    "duplicateNames": [],
+    "itemsOwn": 57,
+    "itemsInline": 0,
+    "biggestStatement": 299,
+    "leaks": []
+   },
+   "program": "root = ManualApp(\"Northwind Expense Helper\", \"From NW-FIN-PRO-017 v3.2\", \"procedure\", [submit, approve, calc, rules, docs])\n\nsubmit = Section(\"Submit Claim\", [form, checklist, docreq], \"Fill out your expense claim with correct limits and evidence\")\nform = FormWizard(\"Expense Claim\", [traveler, costcenter, project, total, currency, dates, purpose, exception], [r1, r2, r3, r4, r5], \"Submit Claim\")\nr1 = FormRule(\"total > 500\", \"Requires manager and department director approval\", 8, \"TOTAL CLAIM AMOUNT REQUIRED APPROVAL ROUTE: $500.01–$2,500 Manager, then department director\")\nr2 = FormRule(\"total > 2500\", \"Requires manager, department director, and Finance VP approval\", 8, \"Above $2,500 Manager, department director, then Finance VP\")\nr3 = FormRule(\"dates.end > (today() + 90)\", \"Requires Finance VP approval; may be denied\", 8, \"Claims older than 90 days require Finance VP approval and may be denied\")\nr4 = FormRule(\"currency != 'USD' && !cardposted\", \"Attach OANDA rate screenshot for transaction date\", 8, \"Use the OANDA daily midpoint rate for the transaction date. Attach a screenshot or PDF showing the date, currency pair and rate.\")\nr5 = FormRule(\"mileage > 0 && !routerecord\", \"Attach route record showing origin, destination, date, purpose and miles\", 4, \"Attach a route record showing origin, destination, date, business purpose and miles.\")\ntraveler = Field(\"traveler\", \"Your Name\", \"text\")\ncostcenter = Field(\"costcenter\", \"Cost Center\", \"text\", null, null, null, 2, \"Employee ... chooses economical options; pays only valid business costs; retains itemized evidence\")\nproject = Field(\"project\", \"Project Code\", \"text\", null, null, null, 2, \"Employee ... retains itemized evidence; submits a complete claim\")\ntotal = Field(\"total\", \"Total Claim Amount (USD)\", \"number\", null, 2500, \"$\", 8, \"Routing uses the total claim in U.S. dollars, including company-card items and reimbursable out-of-pocket items\")\ncurrency = Field(\"currency\", \"Original Currency\", \"text\", null, null, null, 8, \"Enter the original transaction amount and currency\")\ndates = Field(\"dates\", \"Trip Dates (Start – End)\", \"date\")\npurpose = Field(\"purpose\", \"Concise Business Purpose\", \"text\", 100, null, null, 8, \"Each expense separated by date and category; concise business purpose\")\nexception = Field(\"exception\", \"Exception Approval Attached?\", \"yesno\", null, null, null, 9, \"Obtain written approval from the department director and Finance before commitment. Attach the approval to both the travel request and expense claim.\")\nchecklist = Checklist(\"Required Evidence\", [e1, e2, e3, e4, e5], $claimEvidenceDone)\ne1 = CheckItem(\"Itemized receipts for all expenses over $25\", 7, \"Attach an itemized receipt for every individual expense over $25, including tax and tip.\")\ne2 = CheckItem(\"Receipts for airfare, rail, lodging, rental car, conference registration\", 7, \"Always attach receipts for airfare, rail, lodging, rental car and conference registration, regardless of amount.\")\ne3 = CheckItem(\"Currency conversion evidence (if not card-posted)\", 8, \"Use the OANDA daily midpoint rate for the transaction date. Attach a screenshot or PDF showing the date, currency pair and rate.\")\ne4 = CheckItem(\"Route record for personal vehicle mileage\", 4, \"Attach a route record showing origin, destination, date, business purpose and miles.\")\ne5 = CheckItem(\"Written exception approval (if applicable)\", 9, \"Obtain written approval from the department director and Finance before commitment.\")\ndocreq = Text(\"All receipts must be legible, show merchant, date, currency, items and total. Do not edit source images.\", \"muted\")\n\napprove = Section(\"Approve Claim\", [route, cap, review], \"Review claims for compliance with caps and routing rules\")\nroute = RuleLookup(\"Approval Routing\", [q1, q2, q3])\nq1 = Rule(\"Who approves claims ≤ $500?\", \"Employee’s manager\", 8, \"≤ $500 Employee’s manager\")\nq2 = Rule(\"Who approves claims $500.01–$2,500?\", \"Manager and department director\", 8, \"$500.01–$2,500 Manager, then department director\")\nq3 = Rule(\"Who approves claims above $2,500?\", \"Manager, department director, and Finance VP\", 8, \"Above $2,500 Manager, department director, then Finance VP\")\ncap = RuleLookup(\"Per Diem & Lodging Caps\", [q4, q5, q6, q7, q8, q9, q10])\nq4 = Rule(\"What is the Tier 1 daily max for meals and incidentals?\", \"$83\", 5, \"Tier 1 ... $83\")\nq5 = Rule(\"What is the Tier 2 daily max for meals and incidentals?\", \"$100\", 5, \"Tier 2 ... $100\")\nq6 = Rule(\"What is the Tier 3 daily max for meals and incidentals?\", \"$124\", 5, \"Tier 3 ... $124\")\nq7 = Rule(\"What is the Tier 1 lodging cap per night?\", \"$180\", 6, \"Tier 1 $180\")\nq8 = Rule(\"What is the Tier 2 lodging cap per night?\", \"$240\", 6, \"Tier 2 $240\")\nq9 = Rule(\"What is the Tier 3 lodging cap per night?\", \"$325\", 6, \"Tier 3 $325\")\nq10 = Rule(\"Is occupancy tax included in the lodging cap?\", \"No\", 6, \"Lodging caps apply per room, per night, before occupancy taxes and mandatory government fees\")\nreview = RuleLookup(\"Claim Review Rules\", [q11, q12, q13, q14, q15, q16])\nq11 = Rule(\"Can an employee approve their own claim?\", \"No\", 2, \"NO SELF-APPROVAL: An employee may never approve their own travel request or expense claim\")\nq12 = Rule(\"Is alcohol reimbursable for individual meals?\", \"No\", 7, \"Alcohol is not reimbursable as an individual travel meal\")\nq13 = Rule(\"Is a receipt required for a $25 expense?\", \"No\", 11, \"No under the general rule, which applies when an individual expense is over $25\")\nq14 = Rule(\"Can I use a bank statement instead of a receipt?\", \"No — only as payment proof, not itemization\", 11, \"A card statement or payment-app screenshot proves payment but is not itemized evidence\")\nq15 = Rule(\"What happens if I miss the 30-day deadline?\", \"Submit promptly; claims >90 days require VP approval\", 8, \"Claims older than 90 days require Finance VP approval and may be denied\")\nq16 = Rule(\"Do travel credits belong to me?\", \"No — they belong to Northwind\", 4, \"Travel credits belong to Northwind when the original fare was company-paid or reimbursed\")\n\ncalc = Section(\"Calculate Reimbursement\", [mileage, perdiem, lodging], \"Compute reimbursable amounts using policy rules\")\nmileage = Calculator(\"Personal Vehicle Mileage\", [miles, commute], \"miles - commute\", \"Reimbursable Miles\", \"miles\", 4, \"Reimbursable mileage = business route miles − normal commute miles\")\nmiles = NumberInput(\"miles\", \"Total Business Miles\", null, 0, null, 0)\ncommute = NumberInput(\"commute\", \"Normal Daily Commute (round-trip)\", \"miles\", 0, null, 0)\nperdiem = Calculator(\"Meal & Incidentals Per Diem\", [tier, days, breakfast, lunch, dinner, incidentals], \"tier == 1 ? 83 : tier == 2 ? 100 : tier == 3 ? 124 : 0\", \"Daily Max\", \"$\", 5, \"Tier 1 ... $83 | Tier 2 ... $100 | Tier 3 ... $124\")\ntier = SelectInput(\"tier\", \"Destination City Tier\", [t1, t2, t3])\nt1 = Option(\"Tier 1 (Lower-cost)\", 1)\nt2 = Option(\"Tier 2 (Standard)\", 2)\nt3 = Option(\"Tier 3 (High-cost)\", 3)\ndays = NumberInput(\"days\", \"Number of Travel Days\", null, 1, 30, 1)\nbreakfast = NumberInput(\"breakfast\", \"Actual Breakfast Claimed\", \"$\", 0, 22, 0)\nlunch = NumberInput(\"lunch\", \"Actual Lunch Claimed\", \"$\", 0, 32, 0)\ndinner = NumberInput(\"dinner\", \"Actual Dinner Claimed\", \"$\", 0, 58, 0)\nincidentals = NumberInput(\"incidentals\", \"Actual Incidentals Claimed\", \"$\", 0, 12, 0)\nlodging = Calculator(\"Lodging Reimbursement\", [room, tax, nights], \"room + tax\", \"Total Lodging\", \"$\", 6, \"Lodging caps apply per room, per night, before occupancy taxes and mandatory government fees\")\nroom = NumberInput(\"room\", \"Pre-Tax Room Cost\", \"$\", 0, 325, 0)\ntax = NumberInput(\"tax\", \"Required Occupancy Tax\", \"$\", 0, null, 0)\nnights = NumberInput(\"nights\", \"Number of Nights\", null, 1, 30, 1)\n\nrules = Section(\"Rules & Exceptions\", [faq, exceptions, controls], \"Key policy exceptions, controls, and FAQs\")\nfaq = RuleLookup(\"Frequently Asked Questions\", [q17, q18, q19, q20, q21, q22, q23, q24, q25])\nq17 = Rule(\"Do I get the full per diem automatically?\", \"No — claim actual eligible expense up to each limit\", 11, \"Do I receive the full per diem automatically? No. Claim actual eligible expense up to each meal and incidental limit.\")\nq18 = Rule(\"What if my dinner exceeds the cap?\", \"Claim only the cap unless pre-approved exception\", 5, \"If a Tier 2 dinner costs $53, reimbursement is capped at $46 unless a pre-approved exception applies.\")\nq19 = Rule(\"Can I claim fuel for my car?\", \"No — mileage rate covers fuel and operating costs\", 11, \"Can I claim fuel for my personal car? No. The $0.67-per-mile rate already covers fuel and operating cost\")\nq20 = Rule(\"Who pays for a group meal?\", \"The most senior Northwind employee present\", 5, \"The most senior Northwind employee present pays and lists every attendee, company, business purpose and location.\")\nq21 = Rule(\"Does travel approval guarantee reimbursement?\", \"No — claim must still comply with caps and rules\", 11, \"Does travel approval guarantee reimbursement? No. The final claim must still comply with caps, evidence rules and prohibited categories.\")\nq22 = Rule(\"Can I use a corporate card?\", \"Yes — but receipt and limit rules still apply\", 10, \"Use the corporate card for airfare, lodging, rental cars and conference fees where accepted. Card use does not eliminate receipt, limit or submission rules.\")\nq23 = Rule(\"Can I get a cash advance?\", \"Only where cards are impractical, requested 10 days ahead\", 10, \"A cash advance is available only where cards are not practical and must be requested 10 business days before departure.\")\nq24 = Rule(\"What if I lose a receipt?\", \"Request duplicate; use affidavit only if permitted and under $500\", 7, \"First request a duplicate from the merchant. If unavailable, complete a Lost Receipt Affidavit ... not permitted for airfare, lodging, rental cars or any single expense of $500 or more\")\nq25 = Rule(\"Is hotel tax included in the cap?\", \"No — it’s added after the cap\", 11, \"Is hotel tax inside the lodging cap? No. Required occupancy tax and government fees are outside the pre-tax room cap.\")\nexceptions = Callout(\"warning\", \"Exception Rules\", 9, \"Requesting an exception: 1. Describe rule, amount, need, alternatives. 2. Obtain written approval from director and Finance before commitment. 3. Attach approval to request and claim.\")\ncontrols = Callout(\"note\", \"Controls & Audit\", 10, \"Finance compares merchant, date and amount across claims for duplicates. Approved claims may be sampled for evidence for 7 years after payment. Overpayments are repaid. Suspected fraud is escalated.\")\n\ndocs = Section(\"Reference & Contacts\", [table, contact, page11], \"Quick reference tables and support contacts\")\ntable = Table(\"City Tiers & Caps\", [\"Tier\", \"Daily Max\", \"Lodging Cap\"], [[\"Tier 1\", \"$83\", \"$180\"], [\"Tier 2\", \"$100\", \"$240\"], [\"Tier 3\", \"$124\", \"$325\"]], 5, \"CITY TIER BREAKFAST LUNCH DINNER INCIDENTALS DAILY MAXIMUM | Tier 1 ... $83 | Tier 2 ... $100 | Tier 3 ... $124\")\ncontact = Text(\"Travel portal: travel@northwind.example · Expense help: expensehelp@northwind.example · Urgent safety: +1 206 555 0188\", \"muted\")\npage11 = PageChip(11, \"End of controlled procedure\")"
+  },
+  {
+   "doc": "lantern",
+   "run": 1,
+   "ok": true,
+   "error": null,
+   "firstTokenMs": 889,
+   "firstStatementMs": 1019,
+   "totalMs": 17758,
+   "score": {
+    "parseOk": true,
+    "renders": true,
+    "wouldRetry": false,
+    "errors": [],
+    "unresolved": [],
+    "docKind": "rulebook",
+    "kindOk": true,
+    "sections": 3,
+    "nonSectionTabs": 0,
+    "sectionTitles": [
+     "Setup",
+     "Play",
+     "Rules"
+    ],
+    "components": {
+     "ManualApp": 1,
+     "Section": 3,
+     "Checklist": 1,
+     "CheckItem": 9,
+     "Table": 1,
+     "Callout": 1,
+     "TurnTracker": 1,
+     "Phase": 3,
+     "RuleLookup": 3,
+     "Rule": 42
+    },
+    "mix": {
+     "Checklist(by player count)": false,
+     "TurnTracker": true,
+     "RuleLookup": true
+    },
+    "mixOk": false,
+    "cites": 57,
+    "citesFound": 57,
+    "citesExactPage": 55,
+    "notFound": [],
+    "quotesOver25Words": 1,
+    "plainFieldCites": [],
+    "unbacked": [],
+    "badFormulas": [],
+    "statements": 65,
+    "duplicateNames": [],
+    "itemsOwn": 54,
+    "itemsInline": 0,
+    "biggestStatement": 601,
+    "leaks": []
+   },
+   "program": "root = ManualApp(\"Lantern Harbor\", \"From the Lantern Harbor rulebook\", \"rulebook\", [setup, play, rules])\n\nsetup = Section(\"Setup\", [prep, table, warn], \"Set up the game for 2–5 players\")\nprep = Checklist(\"Set up the game\", [k1, k2, k3, k4, k5, k6, k7, k8, k9], $setupDone)\nk1 = CheckItem(\"Place the board within reach\", 5, \"Place the board. Put it within reach.\")\nk2 = CheckItem(\"Sort Fish, Timber, Spice and coins beside the board\", 5, \"Sort Fish, Timber, Spice and coins beside the board.\")\nk3 = CheckItem(\"Shuffle Coastal and Grand contracts separately\", 5, \"Shuffle Coastal and Grand contracts separately.\")\nk4 = CheckItem(\"Shuffle market tiles and reveal the number shown for the player count\", 5, \"Shuffle market tiles. Reveal the number shown for the player count in one row at Harbor.\")\nk5 = CheckItem(\"Shuffle all 12 weather cards and place 6 face down near the round track\", 5, \"Shuffle all 12 weather cards and place 6 face down near the round track.\")\nk6 = CheckItem(\"Put the round marker on 1\", 5, \"Put the round marker on 1.\")\nk7 = CheckItem(\"Put each chosen Renown marker on 0\", 5, \"Put each chosen Renown marker on 0.\")\nk8 = CheckItem(\"Give the First Captain marker to the player who most recently saw a working lighthouse\", 5, \"Give the marker to the player who most recently saw a working lighthouse.\")\nk9 = CheckItem(\"Deal 2 Coastal contracts to each player; keep 1, discard 1 face up\", 5, \"Deal 2 Coastal contracts to each player. Keep 1 and put the other face up in the Coastal discard.\")\n\ntable = Table(\"Setup by player count\", [\"Players\", \"Active Islands\", \"Coastal Offer\", \"Market Tiles\", \"Starting Coins\", \"Special Setup\"], [\n  [\"2\", \"Gull, Pine, Saffron, Moon\", \"3\", \"4\", \"6 each\", \"Seal Ember and Bell. Place 1 neutral lantern in the first space of every active island lantern row.\"],\n  [\"3\", \"Gull, Pine, Saffron, Moon, Ember\", \"4\", \"5\", \"5 each\", \"Seal Bell. No neutral lanterns.\"],\n  [\"4\", \"All six islands\", \"5\", \"6\", \"5 each\", \"No Closed Water seals.\"],\n  [\"5\", \"All six islands\", \"6\", \"7\", \"4 each\", \"Each island starts with 4 goods instead of 3.\"]\n], 6, \"Setup by player count\")\n\nwarn = Callout(\"warning\", \"Player pieces are limited\", 3, \"Pieces are limited; if your supply is empty, you cannot place that piece.\", \"You cannot substitute or exceed your boat, crew, warehouse, lighthouse, or lantern supply.\")\n\nplay = Section(\"Play\", [tracker], \"Take two actions per turn, then dock\")\ntracker = TurnTracker(\"Turn order\", [ph1, ph2, ph3], 2, 5, \"After round 6, score the harbor\", 12, \"After round 6, do not advance: proceed directly to final scoring.\")\nph1 = Phase(\"Current\", \"Resolve weather and storm penalty\", 7, \"Resolve the current weather instruction that begins “At the start of your turn.” If the storm marker is on your boat’s space, pay 1 coin or exhaust 1 crew.\")\nph2 = Phase(\"Orders\", \"Take exactly 2 actions\", 7, \"Take exactly 2 actions. You may repeat an action unless its rule says once per turn.\")\nph3 = Phase(\"Dock\", \"Complete contracts, refresh crew, reduce hand and cargo\", 7, \"Complete any eligible contracts, refresh one exhausted crew, then reduce goods to capacity and contracts in hand to 3.\")\n\nrules = Section(\"Rules\", [faq, contracts, scoring], \"Edge cases, contracts, and scoring\")\nfaq = RuleLookup(\"Is this legal?\", [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20, q21, q22, q23, q24])\nq1 = Rule(\"Can I move through another player’s boat?\", \"Yes. Boats never block a sea lane, and any number of boats may share Harbor or an island.\", 14, \"Boats never block a sea lane, and any number of boats may share Harbor or an island.\")\nq2 = Rule(\"Can I Sail zero lanes?\", \"Yes. It still uses one action and counts as a Sail action for card effects.\", 14, \"It still uses one action and counts as a Sail action for card effects.\")\nq3 = Rule(\"Can one Sail cross two storm spaces?\", \"No. A Sail action may cross at most one storm space, even if you have multiple ready crew.\", 14, \"A Sail action may cross at most one storm space, even if you have multiple ready crew.\")\nq4 = Rule(\"Can exhausted crew enable Gather or Build?\", \"No. At least one ready crew must be aboard.\", 14, \"At least one ready crew must be aboard.\")\nq5 = Rule(\"Can I Gather twice on one turn?\", \"Yes. Repeating actions is allowed.\", 14, \"Repeating actions is allowed.\")\nq6 = Rule(\"Does a warehouse increase boat capacity?\", \"No. The boat always holds 4 goods.\", 14, \"The boat always holds 4 goods.\")\nq7 = Rule(\"Can I use goods in a distant warehouse?\", \"No. Warehouse goods are available only while your boat is at that warehouse’s island.\", 14, \"Warehouse goods are available only while your boat is at that warehouse’s island.\")\nq8 = Rule(\"May two players build lighthouses on one island?\", \"No. Each island has one lighthouse site. Each player may build at most one lighthouse in the game.\", 14, \"Each island has one lighthouse site. Each player may build at most one lighthouse in the game.\")\nq9 = Rule(\"Can I Trade using two market tiles with one action?\", \"No. One Trade action uses exactly one available market tile once.\", 14, \"One Trade action uses exactly one available market tile once.\")\nq10 = Rule(\"When do market tiles become available again?\", \"At the start of the next round, turn every used tile upright.\", 14, \"At the start of the next round, turn every used tile upright.\")\nq11 = Rule(\"Can I transfer crew at an island?\", \"No. Free transfer between boat and reserve happens only during Dock while your boat is at Lantern Harbor.\", 14, \"Free transfer between boat and reserve happens only during Dock while your boat is at Lantern Harbor.\")\nq12 = Rule(\"Does Repair move crew?\", \"No. It only refreshes up to 2 exhausted crew wherever they are.\", 14, \"It only refreshes up to 2 exhausted crew wherever they are.\")\nq13 = Rule(\"Can I complete a contract between my two actions?\", \"No. Contracts complete only during Dock, after both actions are finished.\", 15, \"Contracts complete only during Dock, after both actions are finished.\")\nq14 = Rule(\"Can warehouse goods pay a contract?\", \"Yes, but only from your warehouse at the location where the contract is completed.\", 15, \"Yes, but only from your warehouse at the location where the contract is completed.\")\nq15 = Rule(\"What if my lantern supply is empty?\", \"Complete and score the contract normally. You simply place no lantern.\", 15, \"Complete and score the contract normally. You simply place no lantern.\")\nq16 = Rule(\"Can I take an offer contract without completing one?\", \"No. The free offer pick is available only in a Dock phase when you completed at least one contract.\", 15, \"The free offer pick is available only in a Dock phase when you completed at least one contract.\")\nq17 = Rule(\"Can I complete two contracts and take two offer cards?\", \"No. You may take at most 1 offer card per Dock phase.\", 15, \"You may take at most 1 offer card per Dock phase.\")\nq18 = Rule(\"Do I place a lantern for my lighthouse?\", \"Yes. Building your lighthouse immediately places 1 of your lanterns on that island.\", 15, \"Building your lighthouse immediately places 1 of your lanterns on that island.\")\nq19 = Rule(\"Does a tied first count for lighthouse adjacency?\", \"Yes. Each tied-first player scores 3 for the island and treats it as first place for their lighthouse bonus.\", 15, \"Each tied-first player scores 3 for the island and treats it as first place for their lighthouse bonus.\")\nq20 = Rule(\"Can Harbor connect my warehouse network?\", \"No. Only direct printed sea lanes between your warehouse islands count.\", 15, \"Only direct printed sea lanes between your warehouse islands count.\")\nq21 = Rule(\"Are stored goods scored?\", \"Yes. Combine goods on your boat and in all warehouses, score 1 per pair, maximum 5.\", 15, \"Combine goods on your boat and in all warehouses, score 1 per pair, maximum 5.\")\nq22 = Rule(\"Do neutral lanterns score in a 2-player game?\", \"No. They can contest first place but earn no points and never count as second place.\", 15, \"They can contest first place but earn no points and never count as second place.\")\nq23 = Rule(\"Can Renown go below zero?\", \"No. If a penalty would reduce it below 0, stop at 0.\", 15, \"If a penalty would reduce it below 0, stop at 0.\")\nq24 = Rule(\"What happens if every tie-breaker is equal?\", \"The tied players share the victory.\", 15, \"The tied players share the victory.\")\n\ncontracts = RuleLookup(\"Contract rules\", [r1, r2, r3, r4, r5, r6, r7, r8])\nr1 = Rule(\"Can I complete a contract mid-action?\", \"No. Contracts complete only during Dock.\", 11, \"Contracts cannot be completed mid-action.\")\nr2 = Rule(\"Can I complete a contract if my boat is not at the island?\", \"No. Your boat must be at the island named on the card, or at Harbor if it names Harbor.\", 11, \"Your boat must be at the island named on the card, or at Harbor if the card names Harbor.\")\nr3 = Rule(\"Can I pay contract costs from distant warehouses?\", \"No. Only goods on your boat or at the contract’s island can be used.\", 11, \"You can pay all goods shown from your boat and your warehouse at that location.\")\nr4 = Rule(\"What if I have no lanterns left to place?\", \"Complete the contract normally; no lantern is placed.\", 11, \"If your 8 lanterns are already on the board, the contract still completes but no lantern is placed.\")\nr5 = Rule(\"Can I take an offer card if it breaks my hand limit?\", \"No. You cannot take a card if it would leave you unable to meet the hand limit of 3 after discarding.\", 11, \"You cannot take a card if it would leave you unable to meet the hand limit of 3 after discarding.\")\nr6 = Rule(\"Can I complete a Harbor contract without an empty lantern row?\", \"Yes. Choose any active island with an empty lantern-row space; if none, no lantern is placed.\", 13, \"Player chooses an active island with an empty lantern-row space; if none, no lantern is placed.\")\nr7 = Rule(\"Do I refill offer spaces after round 6?\", \"No. Do not refill after the final turn.\", 13, \"Do not refill after the final turn. Unclaimed offer cards have no value.\")\nr8 = Rule(\"Can I complete a Grand contract before round 4?\", \"No. Grand contracts enter the offer only from round 4 onward.\", 10, \"Grand contracts enter only through the offer from round 4 onward.\")\n\nscoring = RuleLookup(\"Scoring rules\", [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10])\ns1 = Rule(\"How do I score island lantern majorities?\", \"Most lanterns: 5 Renown. Second-most: 2. Tied first: 3 each. Tied second: 1 each.\", 12, \"Most lanterns of one color scores 5; second-most scores 2. A tie for first gives each tied player 3 and no second place.\")\ns2 = Rule(\"How do I score warehouses?\", \"2 Renown per warehouse, plus 3 if on at least 3 connected islands.\", 12, \"Score 2 per warehouse. Add 3 if you have warehouses on at least 3 active islands connected as one chain by sea lanes.\")\ns3 = Rule(\"How do I score lighthouses?\", \"4 Renown, plus 1 for each directly connected active island where you won first place.\", 12, \"Score 4 for your built lighthouse, plus 1 for each directly connected active island where you won first place.\")\ns4 = Rule(\"How do I score remaining goods?\", \"1 Renown per pair of goods (boat + warehouses), max 5.\", 12, \"Score 1 per complete pair of any mix. Maximum 5 Renown.\")\ns5 = Rule(\"How do I score coins?\", \"1 Renown per 3 coins.\", 12, \"Score 1 per complete set of 3 coins.\")\ns6 = Rule(\"What is the penalty for unfinished contracts?\", \"−1 Renown per contract in hand at end of game.\", 12, \"Lose 1 for every contract remaining in hand.\")\ns7 = Rule(\"How do ties break?\", \"Most completed contracts → most coins → most ready crew → shared victory.\", 12, \"Ties break by: (1) most completed contracts; (2) most coins; (3) most ready crew; then shared victory.\")\ns8 = Rule(\"Do neutral lanterns count for majority scoring?\", \"They contest first place but never score Renown or qualify for second.\", 12, \"Neutral lanterns in a 2-player game can prevent or tie first place but never earn Renown and never qualify for second place.\")\ns9 = Rule(\"Can a lighthouse bonus count its own island?\", \"No. Only directly connected islands count, not the lighthouse island itself.\", 12, \"A lighthouse bonus checks only islands directly connected to the lighthouse island, not the lighthouse island itself.\")\ns10 = Rule(\"Can Renown go below zero?\", \"No. Stop at 0 if a penalty would reduce it further.\", 13, \"If a penalty would reduce it below 0, stop at 0.\")"
+  }
+ ],
+ "edits": [
+  {
+   "doc": "brewline",
+   "request": "add a reminder for the next descale",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_reminder",
+    "$nextDescBrews",
+    "$nextDescDays",
+    "$hardnessSetting",
+    "fix"
+   ],
+   "touchedSections": [
+    "Fix it"
+   ],
+   "targetSections": [
+    "Descaling"
+   ],
+   "rootChanged": false,
+   "inTarget": false,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": false,
+   "firstStatementMs": 1335,
+   "totalMs": 2026,
+   "adopted": 0,
+   "patch": "e1_reminder = Callout(\"tip\", \"Next descale reminder\", 12, \"Descale at the brew-count limit or the calendar limit below, whichever occurs first.\", \"Next descale in: \" + $nextDescDays + \" days or \" + $nextDescBrews + \" brews\")\n$nextDescBrews = $hardnessSetting\n$nextDescDays = $hardnessSetting == 600 ? 112 : $hardnessSetting == 400 ? 84 : $hardnessSetting == 250 ? 56 : $hardnessSetting == 150 ? 28 : 0\n$hardnessSetting = 600\nfix = Section(\"Fix it\", [tree, codes, e1_reminder], \"When lights flash or flow slows\")"
+  },
+  {
+   "doc": "brewline",
+   "request": "make the error code actions shorter",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1",
+    "e2",
+    "e3",
+    "e4",
+    "e5",
+    "e6",
+    "e7",
+    "e8",
+    "e9"
+   ],
+   "touchedSections": [
+    "Fix it"
+   ],
+   "targetSections": [
+    "Fix it"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 641,
+   "totalMs": 3729,
+   "adopted": 0,
+   "patch": "e1 = Code(\"E1\", \"Boiler sensor open/disconnected\", \"Unplug 10 min, restart. Call if E1 returns.\", 15, \"Switch off, unplug for 10 minutes, then restart once. Call immediately if E1 returns.\")\ne2 = Code(\"E2\", \"Boiler overheated\", \"Unplug, cool 30 min. Check vents and water. Call if E2 returns or odor/smoke.\", 15, \"Switch off and unplug. Let cool for 30 minutes. Confirm vents are clear and tank has water. Call if E2 returns after cooling, or if there is odor or smoke.\")\ne3 = Code(\"E3\", \"No water detected\", \"Seat tank. Prime HOT WATER 30 sec. Clean valve. Call if no flow after 2 tries.\", 15, \"Fill and firmly seat the tank. Prime by opening HOT WATER for up to 30 seconds. Clean tank-valve seat. Call if no water reaches either outlet after two prime attempts.\")\ne4 = Code(\"E4\", \"Tank empty/unseated\", \"Fill above MIN, press down. During descale, press flashing button. Call if E4 persists.\", 15, \"Fill above MIN and press the tank down. During descale, press the flashing stage button to resume. Call if E4 remains with a full, seated tank and clean valve.\")\ne5 = Code(\"E5\", \"Pump ran too long\", \"Press Power, wait 5 min, clean basket, run blank shot. Call if E5 with no portafilter.\", 15, \"Press Power, wait 5 minutes, remove and clean the basket, then run a blank shot. Call if E5 occurs with no portafilter or during a blank shot.\")\ne6 = Code(\"E6\", \"Steam dial not OFF\", \"Turn dial fully OFF, wipe, restart. Call if E6 remains.\", 16, \"Turn the steam dial fully to OFF, wipe around the dial, and restart. Call if E6 remains with the dial firmly at OFF.\")\ne7 = Code(\"E7\", \"Scale restriction\", \"Cool, clean shower screen, run descale. Call if E7 returns after full cycle.\", 16, \"Allow cooling, clean the shower screen, then complete the descale procedure on pages 13–14. Call if E7 returns after one complete descale and rinse.\")\ne8 = Code(\"E8\", \"Control board fault\", \"Unplug 10 min, restart once. Call immediately if E8 returns.\", 16, \"Switch off, unplug for 10 minutes, and restart once. Call immediately if E8 returns.\")\ne9 = Code(\"E9\", \"Internal leak detected\", \"Unplug, do not restart. Always call service.\", 16, \"Switch off, unplug with dry hands, close the water source area, and move the machine only after cooling. Always call service. Do not restart or tilt the machine.\")"
+  },
+  {
+   "doc": "brewline",
+   "request": "in troubleshooting, add what to do if the espresso tastes sour",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_1",
+    "e1_2",
+    "tree"
+   ],
+   "touchedSections": [
+    "Fix it"
+   ],
+   "targetSections": [
+    "Fix it"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 462,
+   "totalMs": 1236,
+   "adopted": 0,
+   "patch": "e1_1 = Problem(\"Espresso tastes sour\", [e1_2])\ne1_2 = Cause(\"Is the grind too coarse or dose too low?\", [\"Grind finer, use 8–10 g or 16–18 g\", \"Use fresher beans\"], 17, \"Grind finer, use 8–10 g or 16–18 g, and use fresher beans.\")\ntree = TroubleshootTree(\"What's wrong?\", [p1, p2, p3, p4, p5, p6, e1_1], \"Contact Brewline Service\", 17, \"If in doubt, stop and call service\")"
+  },
+  {
+   "doc": "northwind",
+   "request": "add a mileage line for my own car",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_mileage",
+    "form"
+   ],
+   "touchedSections": [
+    "Submit Claim"
+   ],
+   "targetSections": [
+    "Submit Claim"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 1455,
+   "totalMs": 1652,
+   "adopted": 0,
+   "patch": "e1_mileage = Field(\"mileage\", \"Personal Vehicle Miles\", \"number\", null, null, \"miles\", 4, \"Claim the shorter reasonable route from the primary work location or home. Subtract the normal round-trip commute when travel starts or ends at home on a normal workday. Attach a route record showing origin, destination, date, business purpose and miles.\")\nform = FormWizard(\"Expense Claim\", [traveler, costcenter, project, total, currency, dates, purpose, exception, e1_mileage], [r1, r2, r3, r4, r5], \"Submit Claim\")"
+  },
+  {
+   "doc": "northwind",
+   "request": "warn me when a hotel night is over the lodging cap",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_lodgingCapWarning",
+    "e1_lodgingCapWarning2",
+    "e1_lodgingCapWarning3",
+    "form"
+   ],
+   "touchedSections": [
+    "Submit Claim"
+   ],
+   "targetSections": [
+    "Submit Claim"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 894,
+   "totalMs": 2095,
+   "adopted": 0,
+   "patch": "e1_lodgingCapWarning = FormRule(\"room > 180 && tier == 1\", \"Lodging cost exceeds Tier 1 cap of $180 — attach justification\", 6, \"Lodging caps apply per room, per night, before occupancy taxes and mandatory government fees\")\ne1_lodgingCapWarning2 = FormRule(\"room > 240 && tier == 2\", \"Lodging cost exceeds Tier 2 cap of $240 — attach justification\", 6, \"Lodging caps apply per room, per night, before occupancy taxes and mandatory government fees\")\ne1_lodgingCapWarning3 = FormRule(\"room > 325 && tier == 3\", \"Lodging cost exceeds Tier 3 cap of $325 — attach justification\", 6, \"Lodging caps apply per room, per night, before occupancy taxes and mandatory government fees\")\nform = FormWizard(\"Expense Claim\", [traveler, costcenter, project, total, currency, dates, purpose, exception, room, tier, nights], [r1, r2, r3, r4, r5, e1_lodgingCapWarning, e1_lodgingCapWarning2, e1_lodgingCapWarning3], \"Submit Claim\")"
+  },
+  {
+   "doc": "northwind",
+   "request": "add a question about tips and gratuities to the FAQ",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_1"
+   ],
+   "touchedSections": [
+    "(unreachable e1_1)"
+   ],
+   "targetSections": [
+    "Approve Claim",
+    "Rules & Exceptions"
+   ],
+   "rootChanged": false,
+   "inTarget": false,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": false,
+   "firstStatementMs": 959,
+   "totalMs": 960,
+   "adopted": 0,
+   "patch": "e1_1 = Rule(\"Are tips and gratuities reimbursable?\", \"Yes — hotel-staff tips, baggage tips, and small laundry tips are included in incidentals; not for meals or personal services\", 5, \"Incidentals include hotel-staff tips, baggage tips and small laundry costs. They do not include snacks added above meal limits, minibar purchases, personal toiletries or entertainment.\")"
+  },
+  {
+   "doc": "lantern",
+   "request": "make it for 3 players",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_1",
+    "e1_2",
+    "e1_3",
+    "e1_4",
+    "e1_5",
+    "e1_6",
+    "e1_7",
+    "e1_8",
+    "e1_9",
+    "e1_10",
+    "e1_11",
+    "prep",
+    "e1_table",
+    "table"
+   ],
+   "touchedSections": [
+    "Setup",
+    "(unreachable e1_table)"
+   ],
+   "targetSections": [
+    "Setup",
+    "Play"
+   ],
+   "rootChanged": false,
+   "inTarget": false,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": false,
+   "firstStatementMs": 1059,
+   "totalMs": 16172,
+   "adopted": 0,
+   "patch": "e1_1 = CheckItem(\"Place the board within reach\", 5, \"Place the board. Put it within reach.\")\ne1_2 = CheckItem(\"Sort Fish, Timber, Spice and coins beside the board\", 5, \"Sort Fish, Timber, Spice and coins beside the board.\")\ne1_3 = CheckItem(\"Shuffle Coastal and Grand contracts separately\", 5, \"Shuffle Coastal and Grand contracts separately.\")\ne1_4 = CheckItem(\"Shuffle market tiles and reveal 5 face up\", 5, \"Shuffle market tiles. Reveal the number shown for the player count in one row at Harbor.\")\ne1_5 = CheckItem(\"Shuffle all 12 weather cards and place 6 face down near the round track\", 5, \"Shuffle all 12 weather cards and place 6 face down near the round track.\")\ne1_6 = CheckItem(\"Put the round marker on 1\", 5, \"Put the round marker on 1.\")\ne1_7 = CheckItem(\"Put each chosen Renown marker on 0\", 5, \"Put each chosen Renown marker on 0.\")\ne1_8 = CheckItem(\"Give the First Captain marker to the player who most recently saw a working lighthouse\", 5, \"Give the marker to the player who most recently saw a working lighthouse.\")\ne1_9 = CheckItem(\"Deal 2 Coastal contracts to each player; keep 1, discard 1 face up\", 5, \"Deal 2 Coastal contracts to each player. Keep 1 and put the other face up in the Coastal discard.\")\ne1_10 = CheckItem(\"Seal Bell island\", 6, \"Seal Bell.\")\ne1_11 = CheckItem(\"Each active island starts with 3 goods\", 6, \"Put 3 goods of the printed type on each active island’s supply space.\")\nprep = Checklist(\"Set up the game\", [e1_1, e1_2, e1_3, e1_4, e1_5, e1_6, e1_7, e1_8, e1_9, e1_10, e1_11], $setupDone)\ne1_table = Table(\"Setup by player count\", [\"Players\", \"Active Islands\", \"Coastal Offer\", \"Market Tiles\", \"Starting Coins\", \"Special Setup\"], [\n  [\"2\", \"Gull, Pine, Saffron, Moon\", \"3\", \"4\", \"6 each\", \"Seal Ember and Bell. Place 1 neutral lantern in the first space of every active island lantern row.\"],\n  [\"3\", \"Gull, Pine, Saffron, Moon, Ember\", \"4\", \"5\", \"5 each\", \"Seal Bell. No neutral lanterns.\"],\n  [\"4\", \"All six islands\", \"5\", \"6\", \"5 each\", \"No Closed Water seals.\"],\n  [\"5\", \"All six islands\", \"6\", \"7\", \"4 each\", \"Each island starts with 4 goods instead of 3.\"]\n], 6, \"Setup by player count\")\ntable = e1_table"
+  },
+  {
+   "doc": "lantern",
+   "request": "add the rule about what happens when a supply runs out",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_1",
+    "e1_2",
+    "setup"
+   ],
+   "touchedSections": [
+    "Setup"
+   ],
+   "targetSections": [
+    "Rules"
+   ],
+   "rootChanged": false,
+   "inTarget": false,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": false,
+   "firstStatementMs": 1082,
+   "totalMs": 1715,
+   "adopted": 0,
+   "patch": "e1_1 = Rule(\"What if shared goods or coins run out?\", \"Use substitutes; the amount is unlimited.\", 3, \"Coins and goods are intended to be unlimited. If a shared supply empties, use a suitable substitute.\")\ne1_2 = Rule(\"What if player piece supply runs out?\", \"You cannot place that piece. Player pieces are limited and never substituted.\", 3, \"Pieces are limited; if your supply is empty, you cannot place that piece.\")\nsetup = Section(\"Setup\", [prep, table, warn, e1_1, e1_2], \"Set up the game for 2–5 players\")"
+  },
+  {
+   "doc": "lantern",
+   "request": "make the phase descriptions in the turn tracker shorter",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "ph1",
+    "ph3"
+   ],
+   "touchedSections": [
+    "Play"
+   ],
+   "targetSections": [
+    "Play"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 832,
+   "totalMs": 1365,
+   "adopted": 0,
+   "patch": "ph1 = Phase(\"Current\", \"Resolve weather and storm\", 7, \"Resolve the current weather instruction that begins “At the start of your turn.” If the storm marker is on your boat’s space, pay 1 coin or exhaust 1 crew.\")\nph3 = Phase(\"Dock\", \"Complete contracts, refresh, limit\", 7, \"Complete any eligible contracts, refresh one exhausted crew, then reduce goods to capacity and contracts in hand to 3.\")"
+  }
+ ]
+}

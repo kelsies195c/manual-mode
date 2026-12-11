@@ -1,0 +1,264 @@
+{
+ "tag": "final-fix-edits",
+ "date": "2026-12-11T02:03:05.963Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 0,
+ "callsInSource": 3,
+ "editHint": true,
+ "summary": {
+  "samples": {
+   "runs": 1,
+   "completed": 1,
+   "parseOk": 1,
+   "renders": 1,
+   "wouldRetry": 0,
+   "kindOk": 1,
+   "mixOk": 0,
+   "sectionsMean": 3,
+   "sectionsMax": 3,
+   "over5Sections": 0,
+   "cites": 63,
+   "citesFoundPct": 98.4,
+   "citesExactPagePct": 73,
+   "quotesOver25Words": 7,
+   "plainFieldCites": 0,
+   "plainFieldCitesTidied": 0,
+   "unbackedNumbers": 0,
+   "badFormulas": 0,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 73,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 664,
+   "leakRuns": 0,
+   "firstStatementMsMean": 854,
+   "firstStatementMsMax": 854,
+   "totalMsMean": 21998
+  },
+  "all": {
+   "runs": 1,
+   "completed": 1,
+   "parseOk": 1,
+   "renders": 1,
+   "wouldRetry": 0,
+   "kindOk": 1,
+   "mixOk": 0,
+   "sectionsMean": 3,
+   "sectionsMax": 3,
+   "over5Sections": 0,
+   "cites": 63,
+   "citesFoundPct": 98.4,
+   "citesExactPagePct": 73,
+   "quotesOver25Words": 7,
+   "plainFieldCites": 0,
+   "plainFieldCitesTidied": 0,
+   "unbackedNumbers": 0,
+   "badFormulas": 0,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 73,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 664,
+   "leakRuns": 0,
+   "firstStatementMsMean": 854,
+   "firstStatementMsMax": 854,
+   "totalMsMean": 21998
+  },
+  "perDoc": {
+   "lantern": {
+    "runs": 1,
+    "completed": 1,
+    "parseOk": 1,
+    "renders": 1,
+    "wouldRetry": 0,
+    "kindOk": 1,
+    "mixOk": 0,
+    "sectionsMean": 3,
+    "sectionsMax": 3,
+    "over5Sections": 0,
+    "cites": 63,
+    "citesFoundPct": 98.4,
+    "citesExactPagePct": 73,
+    "quotesOver25Words": 7,
+    "plainFieldCites": 0,
+    "plainFieldCitesTidied": 0,
+    "unbackedNumbers": 0,
+    "badFormulas": 0,
+    "itemsOwnStatementPct": 100,
+    "statementsMean": 73,
+    "runsWithDuplicateNames": 0,
+    "biggestStatementMax": 664,
+    "leakRuns": 0,
+    "firstStatementMsMean": 854,
+    "firstStatementMsMax": 854,
+    "totalMsMean": 21998
+   }
+  },
+  "edits": {
+   "n": 3,
+   "pass": 2,
+   "inTarget": 2,
+   "renders": 3,
+   "stateKept": 3,
+   "adoptedItems": 0,
+   "firstStatementMsMean": 1192,
+   "totalMsMean": 2333
+  }
+ },
+ "builds": [
+  {
+   "doc": "lantern",
+   "run": 1,
+   "ok": true,
+   "error": null,
+   "firstTokenMs": 677,
+   "firstStatementMs": 854,
+   "totalMs": 21998,
+   "tidied": 0,
+   "score": {
+    "parseOk": true,
+    "renders": true,
+    "wouldRetry": false,
+    "errors": [],
+    "unresolved": [],
+    "docKind": "rulebook",
+    "kindOk": true,
+    "sections": 3,
+    "nonSectionTabs": 0,
+    "sectionTitles": [
+     "Setup",
+     "Play",
+     "Rules"
+    ],
+    "components": {
+     "ManualApp": 1,
+     "Section": 3,
+     "Checklist": 1,
+     "CheckItem": 14,
+     "Table": 5,
+     "Text": 1,
+     "Callout": 3,
+     "TurnTracker": 1,
+     "Phase": 3,
+     "RuleLookup": 4,
+     "Rule": 36,
+     "PageChip": 1
+    },
+    "mix": {
+     "Checklist(by player count)": false,
+     "TurnTracker": true,
+     "RuleLookup": true
+    },
+    "mixOk": false,
+    "cites": 63,
+    "citesFound": 62,
+    "citesExactPage": 46,
+    "notFound": [
+     {
+      "type": "CheckItem",
+      "page": 5,
+      "quote": "Starting with 1 Fish and 1 Timber"
+     }
+    ],
+    "quotesOver25Words": 7,
+    "plainFieldCites": [],
+    "unbacked": [],
+    "badFormulas": [],
+    "statements": 73,
+    "duplicateNames": [],
+    "itemsOwn": 53,
+    "itemsInline": 0,
+    "biggestStatement": 664,
+    "leaks": []
+   },
+   "program": "root = ManualApp(\"Lantern Harbor\", \"From the Lantern Harbor rulebook\", \"rulebook\", [setup, play, rules])\nsetup = Section(\"Setup\", [prep, islands, market, weather, coins, firstcap, setupcheck], \"Set up the game for 2–5 players\")\nprep = Checklist(\"Set up the game\", [k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14], $setupDone)\nk1 = CheckItem(\"Place the board within reach\", 5, \"Place the board. Put it within reach.\")\nk2 = CheckItem(\"Sort Fish, Timber, Spice and coins beside the board\", 5, \"Sort Fish, Timber, Spice and coins beside the board.\")\nk3 = CheckItem(\"Put 3 goods of the printed type on each active island’s supply space\", 5, \"Put 3 goods of the printed type on each active island’s supply space.\")\nk4 = CheckItem(\"Shuffle Coastal and Grand contracts separately\", 5, \"Shuffle Coastal and Grand contracts separately.\")\nk5 = CheckItem(\"Reveal the number of Coastal contracts shown on page 6\", 5, \"Reveal the number of Coastal contracts shown on page 6.\")\nk6 = CheckItem(\"Shuffle market tiles and reveal the number shown for the player count\", 5, \"Shuffle market tiles. Reveal the number shown for the player count in one row at Harbor.\")\nk7 = CheckItem(\"Shuffle all 12 weather cards and place 6 face down near the round track\", 5, \"Shuffle all 12 weather cards and place 6 face down near the round track.\")\nk8 = CheckItem(\"Put the round marker on 1\", 5, \"Put the round marker on 1.\")\nk9 = CheckItem(\"Put each chosen Renown marker on 0\", 5, \"Put each chosen Renown marker on 0.\")\nk10 = CheckItem(\"Put the storm marker beside the board\", 5, \"Put the storm marker beside the board.\")\nk11 = CheckItem(\"Give the First Captain marker to the player who most recently saw a working lighthouse\", 5, \"Give the marker to the player who most recently saw a working lighthouse.\")\nk12 = CheckItem(\"Each player takes 1 boat at Lantern Harbor\", 5, \"Each player takes 1 boat, placed at Lantern Harbor\")\nk13 = CheckItem(\"Each player places 1 crew on boat, 2 in reserve, 9 in supply\", 5, \"place 1 on the boat, 2 in personal reserve, and 9 in general supply\")\nk14 = CheckItem(\"Each player starts with 1 Fish and 1 Timber\", 5, \"Starting with 1 Fish and 1 Timber\")\nislands = Table(\"Active islands by player count\", [\"Players\", \"Active Islands\", \"Extra\"], [\n  [\"2\", \"Gull, Pine, Saffron, Moon\", \"Seal Ember and Bell. Place 1 neutral lantern in the first space of every active island lantern row.\"],\n  [\"3\", \"Gull, Pine, Saffron, Moon, Ember\", \"Seal Bell.\"],\n  [\"4\", \"All six islands\", \"No Closed Water seals.\"],\n  [\"5\", \"All six islands\", \"Each island starts with 4 goods instead of 3.\"]\n], 6, \"Setup by player count\")\nmarket = Table(\"Market tiles and contract offers\", [\"Players\", \"Contract Offers\", \"Market Tiles\"], [\n  [\"2\", \"3\", \"4\"],\n  [\"3\", \"4\", \"5\"],\n  [\"4\", \"5\", \"6\"],\n  [\"5\", \"6\", \"7\"]\n], 6, \"Setup by player count\")\nweather = Table(\"Weather cards\", [\"Count\", \"Use\"], [\n  [\"12 total\", \"Shuffle and place 6 face down near round track; return 6 unseen to box.\"],\n  [\"6 face down\", \"Revealed one per round at start of round\"]\n], 5, \"Prepare weather.\")\ncoins = Table(\"Starting coins by player count\", [\"Players\", \"Coins per player\"], [\n  [\"2\", \"6\"],\n  [\"3\", \"5\"],\n  [\"4\", \"5\"],\n  [\"5\", \"4\"]\n], 6, \"Setup by player count\")\nfirstcap = Text(\"First Captain passes clockwise after each round. The next player becomes First Captain before the next weather card is revealed.\", \"lead\")\nsetupcheck = Callout(\"tip\", \"Final setup check\", 6, \"CHECK CORRECT STATE\\nBoats: Every boat is at Lantern Harbor with 1 crew aboard.\\nPlayer resources: Each player has 1 Fish, 1 Timber, the listed coins, 2 reserve crew and 1 contract.\\nIsland goods: 3 of the printed good at each active island; 4 each in a 5-player game.\\nOffers: Correct number of Coastal contracts and market tiles face up.\\nTime: Round marker at 1; exactly 6 weather cards in the game.\", \"tip\")\nplay = Section(\"Play\", [turn, actions, contracts, scoring, weatherguide], \"Take turns, complete contracts, score\")\nturn = TurnTracker(\"Turn order\", [current, orders, dock], 2, 5, \"After round 6, proceed directly to final scoring\", 7, \"After every player finishes a turn, discard the weather card unless it says it remains. Pass First Captain clockwise and advance the round marker. After round 6, do not advance: proceed directly to final scoring.\")\ncurrent = Phase(\"Current\", \"Resolve weather instruction and storm penalty\", 7, \"Resolve the current weather instruction that begins “At the start of your turn.” If the storm marker is on your boat’s space, pay 1 coin or exhaust 1 crew.\")\norders = Phase(\"Orders\", \"Take exactly 2 actions\", 7, \"Take exactly 2 actions. You may repeat an action unless its rule says once per turn. Fully finish one action before starting the next.\")\ndock = Phase(\"Dock\", \"Complete contracts, refresh 1 crew, reduce goods and hand to limit\", 7, \"Complete any eligible contracts, refresh one exhausted crew, then reduce goods to capacity and contracts in hand to 3.\")\nactions = RuleLookup(\"Actions\", [a1, a2, a3, a4, a5, a6, a7], \"What can you do on your turn?\")\na1 = Rule(\"Can I move through another player’s boat?\", \"Yes. Boats never block a sea lane, and any number of boats may share Harbor or an island.\", 14, \"Boats never block movement. You may move through another player’s boat and may share Harbor or an island.\")\na2 = Rule(\"Can I Sail zero lanes?\", \"Yes. It still uses one action and counts as a Sail action for card effects.\", 14, \"Yes. It still uses one action and counts as a Sail action for card effects.\")\na3 = Rule(\"Can one Sail cross two storm spaces?\", \"No. A Sail action may cross at most one storm space, even if you have multiple ready crew.\", 14, \"A Sail action may cross at most one storm space, even if you have multiple ready crew.\")\na4 = Rule(\"Can exhausted crew enable Gather or Build?\", \"No. At least one ready crew must be aboard. Exhausted crew still travel and use no cargo capacity.\", 14, \"No. At least one ready crew must be aboard. Exhausted crew still travel and use no cargo capacity.\")\na5 = Rule(\"Can I Gather twice on one turn?\", \"Yes. Repeating actions is allowed. Each Gather takes up to 2 available goods and requires a ready crew.\", 14, \"Yes. Repeating actions is allowed. Each Gather takes up to 2 available goods and requires a ready crew.\")\na6 = Rule(\"Does a warehouse increase boat capacity?\", \"No. The boat always holds 4 goods. A warehouse separately stores up to 3 goods at its island.\", 14, \"No. The boat always holds 4 goods. A warehouse separately stores up to 3 goods at its island.\")\na7 = Rule(\"Can I use goods in a distant warehouse?\", \"No. Warehouse goods are available only while your boat is at that warehouse’s island.\", 14, \"No. Warehouse goods are available only while your boat is at that warehouse’s island.\")\ncontracts = RuleLookup(\"Contracts\", [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11], \"When and how to complete contracts\")\nc1 = Rule(\"Can I complete a contract between my two actions?\", \"No. Contracts complete only during Dock, after both actions are finished.\", 14, \"No. Contracts complete only during Dock, after both actions are finished.\")\nc2 = Rule(\"Can warehouse goods pay a contract?\", \"Yes, but only from your warehouse at the location where the contract is completed.\", 14, \"Yes, but only from your warehouse at the location where the contract is completed.\")\nc3 = Rule(\"What if my lantern supply is empty?\", \"Complete and score the contract normally. You simply place no lantern.\", 14, \"Complete and score the contract normally. You simply place no lantern.\")\nc4 = Rule(\"Can I take an offer contract without completing one?\", \"No. The free offer pick is available only in a Dock phase when you completed at least one contract.\", 14, \"No. The free offer pick is available only in a Dock phase when you completed at least one contract.\")\nc5 = Rule(\"Can I complete two contracts and take two offer cards?\", \"No. You may take at most 1 offer card per Dock phase.\", 14, \"No. You may take at most 1 offer card per Dock phase.\")\nc6 = Rule(\"Do I place a lantern for my lighthouse?\", \"Yes. Building your lighthouse immediately places 1 of your lanterns on that island.\", 14, \"Yes. Building your lighthouse immediately places 1 of your lanterns on that island.\")\nc7 = Rule(\"Does a tied first count for lighthouse adjacency?\", \"Yes. Each tied-first player scores 3 for the island and treats it as first place for their lighthouse bonus.\", 14, \"Yes. Each tied-first player scores 3 for the island and treats it as first place for their lighthouse bonus.\")\nc8 = Rule(\"Can Harbor connect my warehouse network?\", \"No. Only direct printed sea lanes between your warehouse islands count. Harbor is not an island.\", 14, \"No. Only direct printed sea lanes between your warehouse islands count. Harbor is not an island.\")\nc9 = Rule(\"Are stored goods scored?\", \"Yes. Combine goods on your boat and in all warehouses, score 1 per pair, maximum 5.\", 14, \"Yes. Combine goods on your boat and in all warehouses, score 1 per pair, maximum 5.\")\nc10 = Rule(\"Do neutral lanterns score in a 2-player game?\", \"No. They can contest first place but earn no points and never count as second place.\", 14, \"No. They can contest first place but earn no points and never count as second place.\")\nc11 = Rule(\"Can Renown go below zero?\", \"No. If a penalty would reduce it below 0, stop at 0.\", 14, \"No. If a penalty would reduce it below 0, stop at 0.\")\nscoring = RuleLookup(\"Final Scoring\", [s1, s2, s3, s4, s5, s6, s7, s8, s9], \"How to score after round 6\")\ns1 = Rule(\"How do island lantern majorities score?\", \"Most lanterns of one color scores 5; second-most scores 2. A tie for first gives each tied player 3 and no second place. A tie for second gives each tied player 1.\", 12, \"Most lanterns of one color scores 5; second-most scores 2. A tie for first gives each tied player 3 and no second place. A tie for second gives each tied player 1.\")\ns2 = Rule(\"How do warehouses score?\", \"Score 2 per warehouse. Add 3 if you have warehouses on at least 3 active islands connected as one chain by sea lanes.\", 12, \"Score 2 per warehouse. Add 3 if you have warehouses on at least 3 active islands connected as one chain by sea lanes.\")\ns3 = Rule(\"How does a lighthouse score?\", \"Score 4 for your built lighthouse, plus 1 for each directly connected active island where you won first place (including a tied first).\", 12, \"Score 4 for your built lighthouse, plus 1 for each directly connected active island where you won first place (including a tied first).\")\ns4 = Rule(\"How are remaining goods scored?\", \"Score 1 per complete pair of any mix. Maximum 5 Renown.\", 12, \"Score 1 per complete pair of any mix. Maximum 5 Renown.\")\ns5 = Rule(\"How are coins scored?\", \"Score 1 per complete set of 3 coins. No maximum.\", 12, \"Score 1 per complete set of 3 coins. No maximum.\")\ns6 = Rule(\"What is the penalty for unfinished contracts?\", \"Lose 1 for every contract remaining in hand.\", 12, \"Lose 1 for every contract remaining in hand.\")\ns7 = Rule(\"How do ties break?\", \"Most completed contracts → most coins → most ready crew → shared victory.\", 12, \"The player with the most Renown wins. Ties break by: (1) most completed contracts; (2) most coins; (3) most ready crew; then shared victory.\")\ns8 = Rule(\"Do neutral lanterns affect scoring?\", \"Neutral lanterns count as a rival color when determining first place, but never score Renown and never count for second place.\", 12, \"Neutral lanterns in a 2-player game can prevent or tie first place but never earn Renown and never qualify for second place.\")\ns9 = Rule(\"Can a lighthouse bonus include the island it's on?\", \"No. A lighthouse bonus checks only islands directly connected to the lighthouse island, not the lighthouse island itself.\", 12, \"A lighthouse bonus checks only islands directly connected to the lighthouse island, not the lighthouse island itself.\")\nweatherguide = Table(\"Weather card timing\", [\"Wording\", \"Timing\"], [\n  [\"“This round…”\", \"Continuous from reveal until the round ends.\"],\n  [\"“At the start of your turn…”\", \"Resolve during Current, before taking actions.\"],\n  [\"“After you Sail…”\", \"Resolve immediately after the entire Sail action.\"],\n  [\"“At end of round…”\", \"Resolve once, after the last player’s Dock phase, in First Captain order.\"]\n], 10, \"Weather timing\")\nrules = Section(\"Rules\", [priority, special, faq, quickref], \"Edge cases, card priority, and quick reference\")\npriority = Callout(\"note\", \"Card priority\", 13, \"If a card contradicts this rulebook, follow the card. If two card effects conflict, the effect that says “cannot” wins. Resolve simultaneous effects in First Captain order.\", \"note\")\nspecial = RuleLookup(\"Special cases\", [sp1, sp2, sp3, sp4, sp5, sp6, sp7, sp8, sp9], \"What happens when things go wrong?\")\nsp1 = Rule(\"Supply deck empties\", \"Shuffle only that deck’s face-up discard to form a new deck. If no cards remain, leave the space empty.\", 13, \"Shuffle only that deck’s face-up discard to form a new deck. If no cards remain, leave the space empty.\")\nsp2 = Rule(\"Shared goods or coins run out\", \"Use substitutes; the amount is unlimited.\", 13, \"Shared goods or coins are intended to be unlimited. If a shared supply empties, use a suitable substitute.\")\nsp3 = Rule(\"Player piece supply runs out\", \"You cannot place that piece. Player pieces are limited and never substituted.\", 13, \"Player pieces are strictly limited.\")\nsp4 = Rule(\"Effect moves boat to a sealed island\", \"Ignore that destination and leave the boat where it is. Resolve the rest of the effect.\", 13, \"Ignore that destination and leave the boat where it is. Resolve the rest of the effect.\")\nsp5 = Rule(\"Effect says “move”\", \"This is not a Sail action unless it says “Sail.” It ignores distance but not sealed locations; it crosses no storm spaces.\", 13, \"This is not a Sail action unless the card says so. It ignores distance but not sealed locations; it crosses no storm spaces.\")\nsp6 = Rule(\"Effect says “gain” goods\", \"Place them on the boat and obey capacity. Excess is left in the shared supply unless the effect names a warehouse.\", 13, \"Place them on the boat and obey capacity. Excess is left in the shared supply unless the effect names a warehouse.\")\nsp7 = Rule(\"Effect says “take” island goods\", \"Remove only what is physically present and obey capacity.\", 13, \"Remove only what is physically present and obey capacity.\")\nsp8 = Rule(\"Player cannot pay a penalty\", \"Pay as much as possible, then lose 1 Renown for each unpaid coin or good. Renown cannot fall below 0.\", 13, \"Pay as much as possible, then lose 1 Renown for each unpaid coin or good. Renown cannot fall below 0.\")\nsp9 = Rule(\"Multiple start-of-turn effects\", \"Active player resolves their card effects first, then weather, then storm-marker penalty.\", 13, \"Resolve the active player’s card, then weather, then the board rule, unless an effect gives a specific order.\")\nfaq = Callout(\"tip\", \"Still uncertain?\", 15, \"Use the interpretation that changes the least public information, then continue. After the game, compare the exact card wording with the timing table on page 10.\", \"tip\")\nquickref = PageChip(16, \"Captain’s quick reference\\nStart of round: 1. Reveal weather. 2. Restock active islands to 3 goods (4 at 5 players). 3. Refill contract offer; Grand card enters leftmost space from round 4.\\nYour turn: 1. Current: start effects and storm. 2. Orders: take exactly 2 actions. 3. Dock: contracts; refresh 1 crew; capacity 4 and hand limit 3.\\nActions: Sail 0–2 lanes · Gather up to 2 goods · Trade 1 tile at Harbor · Recruit 2 coins · Build at island · Chart draw 2 keep 1 · Repair refresh 2.\\nCapacity & costs: Boat: 4 goods · Warehouse: 3 goods · Warehouse: 2 Timber · Lighthouse: 2 Timber + 2 Spice · Recruit: 2 coins · Contract hand: 3.\")"
+  }
+ ],
+ "edits": [
+  {
+   "doc": "lantern",
+   "request": "make it for 3 players",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "setup",
+    "islands",
+    "market",
+    "coins",
+    "setupcheck",
+    "e1_1",
+    "e1_2",
+    "e1_3",
+    "e1_4",
+    "prep"
+   ],
+   "touchedSections": [
+    "Setup"
+   ],
+   "targetSections": [
+    "Setup",
+    "Play"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 1484,
+   "totalMs": 4217,
+   "adopted": 0,
+   "patch": "setup = Section(\"Setup\", [prep, islands, market, weather, coins, firstcap, setupcheck], \"Set up the game for 3 players\")\nislands = Table(\"Active islands by player count\", [\"Players\", \"Active Islands\", \"Extra\"], [\n  [\"3\", \"Gull, Pine, Saffron, Moon, Ember\", \"Seal Bell.\"]\n], 6, \"Setup by player count\")\nmarket = Table(\"Market tiles and contract offers\", [\"Players\", \"Contract Offers\", \"Market Tiles\"], [\n  [\"3\", \"4\", \"5\"]\n], 6, \"Setup by player count\")\ncoins = Table(\"Starting coins by player count\", [\"Players\", \"Coins per player\"], [\n  [\"3\", \"5\"]\n], 6, \"Setup by player count\")\nsetupcheck = Callout(\"tip\", \"Final setup check\", 6, \"CHECK CORRECT STATE\\nBoats: Every boat is at Lantern Harbor with 1 crew aboard.\\nPlayer resources: Each player has 1 Fish, 1 Timber, the listed coins, 2 reserve crew and 1 contract.\\nIsland goods: 3 of the printed good at each active island.\\nOffers: Correct number of Coastal contracts and market tiles face up.\\nTime: Round marker at 1; exactly 6 weather cards in the game.\", \"tip\")\ne1_1 = CheckItem(\"Seal Bell island\", 6, \"Seal Bell.\", \"3 players\")\ne1_2 = CheckItem(\"Start with 5 coins\", 6, \"5 each\", \"3 players\")\ne1_3 = CheckItem(\"Each active island starts with 3 goods\", 6, \"3 goods\", \"3 players\")\ne1_4 = CheckItem(\"No neutral lanterns\", 6, \"No neutral lanterns.\", \"3 players\")\nprep = Checklist(\"Set up the game\", [k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, e1_1, e1_2, e1_3, e1_4], $setupDone)"
+  },
+  {
+   "doc": "lantern",
+   "request": "add the rule about what happens when a supply runs out",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "e1_1"
+   ],
+   "touchedSections": [
+    "(unreachable e1_1)"
+   ],
+   "targetSections": [
+    "Play",
+    "Rules"
+   ],
+   "rootChanged": false,
+   "inTarget": false,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": false,
+   "firstStatementMs": 1046,
+   "totalMs": 1046,
+   "adopted": 0,
+   "patch": "e1_1 = Rule(\"Shared goods or coins run out\", \"Use substitutes; the amount is unlimited.\", 13, \"Shared goods or coins are intended to be unlimited. If a shared supply empties, use a suitable substitute.\")"
+  },
+  {
+   "doc": "lantern",
+   "request": "make the phase descriptions in the turn tracker shorter",
+   "ok": true,
+   "renders": true,
+   "changed": [
+    "current",
+    "dock"
+   ],
+   "touchedSections": [
+    "Play"
+   ],
+   "targetSections": [
+    "Play"
+   ],
+   "rootChanged": false,
+   "inTarget": true,
+   "stateKept": true,
+   "lostState": [],
+   "orphaned": [],
+   "pass": true,
+   "firstStatementMs": 1046,
+   "totalMs": 1736,
+   "adopted": 0,
+   "patch": "current = Phase(\"Current\", \"Resolve weather and storm penalty\", 7, \"Resolve the current weather instruction that begins “At the start of your turn.” If the storm marker is on your boat’s space, pay 1 coin or exhaust 1 crew.\")\ndock = Phase(\"Dock\", \"Complete contracts, refresh crew, reduce limits\", 7, \"Complete any eligible contracts, refresh one exhausted crew, then reduce goods to capacity and contracts in hand to 3.\")"
+  }
+ ]
+}
