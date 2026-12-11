@@ -14,7 +14,7 @@ import { FormWizardView } from "../components/blocks/FormWizard";
 import { TurnTrackerView } from "../components/blocks/TurnTracker";
 
 const page = z.number().describe("page number from the [[pN]] marker");
-const quote = z.string().describe("short verbatim quote (5-25 words) copied exactly from that page");
+const quote = z.string().describe("6-15 consecutive words copied exactly from that page (every word kept, no rewording)");
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : []);
 const rows = (v: unknown) => (Array.isArray(v) ? v.map((r) => strs(r)) : []);
@@ -196,7 +196,8 @@ const Calculator = defineComponent({
 
 const Field = defineComponent({
   name: "Field",
-  description: "One form field. kind: text | number | date | select | yesno. options = choices for select. max = limit from the document (numbers only). name = identifier used in FormRule conditions.",
+  description:
+    "One form field. kind: text | number | date | select | yesno. options = choices for select. max = a cap the document states for this amount (numbers only). name = identifier used in FormRule conditions. page/quote only when the field has a max or options from the document; plain inputs (name, date, description) have none.",
   props: z.object({
     name: z.string(),
     label: z.string(),
@@ -213,7 +214,8 @@ const Field = defineComponent({
 
 const FormRule = defineComponent({
   name: "FormRule",
-  description: "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over field names (same syntax as Calculator formulas), e.g. amount > 500.",
+  description:
+    "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names.",
   props: z.object({ when: z.string(), message: z.string(), page, quote }),
   component: () => null,
 });

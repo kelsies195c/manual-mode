@@ -75,11 +75,11 @@
     },
     "Field": {
       "signature": "Field(name: string, label: string, kind: \"text\" | \"number\" | \"date\" | \"select\" | \"yesno\", options?: string[], max?: number, unit?: string, page?: number, quote?: string, help?: string)",
-      "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = limit from the document (numbers only). name = identifier used in FormRule conditions."
+      "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = a cap the document states for this amount (numbers only). name = identifier used in FormRule conditions. page/quote only when the field has a max or options from the document; plain inputs (name, date, description) have none."
     },
     "FormRule": {
       "signature": "FormRule(when: string, message: string, page: number, quote: string)",
-      "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over field names (same syntax as Calculator formulas), e.g. amount > 500."
+      "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names."
     },
     "TurnTracker": {
       "signature": "TurnTracker(title: string, phases: Phase[], minPlayers?: number, maxPlayers?: number, endCondition?: string, endPage?: number, endQuote?: string)",
@@ -875,7 +875,7 @@
           "kind"
         ],
         "additionalProperties": false,
-        "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = limit from the document (numbers only). name = identifier used in FormRule conditions."
+        "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = a cap the document states for this amount (numbers only). name = identifier used in FormRule conditions. page/quote only when the field has a max or options from the document; plain inputs (name, date, description) have none."
       },
       "FormRule": {
         "type": "object",
@@ -900,7 +900,7 @@
           "quote"
         ],
         "additionalProperties": false,
-        "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over field names (same syntax as Calculator formulas), e.g. amount > 500."
+        "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names."
       },
       "TurnTracker": {
         "type": "object",
