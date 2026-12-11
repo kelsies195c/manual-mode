@@ -8,11 +8,14 @@
 //    number ("Tier 1: Breakfast $15"): the quote becomes the line with that number.
 // 3. A Rule whose quote is the FAQ question itself ("Do I receive the full per diem
 //    automatically?"): the quote becomes the start of the sentence that follows it on the page.
+// 4. A lookup's header-row quote becomes its first data row; an Option's row that isn't on its page
+//    becomes the line that starts with the Option's number and shows its value.
 
 import { formulaNumbers } from "@/lib/expr";
 import { createMatcher, type Matcher } from "@/lib/verify";
 import type { DocPayload } from "@/lib/llm";
 import { CALL, splitArgs } from "./tidy";
+import { variantRow } from "./coverage";
 
 const str = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? JSON.parse(a.trim()) as string : null);
 /** Items whose header-row quote is pointed at the row with their number (FormRule and Rule have their own repairs). */
@@ -43,7 +46,7 @@ export class QuoteFixer {
   /** what was repaired, for the log: "fr2 header row -> threshold row" */
   fixed: string[] = [];
 
-  constructor(doc: DocPayload) {
+  constructor(private doc: DocPayload) {
     this.matcher = createMatcher(doc.pages);
     this.pages = new Map(doc.pages.map((p) => [p.n, p.text]));
   }
@@ -78,6 +81,26 @@ export class QuoteFixer {
         return `${pad}${name}${eq}${type}(${args.join(", ")})`;
       }
       return st;
+    }
+    if (type === "Option") {
+      // a choice's own row that isn't on its page ("2 players: 6 each"): the page line that starts
+      // with the label's number and shows the value ("2 Gull, Pine, Saffron, Moon (4) 3 face up 4 face up 6 each")
+      const q = str(args[3]);
+      const page = Number(args[2]);
+      const text = this.pages.get(page);
+      const lead = (str(args[0]) ?? "").match(/^\s*(\d+)\b/)?.[1];
+      const value = Number(args[1]);
+      if (q == null || !text || !lead || !Number.isFinite(value)) return st;
+      const m = this.matcher.match(page, q);
+      if (m.status === "verified" || m.status === "moved") return st;
+      const row = variantRow(this.doc, [page], str(args[0]) ?? "")?.text;
+      if (!row || !hasNumber(row.replace(/^\s*\d+/, ""), value)) return st;
+      const fixedQuote = wordsFrom(row, 0, 25);
+      const check = this.matcher.match(page, fixedQuote);
+      if (check.status !== "verified" && check.status !== "moved") return st;
+      args[3] = lit(fixedQuote);
+      this.fixed.push(`${name} choice row not on its page -> the row that starts with ${lead}`);
+      return `${pad}${name}${eq}${type}(${args.join(", ")})`;
     }
     if (type === "Calculator" || type === "Field") {
       // a lookup's header row: the first data row under it (each Option quotes its own row)

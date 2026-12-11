@@ -284,6 +284,40 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
     }
   }
 
+  // 7. A turn tracker whose end condition names the last round ("After round 6") gets that maxRounds.
+  for (const [name, type] of [...types]) {
+    if (type !== "TurnTracker") continue;
+    const a = argsOf(name);
+    const round = (strArg(a?.args[4]) ?? "").match(/\b(?:after|end of|at the end of)\s+(?:the\s+)?(?:round|turn)\s+(\d{1,2})\b/i);
+    if (!a || !round || /^\d+$/.test(a.args[7]?.trim() ?? "")) continue;
+    const args = [...a.args];
+    while (args.length < 7) args.push("null");
+    args[7] = round[1];
+    put(name, write(a.m, name, type, args));
+    notes.push(`turn tracker without its last round: ${name} maxRounds ${round[1]}`);
+  }
+
+  // 8. A cap field checked against daily or nightly caps says so in its label ("Meal and incidental
+  // total" read against "$83 a day" makes the user enter a trip total).
+  for (const [name, type] of [...types]) {
+    if (type !== "FormRule") continue;
+    const r = argsOf(name);
+    const field = strArg(r?.args[4]);
+    const msg = `${strArg(r?.args[1]) ?? ""} ${strArg(r?.args[0]) ?? ""}`;
+    const per = /\b(daily|per day|a day)\b/i.test(msg) ? "per day" : /\b(nightly|per night|a night)\b/i.test(msg) ? "per night" : null;
+    if (!field || !per) continue;
+    for (const [fname, ftype] of [...types]) {
+      if (ftype !== "Field") continue;
+      const f = argsOf(fname);
+      const label = strArg(f?.args[1]);
+      if (!f || strArg(f.args[0]) !== field || !label || /\b(day|daily|night|nightly|diem)\b/i.test(label)) continue;
+      const args = [...f.args];
+      args[1] = lit(`${label.replace(/^total\s+/i, "").replace(/\s+total$/i, "").replace(/^./, (c) => c.toUpperCase())} ${per}`);
+      put(fname, write(f.m, fname, ftype, args));
+      notes.push(`cap field label without its period: ${fname} -> ${per}`);
+    }
+  }
+
   // 6. Long documents: the search tab must reach the search_doc Query.
   if (ctx.excerpt) {
     const searches = [...types].filter(([, t]) => t === "DocSearch").map(([n]) => n);
