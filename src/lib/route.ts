@@ -1,4 +1,4 @@
-// Where the reader is, in the URL hash: "#app=sample:brewline&tab=care". Opening an app or a tab
+// Where the reader is, in the URL hash: "#app=sample:w4&tab=worksheet". Opening an app or a tab
 // adds a history entry, so browser Back and Forward move between them and a reload reopens the app.
 
 export interface Route {

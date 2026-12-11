@@ -12,6 +12,9 @@ import { CodeLookupView, RuleLookupView } from "../components/blocks/Lookup";
 import { CalculatorView } from "../components/blocks/Calculator";
 import { FormWizardView } from "../components/blocks/FormWizard";
 import { TurnTrackerView } from "../components/blocks/TurnTracker";
+import { QuizView } from "../components/blocks/Quiz";
+import { InterviewView } from "../components/blocks/Interview";
+import { BettingTrackerView } from "../components/blocks/BettingTracker";
 
 const page = z.number().describe("page number from the [[pN]] marker");
 const quote = z.string().describe("6-15 consecutive words copied exactly from that page (every word kept, no rewording)");
@@ -291,6 +294,108 @@ const TurnTracker = defineComponent({
   ),
 });
 
+// ── Forms that decide lines from answers ──
+
+const Ask = defineComponent({
+  name: "Ask",
+  description:
+    "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document.",
+  props: z.object({
+    name: z.string(),
+    question: z.string(),
+    kind: z.enum(["yesno", "number", "select"]),
+    options: z.array(z.string()).optional(),
+    showIf: z.string().optional(),
+    help: z.string().optional(),
+    unit: z.string().optional(),
+    page: page.optional(),
+    quote: quote.optional(),
+  }),
+  component: () => null,
+});
+
+const Outcome = defineComponent({
+  name: "Outcome",
+  description:
+    "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies.",
+  props: z.object({ label: z.string(), formula: z.string(), page, quote, unit: z.string().optional(), showIf: z.string().optional() }),
+  component: () => null,
+});
+
+const Interview = defineComponent({
+  name: "Interview",
+  description:
+    "A form or worksheet whose lines depend on the person's situation (a tax form, an eligibility check, an application with worksheets): its questions one at a time, skipping those that don't apply, while the lines it fills (results) update beside them. doneText = one line shown at the end.",
+  props: z.object({ title: z.string(), questions: z.array(Ask.ref), results: z.array(Outcome.ref), doneText: z.string().optional() }),
+  component: ({ props, statementId }) => <InterviewView title={str(props.title)} questions={props.questions} results={props.results} doneText={props.doneText} sid={statementId} />,
+});
+
+// ── Practice ──
+
+const Question = defineComponent({
+  name: "Question",
+  description:
+    "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly); answer = the right choice copied exactly; explain = one sentence why; page/quote = the document's words that give the answer (they are shown after answering). topic = optional short tag.",
+  props: z.object({
+    question: z.string(),
+    choices: z.array(z.string()),
+    answer: z.string(),
+    explain: z.string(),
+    page,
+    quote,
+    topic: z.string().optional(),
+  }),
+  component: () => null,
+});
+
+const Quiz = defineComponent({
+  name: "Quiz",
+  description:
+    "Practice questions, one at a time, with a score and a saved list of mistakes to revise. Only for a document people are tested on or must know by heart (a highway code, an exam syllabus, safety rules); never for a form, a device manual or a procedure.",
+  props: z.object({ title: z.string(), questions: z.array(Question.ref), intro: z.string().optional() }),
+  component: ({ props, statementId }) => <QuizView title={str(props.title)} questions={props.questions} intro={props.intro} sid={statementId} />,
+});
+
+// ── Betting games ──
+
+const BetRound = defineComponent({
+  name: "BetRound",
+  description: "One betting round of a hand, in order. firstToAct: \"blinds\" when the first player left of the blinds starts it (the first round of a blinds game), \"button\" when the first active player left of the button starts it. dealt = what is dealt before it (\"Three boardcards (the flop)\").",
+  props: z.object({ name: z.string(), firstToAct: z.enum(["blinds", "button"]), page, quote, dealt: z.string().optional() }),
+  component: () => null,
+});
+
+const BettingTracker = defineComponent({
+  name: "BettingTracker",
+  description:
+    "For card games with a dealer button, blinds and betting rounds (poker): seats the players, places the button and the blinds, says whose turn it is, follows fold/check/call/bet/raise, closes each round and says who shows first. showdown/showPage/showQuote = the document's rule for who shows first; page/quote = where the document says who posts the blinds.",
+  props: z.object({
+    title: z.string(),
+    rounds: z.array(BetRound.ref),
+    minPlayers: z.number().optional(),
+    maxPlayers: z.number().optional(),
+    showdown: z.string().optional(),
+    showPage: page.optional(),
+    showQuote: quote.optional(),
+    page: page.optional(),
+    quote: quote.optional(),
+  }),
+  component: ({ props, statementId }) => (
+    <BettingTrackerView
+      title={str(props.title)}
+      rounds={props.rounds}
+      page={props.page}
+      quote={props.quote}
+      minPlayers={props.minPlayers}
+      maxPlayers={props.maxPlayers}
+      showdown={props.showdown}
+      showPage={props.showPage}
+      showQuote={props.showQuote}
+      sid={statementId}
+    />
+  ),
+});
+
 // ── Reading ──
 
 const DocReader = defineComponent({
@@ -308,6 +413,9 @@ const DocSearch = defineComponent({
 });
 
 const blockRefs = [
+  Interview.ref,
+  Quiz.ref,
+  BettingTracker.ref,
   StepWizard.ref,
   TroubleshootTree.ref,
   Checklist.ref,
@@ -338,11 +446,11 @@ const Section = defineComponent({
 const ManualApp = defineComponent({
   name: "ManualApp",
   description:
-    "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | rulebook | other. sections = 2-5 Sections, shown as tabs, most urgent task first.",
+    "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | form | code | rulebook | other (code = rules people must follow or are tested on, like a highway code). sections = 2-5 Sections, shown as tabs; the first tab is the person's main job.",
   props: z.object({
     title: z.string(),
     subtitle: z.string(),
-    docKind: z.enum(["manual", "procedure", "rulebook", "other"]),
+    docKind: z.enum(["manual", "procedure", "form", "code", "rulebook", "other"]),
     sections: z.array(Section.ref),
   }),
   component: ({ props, renderNode }) => (
@@ -375,6 +483,13 @@ export const library = createLibrary({
     FormRule,
     TurnTracker,
     Phase,
+    Interview,
+    Ask,
+    Outcome,
+    Quiz,
+    Question,
+    BettingTracker,
+    BetRound,
     Table,
     Callout,
     Text,
@@ -394,7 +509,13 @@ export const library = createLibrary({
       components: ["Calculator", "NumberInput", "SelectInput", "Option", "FormWizard", "Field", "FormRule"],
       notes: ["- Limits, rates and thresholds come only from the document; the quote must contain the number."],
     },
-    { name: "Games", components: ["TurnTracker", "Phase"] },
+    {
+      name: "Forms that decide lines",
+      components: ["Interview", "Ask", "Outcome"],
+      notes: ["- An Outcome's constants come only from its cited page; a checkbox line is a yes/no condition."],
+    },
+    { name: "Practice", components: ["Quiz", "Question"], notes: ["- Every Question carries the page and the document's words that give its answer."] },
+    { name: "Games", components: ["TurnTracker", "Phase", "BettingTracker", "BetRound"] },
     { name: "Reference and text", components: ["Table", "Callout", "Text", "PageChip"] },
     { name: "Reading", components: ["DocReader", "DocSearch"] },
   ],

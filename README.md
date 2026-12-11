@@ -2,7 +2,19 @@
 
 **Stop reading manuals. Use them.**
 
-Drop in a PDF (an appliance manual, a company procedure, a board-game rulebook) and Manual Mode streams the interactive app that document should have been: a troubleshooting tree, a step-by-step wizard, a checklist, a form with the document's limits, a turn tracker. Every item cites its page, and the app checks every citation against the PDF.
+Drop in a PDF (an appliance manual, a tax form, a code you are tested on, a card-room rulebook) and Manual Mode streams the interactive app that document should have been: a form interview that fills in the lines, a practice quiz, a betting-round tracker, a troubleshooting tree, a step-by-step wizard, a calculator for the document's tables. Every item cites its page, and the app checks every citation against the PDF.
+
+## The story: three documents everyone has fought with
+
+The samples are three real, freely licensed documents (sources, licences and how the PDFs were made: [samples/SOURCES.md](samples/SOURCES.md)):
+
+| Document | Moment | The ready-made app opens on |
+|---|---|---|
+| **IRS Form W-4 (2026)**, 5 pages, public domain (U.S. government work) | New job. Payroll wants a W-4 by Friday. | The first question of an interview. Each answer fills the form's lines live: the Step 2(c) box, 3(a), 3(b), 3, 4(a), 4(b), 4(c), each citing its line on the form. Then the exemption rule. The worksheets' results (Multiple Jobs, Deductions) are typed in as answers: the model never wrote worksheet math that passed the checks, so the route leaves such calculators out. |
+| **The Highway Code (UK), extract**, 27 pages: rules 103–158 and 226–237, light signals, traffic signs | Theory test on Monday. | A 13-question practice quiz written from the Code. Each answer shows the Code's own words and page, and mistakes go on a revise list. Then a speed limit lookup by vehicle and road, stopping distance by speed, signs, weather and rules. |
+| **Robert’s Rules of Poker v11**, hold’em extract (Sections 3, 4, 5, 14), 14 pages | Poker night. Someone says that was a string bet. | A hand tracker: seats, button, blinds, whose turn it is and who shows first, round by round. Then setup and an "Is this legal?" lookup (string raises, misdeals, the showdown, dealer errors). |
+
+Credits: the Highway Code extract contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) (© Crown copyright, from GOV.UK). *Robert’s Rules of Poker* is by Robert Ciaffone; its licence lets anyone copy and distribute it at no charge provided it is not sold for profit and the name "Robert’s Rules of Poker" is credited. The W-4 is a work of the U.S. government (17 U.S.C. § 105).
 
 Built for the Burn The Chat buildathon (OpenUI / Thesys), Application track.
 
@@ -58,7 +70,7 @@ Without a key, the server says so (`/api/status`): the home screen hides "Build 
 
 ### The ready-made sample apps
 
-`public/prebuilt/<sample>.json` holds each sample's program with how it was built (model, date, build time, time to the first part, quote counts). `scripts/prebuild.sh` makes them: it builds each sample through the real `/api/build` handler and keeps a run only if it renders with no skipped part, has at most 5 tabs, at least 90% of its quotes are found in the PDF, it has the sample's story parts (Brewline: E1–E9 and the descale light in the code lookup, the descaling wizard, a hardness calculator that gives "… brews or … weeks"; Northwind: a claim form with the city tier, meals per day checked against the tier caps, and approval routing; Lantern: the coastal offer, market tiles and coins for each player count, a turn tracker that stops after round 6, a rule lookup), no calculator the app would flag, and a quote found on its page for every calculator choice. The program is kept as the route sent it (the shipped Lantern app is a live build passed again through the round-3 route with no model call; see docs/EVALS.md). Every attempt is logged in `eval/results/prebuild-*.json`; `scripts/prebuild.sh --from <logs>` re-checks them and writes the files again with no model call. `scripts/smoke-search.sh` checks the document search on the 100-page SideKick guide and its wiring, with no model call.
+`public/prebuilt/<sample>.json` holds each sample's program with how it was built (model, date, build time, time to the first part, quote counts). `scripts/prebuild.sh` makes them: it builds each sample through the real `/api/build` handler and keeps a run only if it renders with no skipped part, has at most 5 tabs, at least 90% of its quotes are found in the PDF, it has the sample's story parts (W-4: an Interview with a multiple-jobs question, the Step 2(c) box as a yes/no line, Step 3 from $2,200 per child and $500 per other dependent, the 4(a), 4(b) and 4(c) lines, the Step 3 questions asked whatever the other answers, and no Multiple Jobs calculator that gets 2480/26 or 1850/12 wrong; Highway Code: a quiz of 10+ questions whose quotes are all found, stopping distance by speed for 6 speeds, a speed limit by vehicle and road that gives 70 for cars on a motorway, a sign or rule lookup of 8+ entries; poker: a BettingTracker with 4 rounds, the first left of the blinds and the rest left of the button, who shows first cited, rules on string bets, misdeals and the showdown), the app opens on its main tool, no calculator the app would flag, and a quote found on its page for every calculator choice. The program is kept as the route sent it. Every attempt is logged in `eval/results/prebuild-*.json`; `scripts/prebuild.sh --from <logs>` re-checks them and writes the files again with no model call. `scripts/smoke-search.sh` checks the document search on the 100-page SideKick guide and its wiring, with no model call.
 
 ## Component library
 
@@ -76,6 +88,9 @@ Defined in `src/lib/library.tsx` (each prop documented there, which is what the 
 | `Calculator(title, inputs, formula, resultLabel, unit?, page, quote)` + `NumberInput`, `SelectInput`, `Option` | A document rule computed by a small safe expression evaluator (no `eval`) |
 | `FormWizard(title, fields, rules?)` + `Field`, `FormRule` | Fill in, then review a summary with limits and the rules that apply |
 | `TurnTracker(title, phases, minPlayers?, maxPlayers?, endCondition?, …)` + `Phase` | Players, rounds, turn phases |
+| `Interview(title, questions, results, doneText?)` + `Ask`, `Outcome` | A form asked one question at a time; each answer fills the form's lines (boxes and amounts) live, with the form's own arithmetic |
+| `Quiz(title, questions, intro?)` + `Question` | Practice questions from the document: keyboard A–H, each answer shows the cited passage, mistakes go on a revise list |
+| `BettingTracker(title, rounds, minPlayers?, maxPlayers?, showdown?, …)` + `BetRound` | Card games with a button and blinds: seats, whose turn, fold/check/call/bet/raise, round closing, who shows first |
 | `Table`, `Callout`, `Text`, `PageChip` | Reference and text |
 | `DocReader`, `DocSearch` | Reader fallback for non-manuals; search for long documents |
 

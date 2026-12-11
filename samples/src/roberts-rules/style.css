@@ -1,0 +1,18 @@
+/* Print layout for the Robert's Rules of Poker extract: a plain rulebook page. */
+@page { size: Letter; margin: 18mm 18mm 18mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; color: #1a1a1a; }
+body { font: 10.5pt/1.45 Georgia, "Times New Roman", serif; }
+h1, h2, h3 { font-family: "Helvetica Neue", Arial, sans-serif; line-height: 1.15; margin: 0; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 30pt; letter-spacing: -.01em; margin-bottom: 2mm; }
+h2 { font-size: 15pt; margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: .5mm solid #7a1c1c; color: #7a1c1c; break-before: page; page-break-before: always; }
+h3 { font-size: 10.5pt; letter-spacing: .06em; margin: 5mm 0 1.5mm; }
+p { margin: 0 0 2.2mm; }
+p.rule { padding-left: 7mm; text-indent: -7mm; }
+p.rule .n { display: inline-block; width: 7mm; text-indent: 0; font-weight: 700; }
+p.sub { padding-left: 11mm; text-indent: -4mm; }
+.cover { padding-top: 22mm; }
+.cover p { font-size: 10pt; }
+.kicker { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .1em; color: #7a1c1c; }
+.version { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 12pt; font-weight: 700; margin-bottom: 6mm; }
+.note { margin-top: 6mm; padding-left: 3mm; border-left: 1mm solid #7a1c1c; font-size: 9pt; color: #444; }

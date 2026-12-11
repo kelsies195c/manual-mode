@@ -1,0 +1,52 @@
+{
+ "date": "2026-12-11T17:12:45.159Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "w4",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 1942,
+   "buildMs": 35372,
+   "builtAt": "2026-12-11T17:12:09.752Z",
+   "program": "root = ManualApp(\"IRS Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [review])\nfill = Section(\"Fill it in\", [form])\nform = Interview(\"Complete your withholding certificate\", [a1, a2, a3, a4, a5], [out1, out2, out3, out4], \"Review your entries and sign.\")\na1 = Ask(\"status\", \"What is your filing status?\", \"select\", [\"Single or married filing separately\", \"Married filing jointly or qualifying surviving spouse\", \"Head of household\"], null, null, null, 1, \"Single or Married filing separately\\nMarried filing jointly or Qualifying surviving spouse\\nHead of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)\")\na2 = Ask(\"jobs\", \"Do you have more than one job or is your spouse working?\", \"yesno\", null, null, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\", null, 1, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\")\na3 = Ask(\"children\", \"How many qualifying children under age 17 do you have?\", \"number\", null, \"a1 != \\\"Single or married filing separately\\\" || a2 == true\", \"Multiply the number of qualifying children under age 17 by $2,200.\", null, 1, \"Multiply the number of qualifying children under age 17 by $2,200 . . . . . . . . . . . . . . . . . . 3(a) $\")\na4 = Ask(\"other_deps\", \"How many other dependents do you have?\", \"number\", null, \"a1 != \\\"Single or married filing separately\\\" || a2 == true\", \"Multiply the number of other dependents by $500.\", null, 1, \"Multiply the number of other dependents by $500 . . . 3(b) $\")\na5 = Ask(\"other_income\", \"What is your estimated other income (interest, dividends, retirement) this year?\", \"number\", null, null, \"Enter the amount of other income here. This may include interest, dividends, and retirement income.\", \"$\", 1, \"Enter the amount of other income here. This may include interest, dividends, and retirement income . . . . . . 4(a) $\")\nreview = Section(\"Review\", [calc_jobs])\ncalc_jobs = Calculator(\"Extra withholding for multiple jobs\", [i1, i2], \"job1 == 1 ? (job2 == 1 ? 0 : job2 == 2 ? 480 : job2 == 3 ? 850 : job2 == 4 ? 850 : job2 == 5 ? 1020 : job2 == 6 ? 1020 : job2 == 7 ? 1020 : job2 == 8 ? 1020 : job2 == 9 ? 1020 : job2 == 10 ? 1020 : job2 == 11 ? 1020 : 1020) : job1 == 2 ? (job2 == 1 ? 480 : job2 == 2 ? 1480 : job2 == 3 ? 1850 : job2 == 4 ? 2050 : job2 == 5 ? 2220 : job2 == 6 ? 2220 : job2 == 7 ? 2220 : job2 == 8 ? 2220 : job2 == 9 ? 2220 : job2 == 10 ? 2220 : job2 == 11 ? 2620 : 2620) : job1 == 3 ? (job2 == 1 ? 1480 : job2 == 2 ? 2480 : job2 == 3 ? 3050 : job2 == 4 ? 3250 : job2 == 5 ? 3420 : job2 == 6 ? 3420 : job2 == 7 ? 3420 : job2 == 8 ? 3420 : job2 == 9 ? 3420 : job2 == 10 ? 3820 : job2 == 11 ? 4820 : 4820) : job1 == 4 ? (job2 == 1 ? 850 : job2 == 2 ? 1850 : job2 == 3 ? 3050 : job2 == 4 ? 3620 : job2 == 5 ? 3820 : job2 == 6 ? 3990 : job2 == 7 ? 3990 : job2 == 8 ? 3990 : job2 == 9 ? 4390 : job2 == 10 ? 5390 : job2 == 11 ? 6390 : 6390) : job1 == 5 ? (job2 == 1 ? 850 : job2 == 2 ? 2050 : job2 == 3 ? 3250 : job2 == 4 ? 3820 : job2 == 5 ? 4020 : job2 == 6 ? 4190 : job2 == 7 ? 4190 : job2 == 8 ? 4190 : job2 == 9 ? 4590 : job2 == 10 ? 5590 : job2 == 11 ? 6590 : 6590) : job1 == 6 ? (job2 == 1 ? 1020 : job2 == 2 ? 2220 : job2 == 3 ? 3420 : job2 == 4 ? 3990 : job2 == 5 ? 4190 : job2 == 6 ? 4360 : job2 == 7 ? 4360 : job2 == 8 ? 4760 : job2 == 9 ? 5760 : job2 == 10 ? 6760 : job2 == 11 ? 7760 : 7760) : job1 == 7 ? (job2 == 1 ? 1020 : job2 == 2 ? 2220 : job2 == 3 ? 3420 : job2 == 4 ? 3990 : job2 == 5 ? 4190 : job2 == 6 ? 4360 : job2 == 7 ? 4760 : job2 == 8 ? 5760 : job2 == 9 ? 6760 : job2 == 10 ? 7760 : job2 == 11 ? 8760 : 8760) : job1 == 8 ? (job2 == 1 ? 1020 : job2 == 2 ? 2220 : job2 == 3 ? 3420 : job2 == 4 ? 3990 : job2 == 5 ? 4190 : job2 == 6 ? 4760 : job2 == 7 ? 5760 : job2 == 8 ? 6760 : job2 == 9 ? 7760 : job2 == 10 ? 8760 : job2 == 11 ? 9760 : 9760) : job1 == 9 ? (job2 == 1 ? 1020 : job2 == 2 ? 2220 : job2 == 3 ? 3420 : job2 == 4 ? 4240 : job2 == 5 ? 5440 : job2 == 6 ? 6610 : job2 == 7 ? 7610 : job2 == 8 ? 8610 : job2 == 9 ? 9610 : job2 == 10 ? 10610 : job2 == 11 ? 11610 : 11610) : job1 == 10 ? (job2 == 1 ? 1870 : job2 == 2 ? 4070 : job2 == 3 ? 6270 : job2 == 4 ? 7840 : job2 == 5 ? 9040 : job2 == 6 ? 10210 : job2 == 7 ? 11210 : job2 == 8 ? 12210 : job2 == 9 ? 13210 : job2 == 10 ? 14210 : job2 == 11 ? 15360 : 15360) : job1 == 11 ? (job2 == 1 ? 1870 : job2 == 2 ? 4100 : job2 == 3 ? 6500 : job2 == 4 ? 8270 : job2 == 5 ? 9670 : job2 == 6 ? 11040 : job2 == 7 ? 12240 : job2 == 8 ? 13440 : job2 == 9 ? 14640 : job2 == 10 ? 15840 : job2 == 11 ? 17040 : 17040) : job1 == 12 ? (job2 == 1 ? 2040 : job2 == 2 ? 4440 : job2 == 3 ? 6840 : job2 == 4 ? 8610 : job2 == 5 ? 10010 : job2 == 6 ? 11380 : job2 == 7 ? 12580 : job2 == 8 ? 13780 : job2 == 9 ? 14980 : job2 == 10 ? 16180 : job2 == 11 ? 17380 : 17380)\", \"Extra withholding amount\", null, 5, \"Higher Paying Job\\nLower Paying Job Annual Taxable Wage & Salary\\n$0 - 9,999\\n$10,000 - 19,999\\n$20,000 - 29,999\\n$30,000 - 39,999\\n$40,000 - 49,999\\n$50,000 - 59,999\\n$60,000 - 69,999\\n$70,000 - 79,999\\n$80,000 - 89,999\\n$90,000 - 99,999\\n$100,000 - 109,999\\n$110,000 - 120,000\\n$0 - 9,999 $0 $0 $480 $850 $850 $1,020 $1,020 $1,020 $1,020 $1,020 $1,020 $1,020\")\ni1 = SelectInput(\"job1\", \"Your highest paying job's income range\", [o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12])\no1 = Option(\"$0 - $9,999\", 1, 5, \"$0 - 9,999\")\no2 = Option(\"$10,000 - $19,999\", 2, 5, \"$10,000 - 19,999\")\no3 = Option(\"$20,000 - $29,999\", 3, 5, \"$20,000 - 29,999\")\no4 = Option(\"$30,000 - $39,999\", 4, 5, \"$30,000 - 39,999\")\no5 = Option(\"$40,000 - $49,999\", 5, 5, \"$40,000 - 49,999\")\no6 = Option(\"$50,000 - $59,999\", 6, 5, \"$50,000 - 59,999\")\no7 = Option(\"$60,000 - $69,999\", 7, 5, \"$60,000 - 69,999\")\no8 = Option(\"$70,000 - $79,999\", 8, 5, \"$70,000 - 79,999\")\no9 = Option(\"$80,000 - $89,999\", 9, 5, \"$80,000 - 89,999\")\no10 = Option(\"$90,000 - $99,999\", 10, 5, \"$90,000 - 99,999\")\no11 = Option(\"$100,000 - $109,999\", 11, 5, \"$100,000 - 109,999\")\no12 = Option(\"$110,000 - $120,000+\", 12, 5, \"$110,000 - 120,000\")\ni2 = SelectInput(\"job2\", \"Other job's income range\", [o13, o14, o15, o16, o17, o18, o19, o20, o21, o22, o23, o24])\no13 = Option(\"$0 - $9,999\", 1, 5, \"$0 - 9,999\")\no14 = Option(\"$10,000 - $19,999\", 2, 5, \"$10,000 - 19,999\")\no15 = Option(\"$20,000 - $29,999\", 3, 5, \"$20,000 - 29,999\")\no16 = Option(\"$30,000 - $39,999\", 4, 5, \"$30,000 - 39,999\")\no17 = Option(\"$40,000 - $49,999\", 5, 5, \"$40,000 - 49,999\")\no18 = Option(\"$50,000 - $59,999\", 6, 5, \"$50,000 - 59,999\")\no19 = Option(\"$60,000 - $69,999\", 7, 5, \"$60,000 - 69,999\")\no20 = Option(\"$70,000 - $79,999\", 8, 5, \"$70,000 - 79,999\")\no21 = Option(\"$80,000 - $89,999\", 9, 5, \"$80,000 - 89,999\")\no22 = Option(\"$90,000 - $99,999\", 10, 5, \"$90,000 - 99,999\")\no23 = Option(\"$100,000 - $109,999\", 11, 5, \"$100,000 - 109,999\")\no24 = Option(\"$110,000 - $120,000+\", 12, 5, \"$110,000 - 120,000\")\ncalc_credits = Calculator(\"Total credits for dependents\", [i3, i4], \"children * 2200 + other_deps * 500\", \"Total credits\", \"$\", 1, \"Multiply the number of qualifying children under age 17 by $2,200 . . . . . . . . . . . . . . . . . . 3(a) $\\nMultiply the number of other dependents by $500 . . . 3(b) $\")",
+   "check": {
+    "qualifies": false,
+    "renders": true,
+    "errors": [],
+    "unresolved": [],
+    "skipped": [],
+    "tabs": 1,
+    "tabTitles": [
+     "Review"
+    ],
+    "quotes": {
+     "total": 25,
+     "found": 25,
+     "exact": 24,
+     "close": 1,
+     "notFound": []
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": false,
+     "Step 2(c) checkbox line (a yes/no formula)": false,
+     "Step 3 from children ($2,200) and other dependents ($500)": false,
+     "Step 4(a), 4(b) and 4(c) lines": false,
+     "a worksheet calculator": false
+    },
+    "firstPart": "Calculator",
+    "badCalculators": [],
+    "missing": [
+     "the first tab opens on the Interview (opens on Calculator)",
+     "Interview with a question about multiple jobs or a working spouse",
+     "Step 2(c) checkbox line (a yes/no formula)",
+     "Step 3 from children ($2,200) and other dependents ($500)",
+     "Step 4(a), 4(b) and 4(c) lines",
+     "a worksheet calculator"
+    ]
+   }
+  }
+ ]
+}

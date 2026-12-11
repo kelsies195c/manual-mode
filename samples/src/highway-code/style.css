@@ -1,0 +1,33 @@
+/* Print layout for the Highway Code extract: plain, close to the GOV.UK page. */
+@page { size: A4; margin: 16mm 16mm 18mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; color: #0b0c0c; }
+body { font: 10pt/1.42 Arial, "Helvetica Neue", Helvetica, sans-serif; }
+h1, h2, h3, h4 { line-height: 1.15; margin: 0; break-after: avoid; page-break-after: avoid; }
+h1 { font-size: 22pt; margin-bottom: 2mm; }
+h2 { font-size: 14pt; margin: 6mm 0 2mm; }
+h3 { font-size: 11pt; margin: 4.5mm 0 1.2mm; }
+h4 { font-size: 10pt; margin: 3mm 0 1mm; }
+p { margin: 0 0 2.2mm; }
+ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+li { margin-bottom: .8mm; }
+img { max-width: 100%; height: auto; }
+p > img { display: block; max-height: 62mm; width: auto; margin: 2mm 0; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 3mm; font-size: 8.6pt; break-inside: avoid; }
+th, td { border: .25mm solid #b1b4b6; padding: 1.2mm 1.6mm; text-align: left; vertical-align: top; }
+thead th { background: #f3f2f1; }
+.cover { break-after: page; page-break-after: always; padding-top: 40mm; }
+.cover h1 { font-size: 40pt; margin-bottom: 6mm; }
+.kicker { font-size: 9pt; text-transform: uppercase; letter-spacing: .08em; color: #505a5f; }
+.lead { font-size: 13pt; max-width: 150mm; }
+.source, .licence { font-size: 9pt; color: #505a5f; max-width: 160mm; margin-top: 6mm; }
+.licence { border-left: 1.2mm solid #1d70b8; padding-left: 3mm; color: #0b0c0c; }
+.section { break-before: page; page-break-before: always; }
+.updated { color: #505a5f; font-size: 8.5pt; margin-bottom: 4mm; }
+.transcript { border: .4mm solid #1d70b8; padding: 2.5mm 3mm 1mm; margin: 2mm 0 4mm; break-inside: avoid; }
+.transcript__label { font-weight: 700; font-size: 9pt; color: #1d70b8; }
+.figs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm 4mm; margin: 2mm 0 4mm; }
+.figs figure { margin: 0; break-inside: avoid; text-align: center; }
+.figs img { max-height: 24mm; width: auto; display: block; margin: 0 auto 1mm; }
+.figs figcaption { font-size: 8pt; line-height: 1.25; }
+.section--signs h2 { font-size: 13pt; }

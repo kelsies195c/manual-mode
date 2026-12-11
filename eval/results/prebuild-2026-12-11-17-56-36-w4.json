@@ -1,0 +1,47 @@
+{
+ "date": "2026-12-11T17:56:36.324Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "w4",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 2116,
+   "buildMs": 29998,
+   "builtAt": "2026-12-11T17:56:06.311Z",
+   "program": "root = ManualApp(\"IRS Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [fill, rules])\nfill = Section(\"Fill it in\", [form])\nform = Interview(\"Form W-4 2026: Employee’s Withholding Certificate\", [a1, a2, a3, a4, a5, a6], [out1, out2, out3, out4, out5, out6, out7], \"Sign and give to your employer.\")\na1 = Ask(\"twoJobs\", \"Do you have exactly two jobs total (including your spouse’s job if married filing jointly)?\", \"yesno\", null, null, \"Check only if you have exactly two jobs total. Do the same on Form W-4 for the other job.\", null, 1, \"If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.\")\na2 = Ask(\"kids\", \"How many qualifying children under age 17 do you have?\", \"number\", null, null, \"Each must be under age 17 as of December 31 and your dependent.\", null, 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\na3 = Ask(\"otherDependents\", \"How many other dependents do you have (not qualifying children)?\", \"number\", null, null, \"Such as older children or qualifying relatives.\", null, 1, \"Multiply the number of other dependents by $500\")\na4 = Ask(\"otherIncome\", \"Enter your estimated other income this year (interest, dividends, retirement, etc.)\", \"number\", null, null, \"Do not include income from jobs or self-employment.\", \"$\", 1, \"Enter the amount of other income here. This may include interest, dividends, and retirement income.\")\na5 = Ask(\"deductions\", \"Enter your estimated total deductions from the Deductions Worksheet (line 15)\", \"number\", null, null, \"Includes qualified tips, overtime, vehicle interest, seniors, student loans, itemized deductions.\", \"$\", 4, \"Add lines 2, 4, 5, and 14. Enter the result here and in Step 4(b) of Form W-4\")\na6 = Ask(\"extraWithholding\", \"Enter any additional tax you want withheld each pay period\", \"number\", null, null, \"Includes any amount from the Multiple Jobs Worksheet.\", \"$\", 1, \"Enter any additional tax you want withheld each pay period\")\nout1 = Outcome(\"Step 2(c): Check this box\", \"twoJobs\", 1, \"If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.\")\nout2 = Outcome(\"Step 3(a): Child tax credit\", \"kids * 2200\", 1, \"Multiply the number of qualifying children under age 17 by $2,200\", \"$\")\nout3 = Outcome(\"Step 3(b): Other dependent credit\", \"otherDependents * 500\", 1, \"Multiply the number of other dependents by $500\", \"$\")\nout4 = Outcome(\"Step 3: Total credits\", \"out2 + out3\", 1, \"Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here\", \"$\")\nout5 = Outcome(\"Step 4(a): Other income\", \"otherIncome\", 1, \"Enter the amount of other income here. This may include interest, dividends, and retirement income.\", \"$\")\nout6 = Outcome(\"Step 4(b): Deductions\", \"deductions\", 4, \"Add lines 2, 4, 5, and 14. Enter the result here and in Step 4(b) of Form W-4\", \"$\")\nout7 = Outcome(\"Step 4(c): Extra withholding\", \"extraWithholding\", 1, \"Enter any additional tax you want withheld each pay period\", \"$\")\nworksheet = Section(\"Worksheet\", [])\ncalc = Calculator(\"Multiple Jobs Worksheet (Step 2(b))\", [i1, i2, i3], \"result\", \"Extra tax to withhold per pay period\", \"$\", 3, \"Divide the annual amount on line 1 or line 2c by the number of pay periods on line 3. Enter this amount here and in Step 4(c) of Form W-4\")\ni1 = SelectInput(\"filingStatus\", \"Your filing status\", [o1, o2, o3])\no1 = Option(\"Married filing jointly or qualifying surviving spouse\", 1, 5, \"Married Filing Jointly or Qualifying Surviving Spouse\")\no2 = Option(\"Single or married filing separately\", 2, 5, \"Single or Married Filing Separately\")\no3 = Option(\"Head of household\", 3, 5, \"Head of Household\")\ni2 = SelectInput(\"higherJob\", \"Annual wage of higher-paying job\", [o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15])\no4 = Option(\"$0 - $9,999\", 0, 5, \"$0 - 9,999\")\no5 = Option(\"$10,000 - $19,999\", 10000, 5, \"$10,000 - 19,999\")\no6 = Option(\"$20,000 - $29,999\", 20000, 5, \"$20,000 - 29,999\")\no7 = Option(\"$30,000 - $39,999\", 30000, 5, \"$30,000 - 39,999\")\no8 = Option(\"$40,000 - $49,999\", 40000, 5, \"$40,000 - 49,999\")\no9 = Option(\"$50,000 - $59,999\", 50000, 5, \"$50,000 - 59,999\")\no10 = Option(\"$60,000 - $69,999\", 60000, 5, \"$60,000 - 69,999\")\no11 = Option(\"$70,000 - $79,999\", 70000, 5, \"$70,000 - 79,999\")\no12 = Option(\"$80,000 - $89,999\", 80000, 5, \"$80,000 - 89,999\")\no13 = Option(\"$90,000 - $99,999\", 90000, 5, \"$90,000 - 99,999\")\no14 = Option(\"$100,000 - $109,999\", 100000, 5, \"$100,000 - 109,999\")\no15 = Option(\"$110,000 - $120,000+\", 110000, 5, \"$110,000 - 120,000\")\ni3 = SelectInput(\"lowerJob\", \"Annual wage of lower-paying job\", [o16, o17, o18, o19, o20, o21, o22, o23, o24, o25, o26, o27])\no16 = Option(\"$0 - $9,999\", 0, 5, \"$0 - 9,999\")\no17 = Option(\"$10,000 - $19,999\", 10000, 5, \"$10,000 - 19,999\")\no18 = Option(\"$20,000 - $29,999\", 20000, 5, \"$20,000 - 29,999\")\no19 = Option(\"$30,000 - $39,999\", 30000, 5, \"$30,000 - 39,999\")\no20 = Option(\"$40,000 - $49,999\", 40000, 5, \"$40,000 - 49,999\")\no21 = Option(\"$50,000 - $59,999\", 50000, 5, \"$50,000 - 59,999\")\no22 = Option(\"$60,000 - $69,999\", 60000, 5, \"$60,000 - 69,999\")\no23 = Option(\"$70,000 - $79,999\", 70000, 5, \"$70,000 - 79,999\")\no24 = Option(\"$80,000 - $89,999\", 80000, 5, \"$80,000 - 89,999\")\no25 = Option(\"$90,000 - $99,999\", 90000, 5, \"$90,000 - 99,999\")\no26 = Option(\"$100,000 - $109,999\", 100000, 5, \"$100,000 - 109,999\")\no27 = Option(\"$110,000 - $120,000+\", 110000, 5, \"$110,000 - 120,000\")\nrules = Section(\"Rules\", [exempt])\nexempt = RuleLookup(\"Exemption from withholding\", [r1])\nr1 = Rule(\"Can I claim exemption from withholding for 2026?\", \"You may claim exemption if you had no federal income tax liability in 2025 and expect to have none in 2026.\", 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")",
+   "check": {
+    "qualifies": true,
+    "renders": true,
+    "errors": [],
+    "unresolved": [],
+    "skipped": [],
+    "tabs": 2,
+    "tabTitles": [
+     "Fill it in",
+     "Rules"
+    ],
+    "quotes": {
+     "total": 14,
+     "found": 14,
+     "exact": 14,
+     "close": 0,
+     "notFound": []
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": true,
+     "Step 2(c) checkbox line (a yes/no formula)": true,
+     "Step 3 from children ($2,200) and other dependents ($500)": true,
+     "Step 4(a), 4(b) and 4(c) lines": true,
+     "Step 3 questions asked whatever the other answers": true,
+     "no wrong Multiple Jobs math (2480/26, 1850/12)": true
+    },
+    "firstPart": "Interview",
+    "badCalculators": [],
+    "missing": []
+   }
+  }
+ ]
+}

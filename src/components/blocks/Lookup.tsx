@@ -95,7 +95,7 @@ export function CodeLookupView({ title, codes, placeholder, sid }: { title: stri
     <div className={`mm-codes${enter}`}>
       <RegisterCites cites={list} />
       <h3 className="mm-h3">{title}</h3>
-      <SearchBox id={id} label={`Find a code in ${title}`} q={q} setQ={setQ} placeholder={placeholder || "Type the code you see, e.g. E3"} count={q ? plural(shown.length, "match", "matches") : plural(list.length, "code")} />
+      <SearchBox id={id} label={`Find a code in ${title}`} q={q} setQ={setQ} placeholder={placeholder || (keys ? `Type the code you see, e.g. ${text(list[0]?.code) || "E3"}` : `Search, e.g. “${text(list[0]?.code).split(/\s+/).slice(0, 3).join(" ").toLowerCase()}”`)} count={q ? plural(shown.length, "match", "matches") : plural(list.length, keys ? "code" : "entry", keys ? "codes" : "entries")} />
       {keys ? (
         <div className="mm-codes__keys" role="group" aria-label={title}>
           {list.map((c, i) => (
@@ -194,7 +194,7 @@ export function RuleLookupView({ title, rules, placeholder }: { title: string; r
   const enter = useEnter();
   const fields = useMemo(() => (r: RuleP) => [`${text(r.question)} ${text(r.topic)}`, text(r.answer), text(r.quote)], []);
   const { docKind } = useChrome();
-  const example = docKind === "rulebook" ? "the name of an action or a card" : docKind === "procedure" ? "an expense, an amount or a form" : "a part, a light or a task";
+  const example = docKind === "rulebook" ? "the name of an action or a card" : docKind === "procedure" || docKind === "form" ? "an expense, an amount or a form" : docKind === "code" ? "a sign, a road or a vehicle" : "a part, a light or a task";
   const { q, setQ, shown } = useFilter(list, fields);
   const suggestions = list.slice(0, 3).map((r) => text(r.question)).filter(Boolean);
   return (

@@ -9,7 +9,8 @@
 // Changed statements are returned to be sent again (a later statement with a name replaces the earlier).
 
 import { CALL, HEAD, listRefs, splitArgs, stripStrings } from "./tidy";
-import { variantRow } from "./coverage";
+import { calcFaults, planTools, variantRow } from "./coverage";
+import { formulaNumbers, printedOn } from "@/lib/expr";
 import type { DocPayload } from "@/lib/llm";
 
 const MAX_TABS = 5;
@@ -122,6 +123,10 @@ export interface GuardContext {
   docText: string;
   /** the pages, to find the table row an ungrouped variant item was copied from */
   doc?: DocPayload;
+  /** the model's # plan lines: which tab each tool was planned for */
+  plan?: string[];
+  /** the last pass, after the follow-up: what still can't work is left out */
+  final?: boolean;
 }
 
 /** Does the document read like a game (players, rounds or turns, the word game)? */
@@ -183,6 +188,25 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
   const write = (m: RegExpMatchArray, name: string, type: string, args: string[]) => `${m[1]}${name}${m[3]}${type}(${args.join(", ")})`;
   const docKind = strArg(splitArgs(rm[5])[2]) ?? "";
 
+  // 0. A tool the model wrote but listed in no tab goes to the tab its plan line put it in (else the last tab).
+  const TOOLS = new Set(["Quiz", "Interview", "BettingTracker", "CodeLookup", "RuleLookup", "Calculator", "StepWizard", "Checklist", "TroubleshootTree", "FormWizard", "TurnTracker", "Table", "DocSearch"]);
+  {
+    const listed = new Set([...latest.values()].flatMap((st) => { const m = st.match(CALL); return m ? splitArgs(m[5]).flatMap(listRefs) : []; }));
+    const tabs = listRefs(splitArgs(rm[5])[3]).filter((t) => types.get(t) === "Section");
+    const planned = ctx.plan ? planTools(ctx.plan) : [];
+    for (const [name, type] of [...types]) {
+      if (!TOOLS.has(type) || listed.has(name) || !tabs.length) continue;
+      const want = planned.find((p) => p.tool === type)?.tab ?? "";
+      const tab = tabs.find((t) => norm(strArg(argsOf(t)?.args[0]) ?? "") === norm(want)) ?? tabs[tabs.length - 1];
+      const s = argsOf(tab)!;
+      const args = [...s.args];
+      args[1] = `[${[...listRefs(args[1]), name].join(", ")}]`;
+      put(tab, write(s.m, tab, "Section", args));
+      listed.add(name);
+      notes.push(`${type} ${name} listed in no tab -> ${tab}`);
+    }
+  }
+
   // 1. Turn tracker on a document that isn't a game.
   if (docKind !== "rulebook" && !isGameText(ctx.docText)) {
     for (const [name, type] of [...types]) {
@@ -200,6 +224,25 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
       put(name, write(t.m, name, "StepWizard", [t.args[0], t.args[1], ...(end ? [lit(end)] : [])]));
       notes.push(`turn tracker in a ${docKind || "non-game"} document: ${name} -> StepWizard`);
     }
+  }
+
+  // 1b. An Interview asks only what its lines compute with: an Ask of another kind (a name, an
+  // address) can't be worked into a line, so it and the lines that only copy it are left out.
+  for (const [name, type] of [...types]) {
+    if (type !== "Interview") continue;
+    const iv = argsOf(name);
+    if (!iv) continue;
+    const asks = listRefs(iv.args[1]);
+    const drop = asks.filter((q) => { const k = strArg(argsOf(q)?.args[2]); return argsOf(q)?.m[4] === "Ask" && !!k && !["yesno", "number", "select"].includes(k); });
+    if (!drop.length) continue;
+    const gone = new Set(drop.flatMap((q) => [q, strArg(argsOf(q)?.args[0]) ?? q]));
+    const outs = listRefs(iv.args[2]);
+    const dropOut = outs.filter((o) => { const v = (strArg(argsOf(o)?.args[1]) ?? "").match(/[A-Za-z_]\w*/g) ?? []; return v.length > 0 && v.every((x) => gone.has(x)); });
+    const args = [...iv.args];
+    args[1] = `[${asks.filter((q) => !drop.includes(q)).join(", ")}]`;
+    if (dropOut.length) args[2] = `[${outs.filter((o) => !dropOut.includes(o)).join(", ")}]`;
+    put(name, write(iv.m, name, "Interview", args));
+    notes.push(`questions an Interview can't compute with: ${[...drop, ...dropOut].join(", ")} left out`);
   }
 
   // 2. A checklist of caps is reference data.
@@ -247,6 +290,89 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
     setKids(tab, kids.filter((k) => !move.includes(k)));
     setKids(scoreTab, [...kidsOf(scoreTab), ...move.filter((k) => !kidsOf(scoreTab).includes(k))]);
     notes.push(`scoring calculator in a setup tab: ${move.join(", ")} -> ${scoreTab}`);
+  }
+
+  // 3b. The tool that answers the document's main job leaves no copy of itself next to it: a form app
+  // with an Interview drops a FormWizard that asks the same things again, a hand of betting rounds
+  // drops a turn tracker of the same rounds, a game has no form to fill, and practice questions
+  // belong to a code people are tested on (or a game), never to a form, a procedure or a device manual.
+  const hasInterview = [...types.values()].includes("Interview");
+  const hasBetting = [...types.values()].includes("BettingTracker");
+  for (const tab of tabs) {
+    const kids = kidsOf(tab);
+    const drop = kids.filter(
+      (k) =>
+        (types.get(k) === "FormWizard" && (hasInterview || docKind === "rulebook")) ||
+        (types.get(k) === "TurnTracker" && hasBetting) ||
+        (types.get(k) === "Quiz" && ["form", "procedure", "manual"].includes(docKind)),
+    );
+    if (!drop.length) continue;
+    setKids(tab, kids.filter((k) => !drop.includes(k)));
+    notes.push(`${drop.map((k) => `${types.get(k)} ${k}`).join(", ")} beside the main tool of a ${docKind || "document"}: left out`);
+  }
+
+  // 3b'. A calculator that only repeats the choice (formula = its one select, every option's value the
+  // number in its label: "4 players" -> 4) works nothing out.
+  for (const tab of tabs) {
+    const kids = kidsOf(tab);
+    const echo = kids.filter((k) => {
+      if (types.get(k) !== "Calculator") return false;
+      const c = argsOf(k)!;
+      const inputs = listRefs(c.args[1]);
+      if (inputs.length !== 1 || (strArg(c.args[2]) ?? "").trim() !== strArg(argsOf(inputs[0])?.args[0])) return false;
+      const opts = listRefs(argsOf(inputs[0])?.args[2]).map((o) => argsOf(o)?.args ?? []);
+      return opts.length > 1 && opts.every((o) => (strArg(o[0]) ?? "").match(/\d+/)?.[0] === String(Number(o[1])));
+    });
+    if (!echo.length) continue;
+    setKids(tab, kids.filter((k) => !echo.includes(k)));
+    notes.push(`calculator that only repeats the choice: ${echo.join(", ")} left out`);
+  }
+
+  // 3b''. After the follow-up, a calculator whose formula still reads undefined names, ignores one of
+  // its inputs or skips the arithmetic its quote prints ("Divide ... by ...") would show a wrong
+  // number with a citation: it is left out.
+  if (ctx.final) {
+    for (const tab of tabs) {
+      const kids = kidsOf(tab);
+      const wrong = kids.filter((k) => {
+        if (types.get(k) !== "Calculator") return false;
+        const c = argsOf(k)!;
+        const f = calcFaults(strArg(c.args[2]) ?? "", strArg(c.args[6]) ?? "", listRefs(c.args[1]).map((i) => strArg(argsOf(i)?.args[0]) ?? ""));
+        // constants that aren't on the cited page (a table typed into the formula): the app would say "Check this result"
+        const options = new Set(listRefs(c.args[1]).flatMap((i) => listRefs(argsOf(i)?.args[2])).map((o) => Number(argsOf(o)?.args[1])));
+        const pageText = ctx.doc?.pages.find((p) => p.n === Number(c.args[5]))?.text;
+        const unbacked = pageText == null ? [] : formulaNumbers(strArg(c.args[2]) ?? "").filter((n) => !options.has(n) && !printedOn(n, pageText));
+        return f.undef.length + f.ops.length + f.unread.length + unbacked.length > 0;
+      });
+      if (!wrong.length) continue;
+      setKids(tab, kids.filter((k) => !wrong.includes(k)));
+      notes.push(`calculator whose formula doesn't follow its inputs, its quote or its page: ${wrong.join(", ")} left out`);
+    }
+  }
+
+  // 3c. The tab of the main job comes first (an Interview, a BettingTracker, a code's Quiz), and it
+  // opens on that tool: a Text, Callout or Table in front of it moves behind it.
+  const HERO = (k: string) => types.get(k) === "Interview" || types.get(k) === "BettingTracker" || (types.get(k) === "Quiz" && docKind === "code");
+  const heroTab = tabs.find((t) => kidsOf(t).some(HERO));
+  if (heroTab && heroTab !== tabs[0]) {
+    const order = [heroTab, ...tabs.filter((t) => t !== heroTab)];
+    const ra = splitArgs(rm[5]);
+    const rest = listRefs(ra[3]).filter((t) => !order.includes(t));
+    ra[3] = `[${[...order, ...rest].join(", ")}]`;
+    put("root", write(rm, "root", "ManualApp", ra));
+    tabs.splice(0, tabs.length, ...order);
+    notes.push(`main tool's tab first: ${heroTab}`);
+  }
+  const first = tabs[0];
+  if (first) {
+    const kids = kidsOf(first);
+    const NOTE = new Set(["Text", "Callout", "Table", "PageChip"]);
+    const hero = kids.findIndex(HERO);
+    const lead = hero >= 0 ? hero : kids.findIndex((k) => !NOTE.has(types.get(k) ?? ""));
+    if (lead > 0) {
+      setKids(first, [...kids.slice(lead, lead + 1), ...kids.slice(0, lead), ...kids.slice(lead + 1)]);
+      notes.push(`first tab opens on ${kids[lead]}`);
+    }
   }
 
   // 4. Rules that only repeat their question.

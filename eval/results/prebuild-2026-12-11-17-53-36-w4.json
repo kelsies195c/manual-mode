@@ -1,0 +1,52 @@
+{
+ "date": "2026-12-11T17:53:36.346Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "w4",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 1549,
+   "buildMs": 44461,
+   "builtAt": "2026-12-11T17:52:51.830Z",
+   "program": "root = ManualApp(\"IRS Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [fill, rules])\nfill = Section(\"Fill it in\", [interview])\ninterview = Interview(\"Complete Form W-4\", [a1, a2, a3, a4, a5, a6, x1_extraWithholding], [out1, out2, out3, out4, out5, out6, out7], \"Sign and give to your employer\")\na1 = Ask(\"jobs\", \"How many jobs do you have (including your spouse's if married filing jointly)?\", \"select\", [\"One\", \"Two\", \"Three or more\"], null, \"Complete Step 2 only if you have more than one job or are married filing jointly and your spouse also works.\", null, 1, \"Complete Steps 2–4 ONLY if they apply to you; otherwise, skip to Step 5.\")\na2 = Ask(\"married\", \"Are you married filing jointly?\", \"yesno\", null, \"jobs == \\\"Two\\\" || jobs == \\\"Three or more\\\"\", \"Check only if you are married filing jointly or qualifying surviving spouse.\", null, 1, \"Single or Married filing separately\\nMarried filing jointly or Qualifying surviving spouse\\nHead of household\")\na3 = Ask(\"children\", \"How many qualifying children under age 17 do you have?\", \"number\", null, \"married == true || married == false\", \"Multiply the number of qualifying children under age 17 by $2,200.\", null, 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\na4 = Ask(\"otherDependents\", \"How many other dependents do you have?\", \"number\", null, \"married == true || married == false\", \"Multiply the number of other dependents by $500.\", null, 1, \"Multiply the number of other dependents by $500\")\na5 = Ask(\"otherIncome\", \"Enter your estimated other income (interest, dividends, retirement) for the year, if any.\", \"number\", null, null, \"This may include interest, dividends, and retirement income.\", \"$\", 1, \"Enter the amount of other income here. This may include interest, dividends, and retirement income.\")\na6 = Ask(\"deductions\", \"Enter your estimated deductions from the Deductions Worksheet, line 15, if you expect to claim itemized or other deductions.\", \"number\", null, null, \"Use the Deductions Worksheet on page 4 to determine the amount of deductions you may claim.\", \"$\", 1, \"Enter the result here. This includes both itemized deductions and other deductions such as for qualified tips, overtime compensation, and passenger vehicle loan interest; student loan interest; IRAs; and seniors.\")\nout1 = Outcome(\"Step 2(c): Check this box\", \"jobs == \\\"Two\\\"\", 1, \"If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.\")\nout2 = Outcome(\"Step 3(a): Child tax credit\", \"children * 2200\", 1, \"Multiply the number of qualifying children under age 17 by $2,200.\", \"$\")\nout3 = Outcome(\"Step 3(b): Other dependents credit\", \"otherDependents * 500\", 1, \"Multiply the number of other dependents by $500.\", \"$\")\nout4 = Outcome(\"Step 3: Total credits\", \"out2 + out3\", 1, \"Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here.\", \"$\")\nout5 = Outcome(\"Step 4(a): Other income\", \"otherIncome\", 1, \"Enter the amount of other income here. This may include interest, dividends, and retirement income.\", \"$\")\nout6 = Outcome(\"Step 4(b): Deductions\", \"deductions\", 1, \"Enter the result here. This includes both itemized deductions and other deductions such as for qualified tips, overtime compensation, and passenger vehicle loan interest; student loan interest; IRAs; and seniors.\", \"$\")\nout7 = Outcome(\"Step 4(c): Extra withholding\", \"extraWithholding\", 1, \"Enter any additional tax you want withheld each pay period.\", \"$\")\nworksheet = Section(\"Worksheet\", [])\ncalc = Calculator(\"Multiple Jobs Worksheet (Step 2(b))\", [i1, i2, i3, x1_line1, x1_line2c, x1_line3, x1_line4], \"x1_line4\", \"Extra tax to withhold per pay period\", \"$\", 3, \"Divide the annual amount on line 1 or line 2c by the number of pay periods on line 3. Enter this amount here and in Step 4(c) of Form W-4 for the highest paying job\")\ni1 = SelectInput(\"filingStatus\", \"Filing status\", [o1, o2, o3])\no1 = Option(\"Married filing jointly or qualifying surviving spouse\", 1, 5, \"Married Filing Jointly or Qualifying Surviving Spouse\")\no2 = Option(\"Single or married filing separately\", 2, 5, \"Single or Married Filing Separately\")\no3 = Option(\"Head of household\", 3, 5, \"Head of Household\")\ni2 = SelectInput(\"higherJob\", \"Annual wages of higher paying job\", [o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15])\no4 = Option(\"$0 - $9,999\", 0, 5, \"$0 - 9,999\")\no5 = Option(\"$10,000 - $19,999\", 10000, 5, \"$10,000 - 19,999\")\no6 = Option(\"$20,000 - $29,999\", 20000, 5, \"$20,000 - 29,999\")\no7 = Option(\"$30,000 - $39,999\", 30000, 5, \"$30,000 - 39,999\")\no8 = Option(\"$40,000 - $49,999\", 40000, 5, \"$40,000 - 49,999\")\no9 = Option(\"$50,000 - $59,999\", 50000, 5, \"$50,000 - 59,999\")\no10 = Option(\"$60,000 - $69,999\", 60000, 5, \"$60,000 - 69,999\")\no11 = Option(\"$70,000 - $79,999\", 70000, 5, \"$70,000 - 79,999\")\no12 = Option(\"$80,000 - $89,999\", 80000, 5, \"$80,000 - 89,999\")\no13 = Option(\"$90,000 - $99,999\", 90000, 5, \"$90,000 - 99,999\")\no14 = Option(\"$100,000 - $109,999\", 100000, 5, \"$100,000 - 109,999\")\no15 = Option(\"$110,000 - $120,000 or more\", 110000, 5, \"$110,000 - 120,000\")\ni3 = SelectInput(\"lowerJob\", \"Annual wages of lower paying job\", [o16, o17, o18, o19, o20, o21, o22, o23, o24, o25, o26, o27])\no16 = Option(\"$0 - $9,999\", 0, 5, \"$0 - 9,999\")\no17 = Option(\"$10,000 - $19,999\", 10000, 5, \"$10,000 - 19,999\")\no18 = Option(\"$20,000 - $29,999\", 20000, 5, \"$20,000 - 29,999\")\no19 = Option(\"$30,000 - $39,999\", 30000, 5, \"$30,000 - 39,999\")\no20 = Option(\"$40,000 - $49,999\", 40000, 5, \"$40,000 - 49,999\")\no21 = Option(\"$50,000 - $59,999\", 50000, 5, \"$50,000 - 59,999\")\no22 = Option(\"$60,000 - $69,999\", 60000, 5, \"$60,000 - 69,999\")\no23 = Option(\"$70,000 - $79,999\", 70000, 5, \"$70,000 - 79,999\")\no24 = Option(\"$80,000 - $89,999\", 80000, 5, \"$80,000 - 89,999\")\no25 = Option(\"$90,000 - $99,999\", 90000, 5, \"$90,000 - 99,999\")\no26 = Option(\"$100,000 - $109,999\", 100000, 5, \"$100,000 - 109,999\")\no27 = Option(\"$110,000 - $120,000 or more\", 110000, 5, \"$110,000 - 120,000\")\n$extraWithholding = 0\n$payPeriods = 26\nx1_extraWithholding = Ask(\"extraWithholding\", \"Enter any additional tax you want withheld each pay period.\", \"number\", null, null, \"Enter any additional tax you want withheld each pay period, including any amounts from the Multiple Jobs Worksheet, line 4.\", \"$\", 1, \"Enter any additional tax you want withheld each pay period.\")\nx1_line1 = NumberInput(\"line1\", \"Amount from line 1 (two jobs)\", null, 0)\nx1_line2c = NumberInput(\"line2c\", \"Amount from line 2c (three jobs)\", null, 0)\nx1_line3 = NumberInput(\"line3\", \"Number of pay periods per year\", null, 1)\nx1_line4 = NumberInput(\"x1_line4\", \"Result: extra tax to withhold per pay period\", null, 0)\nrules = Section(\"Rules\", [faq])",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [],
+    "unresolved": [
+     "faq"
+    ],
+    "skipped": [
+     "rules (Section \"Rules\")"
+    ],
+    "tabs": 1,
+    "tabTitles": [
+     "Fill it in"
+    ],
+    "quotes": {
+     "total": 14,
+     "found": 14,
+     "exact": 12,
+     "close": 2,
+     "notFound": []
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": true,
+     "Step 2(c) checkbox line (a yes/no formula)": true,
+     "Step 3 from children ($2,200) and other dependents ($500)": true,
+     "Step 4(a), 4(b) and 4(c) lines": true,
+     "Multiple Jobs Worksheet: annual amount / pay periods (2480/26, 1850/12)": false
+    },
+    "firstPart": "Interview",
+    "badCalculators": [],
+    "missing": [
+     "renders cleanly (undefined faq; skipped rules (Section \"Rules\"))",
+     "Multiple Jobs Worksheet: annual amount / pay periods (2480/26, 1850/12)"
+    ]
+   }
+  }
+ ]
+}

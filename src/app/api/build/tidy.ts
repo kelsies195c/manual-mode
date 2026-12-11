@@ -164,7 +164,7 @@ const accepts = (owner: string | undefined, type: string) => !owner || !LIST_TYP
 const firstString = (st: string) => st.match(/"((?:[^"\\]|\\.)*)"/)?.[1]?.toLowerCase().trim() ?? "";
 
 /** Kinds a new app may leave unlisted by mistake and that are safe to append to their list. */
-export const NEW_APP_ADOPT = new Set(["FormRule", "Rule", "Code", "CheckItem", "Problem"]);
+export const NEW_APP_ADOPT = new Set(["FormRule", "Rule", "Code", "CheckItem", "Problem", "Question", "Outcome"]);
 
 const words = (st: string) =>
   new Set(
@@ -233,10 +233,10 @@ export const LIST_TYPES: Map<string, (Set<string> | null)[]> = (() => {
 })();
 
 /** Kinds a second list may legitimately name again (the prompt asks for one input per Calculator, but sharing works). */
-const SHAREABLE = new Set(["NumberInput", "SelectInput", "Section", "StepWizard", "TroubleshootTree", "Checklist", "CodeLookup", "RuleLookup", "Calculator", "FormWizard", "TurnTracker", "Table", "Callout", "Text", "PageChip", "DocReader", "DocSearch"]);
+const SHAREABLE = new Set(["NumberInput", "SelectInput", "Section", "StepWizard", "TroubleshootTree", "Checklist", "CodeLookup", "RuleLookup", "Calculator", "FormWizard", "TurnTracker", "Interview", "Quiz", "BettingTracker", "Table", "Callout", "Text", "PageChip", "DocReader", "DocSearch"]);
 
 /** List items (as opposed to tools and tabs): a second definition in one edit is a second item. */
-const ITEM_KINDS = new Set(["Problem", "Cause", "Step", "CheckItem", "Code", "Rule", "Option", "NumberInput", "SelectInput", "Field", "FormRule", "Phase"]);
+const ITEM_KINDS = new Set(["Problem", "Cause", "Step", "CheckItem", "Code", "Rule", "Option", "NumberInput", "SelectInput", "Field", "FormRule", "Phase", "Ask", "Outcome", "Question", "BetRound"]);
 
 export const listRefs = (arg: string | undefined) => arg?.match(/^\[\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*\]$/)?.[1].split(/\s*,\s*/) ?? [];
 
@@ -431,7 +431,7 @@ export function dropDangling(sent: string[]): { parents: string[]; dropped: stri
 
 // ── Edits: keep what the user didn't ask to change ──
 
-const STATEFUL = new Set(["Checklist", "StepWizard", "Calculator", "FormWizard", "TurnTracker", "TroubleshootTree"]);
+const STATEFUL = new Set(["Checklist", "StepWizard", "Calculator", "FormWizard", "TurnTracker", "TroubleshootTree", "Interview", "Quiz", "BettingTracker"]);
 const REMOVAL = /\b(remove|delete|drop|hide|get rid|without|replace|merge|move|only|fewer|less)\b/i;
 const RENAME = /\b(rename|retitle|title|call it|name it)\b/i;
 

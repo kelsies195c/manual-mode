@@ -17,6 +17,8 @@ interface Sample {
   blurb: string;
   moment?: string;
   becomes?: string[];
+  /** licence or attribution line the source asks for */
+  credit?: string;
   /** file in public/prebuilt/: the app Manual Mode built earlier from this sample */
   prebuilt?: string;
 }
@@ -235,7 +237,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
             </div>
             <div className="mm-stack mm-stack--sm">
               <h2 className="mm-drop__title">{error ? error.title : "Turn another PDF into an app"}</h2>
-              {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a procedure or a rulebook, as a text PDF.</p>}
+              {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a text PDF.</p>}
               {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
             </div>
             <button type="button" className="mm-btn mm-btn--ink mm-btn--lg" onClick={() => input.current?.click()}>
@@ -290,7 +292,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
               <br /> manuals.
               <br /> Use them.
             </h1>
-            <p className="mm-lead mm-hero__lead">Drop in a manual, a company procedure or a rulebook. Manual Mode builds the app that document should have been, and every step links back to the page it came from.</p>
+            <p className="mm-lead mm-hero__lead">Drop in a manual, a tax form, a code you are tested on or a rulebook. Manual Mode builds the app that document should have been, and every step links back to the page it came from.</p>
             <div className="mm-hero__proof">
               <span className="mm-chip" aria-hidden="true">
                 p.&nbsp;13
@@ -306,7 +308,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
               <span />
               <span />
             </div>
-            <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Drop a manual, procedure or rulebook"}</h2>
+            <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Drop a manual, form or rulebook"}</h2>
             {error && !drag ? (
               <p className="mm-drop__error" role="alert">
                 <Icon name="warn" />
@@ -335,7 +337,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
 
         <div className="mm-shelf-head">
           <h2 className="mm-h2">Try a sample</h2>
-          <p>Three ordinary documents from one ordinary day.</p>
+          <p>Three real documents everyone has fought with: a tax form, the rules of the road, poker night.</p>
         </div>
         <div className="mm-samples">
           {(samples ?? []).map((s) => (
@@ -356,6 +358,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
                     ))}
                   </ul>
                 ) : null}
+                {s.credit ? <span className="mm-sample__credit">{s.credit}</span> : null}
                 {s.prebuilt ? (
                   <span className="mm-sample__actions">
                     <button type="button" className="mm-btn mm-btn--primary mm-btn--sm" onClick={() => void openPrebuilt(s)} disabled={opening === s.file}>

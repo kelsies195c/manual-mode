@@ -11,13 +11,14 @@
 // The route turns the gaps into ONE follow-up edit ("add the missing items to <list>").
 
 import type { DocPayload } from "@/lib/llm";
+import { formulaNumbers, printedOn } from "@/lib/expr";
 import { isCapLabel } from "./structure";
 import { CALL, HEAD, listRefs, splitArgs } from "./tidy";
 
 export interface Gap {
   /** the statement whose list is short (or the parent listing never-written names) */
   owner: string;
-  kind: "codes" | "plan" | "variant" | "unwritten";
+  kind: "codes" | "plan" | "variant" | "unwritten" | "rewrite";
   /** item type the list holds */
   item: string;
   have: number;
@@ -35,6 +36,7 @@ const LISTS: Record<string, { arg: number; item: string }> = {
   Checklist: { arg: 1, item: "CheckItem" },
   RuleLookup: { arg: 1, item: "Rule" },
   StepWizard: { arg: 1, item: "Step" },
+  Quiz: { arg: 1, item: "Question" },
 };
 
 /** Codes listed at line starts on pages about codes: "E3 Flow meter did not…" -> E3. */
@@ -54,6 +56,62 @@ export function docCodes(doc: DocPayload): { code: string; page: number }[] {
     byPrefix.set(pre, [...(byPrefix.get(pre) ?? []), c]);
   }
   return [...seen].filter(([c]) => (byPrefix.get(c.replace(/\d+$/, ""))?.length ?? 0) >= 3).map(([code, page]) => ({ code, page }));
+}
+
+/** The lines a form prints for the person to fill: an amount line ending in its label and "$"
+ * ("... by $500 . . . 3(b) $") and a lettered box under a numbered step ("(c) If ..., you may check this box"). */
+export function docLines(doc: DocPayload): { label: string; page: number; box: boolean; text: string }[] {
+  const out: { label: string; page: number; box: boolean; text: string }[] = [];
+  for (const p of doc.pages) {
+    const found: typeof out = [];
+    let step = "";
+    let prev = "";
+    for (const line of p.text.split("\n")) {
+      step = line.match(/^\s*Step\s+(\d+)\b/i)?.[1] ?? step;
+      const amt = line.match(/(?:\.\s*)+\s*(\d{1,2}(?:\([a-z]\))?)\s*\$\s*$/);
+      const words = (s: string) => s.replace(/(?:\s*\.){2,}.*$/, "").replace(/^\s*\([a-z]\)\s*/, "").trim();
+      if (amt) found.push({ label: amt[1].toLowerCase(), page: p.n, box: false, text: words(words(line).length > 20 ? line : `${prev} ${line}`).slice(0, 90) });
+      const box = step && line.match(/^\s*\(([a-z])\)\s.*\b(check this box|check here)\b/i);
+      if (box) found.push({ label: `${step}(${box[1]})`, page: p.n, box: true, text: words(line).slice(0, 90) });
+      prev = line;
+    }
+    if (found.filter((f) => !f.box).length >= 3) out.push(...found.filter((f) => !out.some((o) => o.label === f.label)));
+    if (out.length) break; // the form's own page: worksheets on later pages have their own lines
+  }
+  return out;
+}
+
+/** Tables of numbers by two things: a page with at least 4 lines of 4+ numbers only ("30 (48) 20 (32) 60 (96) 70 (112)"),
+ * each row's label being the words just above it. */
+export function docGrids(doc: DocPayload): { page: number; rows: string[]; cols: number }[] {
+  const out: { page: number; rows: string[]; cols: number }[] = [];
+  for (const p of doc.pages) {
+    const rows: string[] = [];
+    let label: string[] = [];
+    let cols = 0;
+    for (const line of p.text.split("\n")) {
+      const cells = line.replace(/\(\s*[\d.]+\s*\)|[†*‡]/g, " ").trim().split(/\s+/);
+      if (cells.length >= 4 && cells.every((c) => /^\d+(\.\d+)?$/.test(c))) {
+        rows.push(label.slice(-3).join(" ").replace(/\([^)]*\)/g, "").replace(/\s*\(.*$/, "").replace(/\s+/g, " ").trim().slice(0, 60));
+        cols = Math.max(cols, cells.length);
+        label = [];
+      } else label.push(line.trim());
+    }
+    if (rows.length >= 4) out.push({ page: p.n, rows, cols });
+  }
+  return out;
+}
+
+/**
+ * What makes a calculator's formula untrustworthy: names none of its inputs define, arithmetic its
+ * quote prints ("Divide ... by ...", "Add lines ...") that the formula never does, inputs it never reads.
+ */
+export function calcFaults(formula: string, quote: string, inputs: string[]): { undef: string[]; ops: string[]; unread: string[] } {
+  const f = formula.replace(/"[^"]*"/g, "");
+  const undef = [...new Set((f.match(/[A-Za-z_]\w*/g) ?? []).filter((v) => !inputs.includes(v) && v !== "true" && v !== "false"))];
+  const ops = ([["divide", "/"], ["multiply", "*"], ["subtract", "-"], ["add", "+"]] as const).filter(([w, op]) => new RegExp(`\\b${w}\\b`, "i").test(quote) && !f.includes(op)).map(([w]) => w);
+  const unread = inputs.filter((n) => n && !new RegExp(`\\b${n}\\b`).test(f));
+  return { undef, ops, unread };
 }
 
 /** Is this code (E3) named in the text ("E3", "E-3", "Error E3"), not as part of E30? */
@@ -179,6 +237,73 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     }
   }
 
+  // 2c. Form lines: every answer of an Interview reaches a line (an Outcome reads it) or decides a
+  // question (a showIf reads it); one that does neither is a line the app forgot to fill.
+  for (const iv of shown.filter((x) => x.type === "Interview")) {
+    const a = args(iv.name);
+    const asks = listRefs(a[1]);
+    const outs = listRefs(a[2]);
+    const reads = new Set<string>();
+    for (const o of outs) for (const v of (strArg(args(o)[1]) ?? "").match(/[A-Za-z_]\w*/g) ?? []) reads.add(v);
+    for (const q of asks) for (const v of (strArg(args(q)[4]) ?? "").match(/[A-Za-z_]\w*/g) ?? []) reads.add(v);
+    const unused = asks.filter((q) => {
+      const qa = args(q);
+      const kind = strArg(qa[2]);
+      const name = strArg(qa[0]) ?? "";
+      return (kind === "number" || kind === "yesno") && !reads.has(name) && !reads.has(q);
+    });
+    // the lines the form prints to fill (3(a) $, a box to check) each get an Outcome
+    const labels = outs.map((o) => (strArg(args(o)[0]) ?? "").toLowerCase().replace(/\s+/g, ""));
+    const lack = docLines(doc).filter((l) => !labels.some((x) => new RegExp(`(^|[^0-9(])${l.label.replace(/[()]/g, "\\$&")}(?![a-z0-9(])`).test(x)));
+    if (lack.length)
+      gaps.push({ owner: iv.name, kind: "plan", item: "Outcome", have: 0, want: lack.length, detail: `an Outcome for each line the form prints that no line covers: ${lack.map((l) => `${l.label} on page ${l.page}${l.box ? " (a box to check)" : ""}: "${l.text}"`).join("; ")} (label starts with the line label, formula from the Asks, quote = that line's words), with the Asks those lines need, added to ${iv.name}` });
+    // names a line reads that no Ask (and no earlier line) defines: the Ask the line needs was never asked
+    const known = new Set([...asks, ...outs, ...asks.map((q) => strArg(args(q)[0]) ?? ""), "true", "false"]);
+    const undef = outs.flatMap((o) => ((strArg(args(o)[1]) ?? "").replace(/"[^"]*"/g, "").match(/[A-Za-z_]\w*/g) ?? []).filter((v) => !known.has(v)).map((v) => `${v} (read by ${o})`));
+    if (undef.length)
+      gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: undef.length, detail: `an Ask for each name a line reads that no Ask defines: ${[...new Set(undef)].join(", ")} (name = that name, kind number or yesno, page/quote = the form's line), added to ${iv.name}'s questions` });
+    if (unused.length)
+      gaps.push({
+        owner: iv.name,
+        kind: "plan",
+        item: "Outcome",
+        have: asks.length - unused.length,
+        want: asks.length,
+        detail: `an Outcome line for each answer no line uses yet: ${unused.map((q) => `${q} ("${strArg(args(q)[1]) ?? ""}")`).join(", ")} (label = the form line it is written on, formula = that answer, page/quote = that line), added to ${iv.name}'s results`,
+      });
+  }
+
+  // 2d. A calculator whose formula reads names none of its inputs define (a whole table, worksheet
+  // lines it never asks for) cannot work out anything.
+  for (const c of shown.filter((x) => x.type === "Calculator")) {
+    const a = args(c.name);
+    const quote = strArg(a[6]) ?? "";
+    const { undef: bad, ops, unread } = calcFaults(strArg(a[2]) ?? "", quote, listRefs(a[1]).map((i) => strArg(args(i)[0]) ?? ""));
+    const options = new Set(listRefs(a[1]).flatMap((i) => listRefs(args(i)[2])).map((o) => Number(args(o)[1])));
+    const pageText = doc.pages.find((p) => p.n === Number(a[5]))?.text;
+    const unbacked = pageText == null ? [] : formulaNumbers(strArg(a[2]) ?? "").filter((n) => !options.has(n) && !printedOn(n, pageText));
+    if (!bad.length && unbacked.length > 3)
+      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `its formula holds ${unbacked.length} numbers that aren't on page ${a[5]} (a table typed into the formula); make each amount the person reads from the table a NumberInput instead and keep only the arithmetic the quote prints` });
+    if (!bad.length && (ops.length || unread.length))
+      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `its formula must do what its quote says ("${quote.slice(0, 120)}")${ops.length ? `: it never ${ops.map((w) => w + "s").join(" or ")}` : ""}${unread.length ? `; it never reads the inputs ${unread.join(", ")}` : ""}. Write the worksheet's own arithmetic over its inputs (an amount read from a table is a NumberInput, never a SelectInput of table rows), and keep only the inputs that formula reads` });
+    if (bad.length)
+      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: bad.length, detail: `its formula reads ${bad.join(", ")}, which none of its inputs define; the formula may read only its inputs' names and numbers printed on its page, so give each amount the person reads from a table or another line its own NumberInput (name = that name), and write those inputs too (new names)` });
+  }
+
+  // 2e. A table by two things (a limit per vehicle and per road) is a Calculator with two choices.
+  const calcs = shown.filter((x) => x.type === "Calculator");
+  for (const g of docGrids(doc)) {
+    // a calculator with two choices whose options name the table's rows (its cited page may be a rule number)
+    const has = calcs.some((c) => {
+      const inputs = listRefs(args(c.name)[1]);
+      const opts = inputs.flatMap((i) => listRefs(args(i)[2])).map((o) => norm(strArg(args(o)[0]) ?? "")).join(" | ");
+      return inputs.length >= 2 && (Number(args(c.name)[5]) === g.page || g.rows.filter((r) => r && opts.includes(norm(r))).length >= 2);
+    });
+    if (has || !tabs.length) continue;
+    const tab = shown.find((x) => x.type === "Calculator")?.tab ?? tabs[Math.min(1, tabs.length - 1)];
+    gaps.push({ owner: tab, kind: "rewrite", item: "", have: 0, want: 1, detail: `list a new Calculator for the table on page ${g.page} (${g.rows.length} rows: ${g.rows.join("; ")}; ${g.cols} columns): two SelectInputs (one Option per row, one Option per column, labels as printed, values 0, 1, 2...) and a nested ternary formula with every cell copied from the table (row == 0 ? (col == 0 ? <cell> : ...) : ...), page ${g.page}, each Option's quote = its own row or column heading copied exactly as printed, nothing added; then write that Calculator, its inputs and options (new names)` });
+  }
+
   // 3. Variants: each group ("3 players") carries the numbers of its table row; else, as many items as the others.
   for (const s of shown.filter((x) => x.type === "Checklist")) {
     const items = listRefs(args(s.name)[1]);
@@ -262,7 +387,7 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
   // One line per list: the code check and the plan's count often name the same lookup.
   const merged: Gap[] = [];
   for (const g of gaps) {
-    const same = g.kind !== "unwritten" && merged.find((m) => m.kind !== "unwritten" && m.owner === g.owner && m.item === g.item);
+    const same = g.kind !== "unwritten" && g.kind !== "rewrite" && merged.find((m) => m.kind !== "unwritten" && m.kind !== "rewrite" && m.owner === g.owner && m.item === g.item);
     if (!same) merged.push({ ...g });
     else {
       same.detail += `; in all ${g.detail}`;
@@ -277,6 +402,7 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
 export function followUpRequest(gaps: Gap[], prefix: string): string {
   const lines = gaps.map((g, i) => {
     if (g.kind === "unwritten") return `${i + 1}. Write ${g.detail}. Keep each statement short (a lookup table of more than 12 rows becomes a Table, never a long formula).`;
+    if (g.kind === "rewrite") return `${i + 1}. Write ${g.owner} again: ${g.detail}.`;
     return `${i + 1}. ${g.owner} has ${g.have} of ${g.want}: add ${g.detail}. Write ${g.owner} again with every name it lists now plus the new names, then the new ${g.item} statements.`;
   });
   return (

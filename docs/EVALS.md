@@ -1,6 +1,43 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58.
+
+## Round 4: the real sample documents (58 live calls)
+
+The fictional samples (Brewline C3 manual, Northwind expense procedure, Lantern Harbor rulebook) were replaced by three real documents: IRS Form W-4 (2026), a Highway Code extract and Robert’s Rules of Poker (hold’em sections); see samples/SOURCES.md. Rounds 1–3 below measured the fictional samples and stay as history: those PDFs and their apps are no longer in the tree (they are in git history), and `scripts/eval.mts` now runs on the new samples.
+
+New parts for the new jobs: `Interview` (a form asked one question at a time, its lines filled live), `Quiz` (practice questions, each answer cited) and `BettingTracker` (button, blinds, whose turn, round closing, who shows first). New server checks, all generic: the lines a form prints to fill ("3(a) $", "you may check this box" under a step) are found in the text and passed to the model, and any line without an Outcome is a follow-up gap; an Interview answer that no line reads, or a line that reads an undefined name, is a gap; a calculator whose formula reads names no input defines, never does the arithmetic its quote prints ("Divide …") or ignores an input is rewritten by the follow-up; a table of numbers by two things (a speed limit per vehicle and per road) with no two-choice calculator is a gap. New guards: the main tool's tab comes first and opens on the tool; an Interview drops a FormWizard copy, a BettingTracker drops a TurnTracker copy, a form or manual drops a Quiz, a rulebook drops a FormWizard; Asks of a kind the Interview can't compute with (names, addresses) are dropped; a calculator that only repeats its choice is dropped; a tool written but listed in no tab goes to the tab its plan named. The quote matcher also accepts a table quote whose short cells ("60 (96)") are on the same page as its row words, and searches any page holding the longest part (the model sometimes cites a rule number as the page), always as a "close" match. A constant written as a word on the page ("double", "ten times") counts as printed.
+
+Ready-made apps (`scripts/prebuild.sh`, gates: renders with no skipped part, ≤ 5 tabs, ≥ 90% quotes found, the story parts, opens on the main tool, no calculator the app would flag, every Question's quote found, a quote for every calculator choice):
+
+| Sample | Opens on | Tabs | Quotes found | Build | First part | Gates |
+|---|---|---|---|---|---|---|
+| W-4 | Interview, question 1 | 2 | 14/14 (14 word for word) | 30.0 s | 2.1 s | all pass (no worksheet calculator: see below) |
+| Highway Code | Quiz, question 1 | 5 | 87/90 (80 word for word, 7 close) | 51.3 s | 2.6 s | misses one: 3 of 19 calculator choices (the road-type columns of the speed table) have paraphrased quotes |
+| Poker | BettingTracker | 3 | 39/39 (37 word for word) | 12.7 s | 1.3 s | all pass |
+
+Runs (each build is 1 call plus at most 1 follow-up): W-4 13 builds, 24 calls; Highway Code 5 builds, 9 calls; poker 5 builds, 7 calls. Most builds came between prompt or check changes, so they are not repeats of one setup. Total: 40 live calls. Every attempt is in `eval/results/prebuild-2026-12-11-*-{w4,highway,poker}.json`. What failed along the way and what fixed it:
+
+- W-4: the model first wrote a FormWizard and a Quiz next to the Interview, skipped the Step 2(c) box and the 4(a)/4(b) lines, asked for names and SSNs as "text" questions, and wrote formulas over names no question defined. The printed-lines hint, the line coverage gap and the guards fixed the Interview; 1 of the last 4 runs passes every gate.
+- Highway Code: questions quoted a row and a column joined ("Cars towing caravans … Dual carriageways: 60 (96)") and cited rule numbers as pages; the speed table came out as a RuleLookup until the two-way-table gap asked for a two-choice calculator.
+- Poker: the model wrote the BettingTracker with the TurnTracker's argument order; the BettingTracker now takes its arguments in that same order (title, rounds, min, max, showdown, page, quote, then the blinds' page and quote).
+
+Second pass (18 more live calls, 58 in all), on worksheet math and the speed-table quotes:
+
+- W-4 worksheets. The first shipped W-4 app had wrong worksheet math: its Multiple Jobs calculator never divided by the pay periods, and its Deductions calculator added only 4 of its 12 inputs. New checks:
+  - In the route, a calculator that reads names no input defines, ignores an input, skips the arithmetic its quote prints ("Divide …") or types a table into its formula (more than 3 numbers not on its page) gets a follow-up rewrite.
+  - In the last guard, after that follow-up, such a calculator is left out.
+  - In prebuild, the same faults fail the run, and any Multiple Jobs calculator must give 2480/26 = 95.38 and 1850/12 = 154.17.
+  - The prompt now shows a worksheet calculator as NumberInputs and the printed arithmetic.
+- W-4 result. In 7 builds (14 calls) the model still wrote every Multiple Jobs and Deductions worksheet as a table lookup or a partial sum, so the guard left them out every time. The shipped W-4 app has the Interview and the exemption rule; the person types each worksheet's result into the Interview (lines 4(b) and 4(c)). One run had questions hidden by a wrong showIf (the children questions only for married or one-job filers), so a new gate asks that the Step 3 questions show whatever the other answers are, and the prompt says a question the form asks of everyone has no showIf.
+- W-4 checked by hand against page 1:
+  - Example 1: two jobs, 2 children, 1 other dependent, $1,200 other income, $50 extra gives 2(c) checked, 3(a) $4,400, 3(b) $500, 3 $4,900, 4(a) $1,200, 4(b) $0, 4(c) $50.
+  - Example 2: no, 0 children, 3 other dependents, $18,000 deductions gives 2(c) blank, 3(a) $0, 3(b) $1,500, 3 $1,500, 4(b) $18,000.
+  - Step 3 leaves out "plus the amount for other credits" (no question for it).
+- Highway Code. 3 more builds (6 calls) after asking for each Option's quote to be its own heading copied exactly. None beat the shipped run: the new runs missed the speed-limit calculator or a quiz quote. The matcher also takes a trailing table cell ("Dual carriageways 70 (112)") as a separate piece that only has to be on the same page. The shipped Highway Code app still misses one gate: 3 of its 19 speed-table choices (Single carriageway, Dual carriageway, Motorway) quote a summary ("60 (96) for cars, 50 (80) for others") instead of the heading.
+- Client. The app no longer adopts an empty tab the server left behind, and prebuild checks the program as the app opens it.
+
+Remaining issues: The poker app's "Blinds per player count" calculator gives a number the rulebook doesn't state. 3 Highway Code quiz questions are not asked because their answer is not among their choices.
 
 ## Summary
 
