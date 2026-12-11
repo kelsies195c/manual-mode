@@ -499,3 +499,13 @@
   .mm-bet__who { font-size: var(--mm-text-lg); }
   .mm-bet__end .mm-row .mm-btn { flex: 1 1 100%; }
 }
+
+/* A lookup entry whose quote captions a picture on its page (a sign above its name): the picture,
+   cropped from the page, sits beside the entry. */
+.mm-rule.has-pic { grid-template-columns: 76px minmax(0, 1fr); column-gap: var(--mm-space-4); align-items: start; }
+.mm-rule.has-pic > :not(.mm-rule__pic) { grid-column: 2; }
+.mm-rule__pic { grid-row: 1 / span 3; width: 76px; max-height: 110px; object-fit: contain; object-position: top center; border-radius: 4px; background: #fff; }
+@media (max-width: 760px) {
+  .mm-rule.has-pic { grid-template-columns: 60px minmax(0, 1fr); column-gap: var(--mm-space-3); }
+  .mm-rule__pic { width: 60px; max-height: 88px; }
+}

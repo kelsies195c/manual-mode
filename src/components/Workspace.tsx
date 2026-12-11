@@ -175,8 +175,8 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const fields = useMemo(() => doc?.fields ?? lateFields ?? [], [doc, lateFields]);
   const pdfBytes = useCallback(() => bytes.current, []);
   const ctx: DocContextValue = useMemo(
-    () => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null, fields, pdfBytes }),
-    [doc, matcher, openSource, cites, drawer?.id, fields, pdfBytes],
+    () => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null, fields, pdfBytes, pdf }),
+    [doc, matcher, openSource, cites, drawer?.id, fields, pdfBytes, pdf],
   );
   const toolProvider = useMemo(() => makeToolProvider(doc), [doc]);
 

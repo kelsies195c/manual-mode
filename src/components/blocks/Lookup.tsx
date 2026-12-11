@@ -8,6 +8,8 @@ import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
 import { useChrome, useEnter } from "@/lib/app-chrome";
 import { rank } from "@/lib/search";
+import { useCite } from "@/lib/doc-context";
+import { useFigure } from "@/lib/figures";
 import { Icon } from "../Icon";
 import { CiteLine, RegisterCites, useWeak } from "./Cite";
 
@@ -259,12 +261,15 @@ export function RuleLookupView({ title, rules, placeholder, sid }: { title: stri
 }
 
 function RuleRow({ r, top }: { r: RuleP; top: boolean }) {
-  const weak = useWeak(r.page, r.quote);
+  const { weak, match } = useCite(r.page, r.quote, false);
+  // The picture the quote captions on its page (a sign above its name), cropped from the page.
+  const pic = useFigure(match);
   // An answer that already is the document's sentence isn't repeated as its quote: the chip is enough.
   const q = normalizeQuote(text(r.quote));
   const repeats = !!q && normalizeQuote(text(r.answer)).includes(q);
   return (
-    <div className={`mm-rule${top ? " is-top" : ""}${weak ? " is-unverified" : ""}`}>
+    <div className={`mm-rule${top ? " is-top" : ""}${weak ? " is-unverified" : ""}${pic ? " has-pic" : ""}`}>
+      {pic ? <img className="mm-rule__pic" src={pic} alt={`What page ${match.page} shows above “${text(r.quote)}”`} /> : null}
       <div className="mm-rule__q">
         <span>{text(r.question)}</span>
         {text(r.topic) ? <span className="mm-tag">{text(r.topic)}</span> : null}
