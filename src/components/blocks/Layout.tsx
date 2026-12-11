@@ -3,7 +3,7 @@
 // DocSearch. The section tabs render into the workspace's contents rail (desktop) and tab strip
 // (phones) through portals, so the app sheet itself stays one printed page.
 
-import { Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStateField } from "@openuidev/react-lang";
 import { SectionIndexContext, useDoc } from "@/lib/doc-context";
@@ -22,6 +22,15 @@ const KIND_LABEL: Record<string, string> = {
   rulebook: "Rulebook",
   other: "Document",
 };
+
+/** The app's tabs, for parts that point at another tab ("Go to final scoring"). */
+export const TabsContext = createContext<{ titles: string[][]; open: (i: number) => void } | null>(null);
+
+/** The tab whose title, or one of whose parts' titles, matches; -1 when none does. */
+export function findTab(titles: string[][], re: RegExp): number {
+  const byTab = titles.findIndex((t) => re.test(t[0] ?? ""));
+  return byTab >= 0 ? byTab : titles.findIndex((t) => t.slice(1).some((x) => re.test(x)));
+}
 
 export function ManualAppView({
   title,
@@ -104,7 +113,17 @@ export function ManualAppView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce]);
 
+  const titleOf = (n: unknown) => text((n as Node | null)?.props?.title);
+  const tabsCtx = {
+    titles: sections.map((t) => [t.title, ...[t, ...(t.more ?? [])].flatMap((x) => (Array.isArray(x.node.props.children) ? (x.node.props.children as unknown[]).map(titleOf) : [titleOf(x.node)]))]),
+    open: (i: number) => {
+      setTab(i);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+  };
+
   return (
+    <TabsContext.Provider value={stacked ? null : tabsCtx}>
     <article className="mm-app" data-kind={docKind}>
       <header className={`mm-app__head${enter}`}>
         <div className="mm-app__kind">
@@ -134,6 +153,7 @@ export function ManualAppView({
       {!stacked && chrome.tabsEl ? createPortal(<SectionTabs variant="strip" sections={sections} active={active} onPick={setTab} />, chrome.tabsEl) : null}
       {stacked && sections.length === 1 && chrome.railEl ? createPortal(<SectionTabs variant="rail" sections={sections} active={0} onPick={() => {}} single />, chrome.railEl) : null}
     </article>
+    </TabsContext.Provider>
   );
 }
 
