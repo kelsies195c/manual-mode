@@ -45,11 +45,22 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
   const cite = useCite(page, quote, false);
   const { openPage } = useChrome();
   const [vals, setVals] = usePersisted<Record<string, string>>(keysOf("calc", title, sid), undefined, {});
+  // The same choice asked twice (same label, same options) is shown once and feeds both names.
+  const sameAs = new Map<string, string>();
+  const firstOf = new Map<string, string>();
+  for (const inp of list) {
+    if (inp.__type !== "SelectInput") continue;
+    const sig = `${text(inp.label).toLowerCase().trim()}|${subs<OptionP>(inp.options).map((o) => text(o.value)).join(",")}`;
+    const name = varName(inp.name);
+    if (firstOf.has(sig)) sameAs.set(name, firstOf.get(sig) as string);
+    else firstOf.set(sig, name);
+  }
+  const valOf = (name: string): string | undefined => vals[sameAs.get(name) ?? name];
   const vars: Record<string, Value | null> = {};
   for (const inp of list) {
     const name = varName(inp.name);
     if (!name) continue;
-    const raw = vals[name] ?? (inp.__type === "SelectInput" ? text(subs<OptionP>(inp.options)[0]?.value) : text(inp.initial));
+    const raw = valOf(name) ?? (inp.__type === "SelectInput" ? text(subs<OptionP>(inp.options)[0]?.value) : text(inp.initial));
     vars[name] = raw === "" ? null : Number.isNaN(Number(raw)) ? raw : Number(raw);
   }
   // The rule may only read the inputs, and its constants must appear on the cited page.
@@ -68,7 +79,7 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
     .filter((inp) => inp.__type === "SelectInput")
     .map((inp) => {
       const opts = subs<OptionP>(inp.options);
-      const v = vals[varName(inp.name)] ?? text(opts[0]?.value);
+      const v = valOf(varName(inp.name)) ?? text(opts[0]?.value);
       return opts.find((o) => text(o.value) === v);
     })
     .find((o) => o && text(o.quote));
@@ -91,9 +102,9 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
       <div className={`mm-calc${empty ? " is-empty" : ""}${weak ? " is-unverified" : ""}`}>
         <div className="mm-calc__inputs">
           <h3 className="mm-h3">{title}</h3>
-          {list.map((inp, i) => (
-            <CalcInput key={i} inp={inp} value={vals[varName(inp.name)]} onChange={(v) => setVals((prev) => ({ ...prev, [varName(inp.name)]: v }))} />
-          ))}
+          {list.map((inp, i) =>
+            sameAs.has(varName(inp.name)) ? null : <CalcInput key={i} inp={inp} value={vals[varName(inp.name)]} onChange={(v) => setVals((prev) => ({ ...prev, [varName(inp.name)]: v }))} />,
+          )}
         </div>
         <output className="mm-calc__out" aria-live="polite">
           <span className="mm-meta">{resultLabel}</span>
