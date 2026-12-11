@@ -30,7 +30,7 @@
       "description": "One step of a procedure: a short imperative title, optional detail, optional caution."
     },
     "Checklist": {
-      "signature": "Checklist(title: string, items: CheckItem[], done?: any)",
+      "signature": "Checklist(title: string, items: CheckItem[], done?: any, pick?: string)",
       "description": "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\")."
     },
     "CheckItem": {
@@ -547,7 +547,10 @@
               "$ref": "#/$defs/CheckItem"
             }
           },
-          "done": {}
+          "done": {},
+          "pick": {
+            "type": "string"
+          }
         },
         "required": [
           "title",

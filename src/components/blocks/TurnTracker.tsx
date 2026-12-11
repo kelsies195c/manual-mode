@@ -80,7 +80,7 @@ export function TurnTrackerView({
   const ruleText = [text(endCondition), text(endQuote), ...list.flatMap((p) => [text(p.detail), text(p.quote)])].join(" ");
   const rotate = typeof rotateFirst === "boolean" ? rotateFirst : firstRotates(ruleText);
   const [t, setT] = usePersisted<Turns>(keysOf("turns", title, sid), undefined, { players: [], current: 0, phase: 0, round: 1 });
-  const [, setCount] = usePlayerCount();
+  const [setupFor, setCount] = usePlayerCount();
   const [name, setName] = useState("");
   const players = t.players;
   const n = Math.max(1, players.length);
@@ -187,7 +187,15 @@ export function TurnTrackerView({
             <Icon name="plus" />
             Add player
           </button>
-          <span className="mm-meta">{needed > 0 ? `Add ${needed} more to start.` : players.length ? "Ready. Add more or start below." : ""}</span>
+          <span className="mm-meta">
+            {setupFor > players.length && setupFor <= max
+              ? `Setup is for ${setupFor} players: add ${setupFor - players.length} more.`
+              : needed > 0
+                ? `Add ${needed} more to start.`
+                : players.length
+                  ? "Ready. Add more or start below."
+                  : ""}
+          </span>
         </form>
       ) : null}
 

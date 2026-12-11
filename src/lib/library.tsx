@@ -119,8 +119,16 @@ const CheckItem = defineComponent({
 const Checklist = defineComponent({
   name: "Checklist",
   description: "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\").",
-  props: z.object({ title: z.string(), items: z.array(CheckItem.ref), done: reactive(z.any()).optional() }),
-  component: ({ props, statementId }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} sid={statementId} />,
+  props: z.object({
+    title: z.string(),
+    items: z.array(CheckItem.ref),
+    done: reactive(z.any()).optional(),
+    pick: z
+      .string()
+      .optional()
+      .describe("when the groups are alternatives of one setup (one group per player count, tier or model), the question that picks one, e.g. \"How many players?\"; the app shows a picker and only the chosen group (groups named \"2 players\", \"3 players\"… get it automatically)"),
+  }),
+  component: ({ props, statementId }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} pick={props.pick} sid={statementId} />,
 });
 
 // ── Lookups ──
@@ -224,7 +232,12 @@ const FormRule = defineComponent({
   name: "FormRule",
   description:
     "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names. quote = the table row or sentence that holds this rule's threshold (a row like \"Level 2  400 mL  Weekly\"), never the table's header row.",
-  props: z.object({ when: z.string(), message: z.string(), page, quote }),
+  props: z.object({
+    when: z.string(),
+    message: z.string(),
+    page,
+    quote,
+}),
   component: () => null,
 });
 

@@ -625,3 +625,9 @@
 .mm-step__note { max-width: 56ch; color: var(--mm-ink-3); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
 .mm-focus__note { color: var(--mm-ink-3); font-size: var(--mm-text-md); line-height: var(--mm-leading-snug); }
 .mm-step.is-unverified .mm-step__note { color: var(--mm-ink-4); }
+
+/* Checklist alternatives: "How many players? 2 3 4 5" shows one group. */
+.mm-variantpick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2) var(--mm-space-4); margin: var(--mm-space-3) 0 var(--mm-space-2); }
+.mm-variantpick__q { color: var(--mm-ink); font-size: var(--mm-text-md); font-weight: var(--mm-weight-semibold); }
+.mm-variantpick__nums > button { min-width: 48px; font-variant-numeric: tabular-nums; }
+.mm-checklist__pickhint { margin-bottom: var(--mm-space-2); }
