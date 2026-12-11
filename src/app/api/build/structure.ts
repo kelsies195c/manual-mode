@@ -105,3 +105,235 @@ export function enforceStructure(sent: string[], opts: { excerpt: boolean }): { 
   }
   return { statements: out, notes };
 }
+
+// ── Component guards: the right tool for the content (run before enforceStructure) ──
+// - a TurnTracker in a document that is not a game becomes a StepWizard (its Phases become Steps);
+// - a Checklist of caps ("Breakfast: $15 max") becomes a Table: nothing there is a task to tick;
+// - a scoring Calculator filed under a setup tab moves to the scoring (or play) tab;
+// - a Rule whose answer only repeats its question is left out of its RuleLookup;
+// - a CheckItem group used as a note ("None are dishwasher-safe.") goes back into the item's label;
+// - a long document's DocSearch is wired to the search_doc Query (and added when missing).
+
+export interface GuardContext {
+  excerpt: boolean;
+  /** the whole document text (game cues) */
+  docText: string;
+}
+
+/** Does the document read like a game (players, rounds or turns, the word game)? */
+export function isGameText(text: string): boolean {
+  const n = (re: RegExp) => (text.match(re) ?? []).length;
+  return n(/\bplayers?\b/gi) >= 6 && n(/\b(rounds?|turns?)\b/gi) >= 4 && n(/\bgames?\b/gi) >= 2;
+}
+
+const CAP_LABEL = /\b(max|maximum|limit|cap|up to|no more than|at most)\b/i;
+/** "Breakfast: $15 max", "Lodging cap $180", "Daily maximum $83": a limit, not a task. */
+export const isCapLabel = (label: string) =>
+  /\d/.test(label) &&
+  (CAP_LABEL.test(label) ||
+    /^[^:]{1,40}:\s*[$€£]?\s?\d[\d,.]*\s*\S{0,6}\s*$/.test(label) ||
+    // ends with an amount: "Tier 1: Breakfast $15", "Lodging $180 per night"
+    /[$€£]\s?\d[\d,.]*\s*(per \w+|each|a day|a night|\/\s?\w+)?\s*$/i.test(label));
+const SETUP_TAB = /\b(set ?up|prepar|before|start|getting started)/i;
+const SCORE_TEXT = /\b(scor\w*|renown|victory|points?|vp)\b/i;
+const VARIANT_GROUP = /\d|\b(tier|level|class|size|model|type|region|zone|player|mode)\b/i;
+
+const strArg = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? (JSON.parse(a.trim()) as string) : null);
+const lit = (s: string) => JSON.stringify(s);
+const contentSet = (s: string) => new Set((s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !/^(the|and|for|you|your|can|does|what|when|how|are|with|this|that|from|any|will)$/.test(w)));
+
+/** The answer says nothing the question doesn't. */
+export function echoes(answer: string, question: string): boolean {
+  const a = contentSet(answer);
+  const q = contentSet(question);
+  if (!a.size) return true;
+  let shared = 0;
+  for (const w of a) if (q.has(w)) shared++;
+  return shared / a.size >= 0.85;
+}
+
+export function applyGuards(sent: string[], ctx: GuardContext): { statements: string[]; notes: string[] } {
+  const latest = new Map<string, string>();
+  const types = new Map<string, string>();
+  for (const st of sent) {
+    const m = st.match(HEAD);
+    if (!m) continue;
+    latest.set(m[1], st);
+    if (m[2]) types.set(m[1], m[2]);
+  }
+  const root = latest.get("root");
+  const rm = root?.match(CALL);
+  if (!root || !rm || rm[4] !== "ManualApp") return { statements: [], notes: [] };
+  const notes: string[] = [];
+  const out = new Map<string, string>();
+  const put = (name: string, st: string) => {
+    latest.set(name, st);
+    out.set(name, st);
+    const t = st.match(CALL)?.[4];
+    if (t) types.set(name, t);
+  };
+  const argsOf = (name: string) => {
+    const m = latest.get(name)?.match(CALL);
+    return m ? { m, args: splitArgs(m[5]) } : null;
+  };
+  const write = (m: RegExpMatchArray, name: string, type: string, args: string[]) => `${m[1]}${name}${m[3]}${type}(${args.join(", ")})`;
+  const docKind = strArg(splitArgs(rm[5])[2]) ?? "";
+
+  // 1. Turn tracker on a document that isn't a game.
+  if (docKind !== "rulebook" && !isGameText(ctx.docText)) {
+    for (const [name, type] of [...types]) {
+      if (type !== "TurnTracker") continue;
+      const t = argsOf(name);
+      if (!t) continue;
+      const phases = listRefs(t.args[1]);
+      for (const ph of phases) {
+        const p = argsOf(ph);
+        if (!p || p.m[4] !== "Phase") continue;
+        // Phase(name, detail, page, quote) -> Step(title, page, quote, detail)
+        put(ph, write(p.m, ph, "Step", [p.args[0], p.args[2] ?? "null", p.args[3] ?? '""', p.args[1] ?? '""']));
+      }
+      const end = strArg(t.args[4]);
+      put(name, write(t.m, name, "StepWizard", [t.args[0], t.args[1], ...(end ? [lit(end)] : [])]));
+      notes.push(`turn tracker in a ${docKind || "non-game"} document: ${name} -> StepWizard`);
+    }
+  }
+
+  // 2. A checklist of caps is reference data.
+  for (const [name, type] of [...types]) {
+    if (type !== "Checklist") continue;
+    const c = argsOf(name);
+    if (!c) continue;
+    const items = listRefs(c.args[1]).map((x) => ({ x, a: argsOf(x) })).filter((i) => i.a?.m[4] === "CheckItem");
+    const labels = items.map((i) => strArg(i.a!.args[0]) ?? "");
+    const caps = labels.filter(isCapLabel).length;
+    if (items.length < 2 || caps < Math.max(2, Math.ceil(items.length * 0.67))) continue;
+    const rows = labels.map((l) => {
+      const colon = l.indexOf(":");
+      if (colon > 0) return [l.slice(0, colon).trim(), l.slice(colon + 1).trim()];
+      const num = l.search(/[$€£]?\s?\d/);
+      return num > 0 ? [l.slice(0, num).trim(), l.slice(num).trim()] : [l, ""];
+    });
+    const first = items[0].a!.args;
+    put(name, write(c.m, name, "Table", [c.args[0], '["Item", "Limit"]', `[${rows.map((r) => `[${r.map(lit).join(", ")}]`).join(", ")}]`, first[1] ?? "null", first[2] ?? '""']));
+    notes.push(`checklist of caps: ${name} -> Table`);
+  }
+
+  // Tabs and their children, for the moves below.
+  const tabs = listRefs(splitArgs(rm[5])[3]).filter((t) => types.get(t) === "Section");
+  const kidsOf = (tab: string) => listRefs(argsOf(tab)?.args[1]);
+  const setKids = (tab: string, kids: string[]) => {
+    const s = argsOf(tab)!;
+    s.args[1] = `[${kids.join(", ")}]`;
+    put(tab, write(s.m, tab, "Section", s.args));
+  };
+  const tabTitle = (tab: string) => strArg(argsOf(tab)?.args[0]) ?? "";
+
+  // 3. A scoring calculator in a setup tab.
+  const scoreTab = tabs.find((t) => /scor|final|end/i.test(tabTitle(t))) ?? tabs.find((t) => kidsOf(t).some((k) => types.get(k) === "TurnTracker")) ?? tabs.find((t) => /play|turn|round/i.test(tabTitle(t)));
+  for (const tab of tabs) {
+    if (!SETUP_TAB.test(tabTitle(tab)) || !scoreTab || scoreTab === tab) continue;
+    const kids = kidsOf(tab);
+    const move = kids.filter((k) => {
+      if (types.get(k) !== "Calculator") return false;
+      const c = argsOf(k)!;
+      const own = [c.args[0], c.args[3], c.args[6]].map((a) => strArg(a) ?? "").join(" ");
+      return SCORE_TEXT.test(own) && !/\bstart(ing)?\b|\bsetup\b/i.test(strArg(c.args[0]) ?? "");
+    });
+    if (!move.length) continue;
+    setKids(tab, kids.filter((k) => !move.includes(k)));
+    setKids(scoreTab, [...kidsOf(scoreTab), ...move.filter((k) => !kidsOf(scoreTab).includes(k))]);
+    notes.push(`scoring calculator in a setup tab: ${move.join(", ")} -> ${scoreTab}`);
+  }
+
+  // 4. Rules that only repeat their question.
+  for (const [name, type] of [...types]) {
+    if (type !== "RuleLookup") continue;
+    const l = argsOf(name)!;
+    const rules = listRefs(l.args[1]);
+    const keep = rules.filter((r) => {
+      const a = argsOf(r);
+      if (!a || a.m[4] !== "Rule") return true;
+      return !echoes(strArg(a.args[1]) ?? "", strArg(a.args[0]) ?? "");
+    });
+    if (keep.length === rules.length || !keep.length) continue;
+    l.args[1] = `[${keep.join(", ")}]`;
+    put(name, write(l.m, name, "RuleLookup", l.args));
+    notes.push(`rules that repeat their question: ${rules.filter((r) => !keep.includes(r)).join(", ")}`);
+  }
+
+  // 5. A CheckItem group that is really a note.
+  for (const [name, type] of [...types]) {
+    if (type !== "Checklist") continue;
+    const items = listRefs(argsOf(name)?.args[1]).filter((x) => types.get(x) === "CheckItem");
+    const groups = new Map<string, string[]>();
+    for (const x of items) {
+      const g = strArg(argsOf(x)!.args[3]);
+      if (g) groups.set(g, [...(groups.get(g) ?? []), x]);
+    }
+    for (const [g, xs] of groups) {
+      const note = /[.!]\s*$/.test(g) || g.split(/\s+/).length > 5 || (xs.length === 1 && !VARIANT_GROUP.test(g) && groups.size > 1);
+      if (!note) continue;
+      for (const x of xs) {
+        const a = argsOf(x)!;
+        const label = strArg(a.args[0]) ?? "";
+        const sentence = /[.!]\s*$/.test(g) && g.split(/\s+/).length <= 14 && !label.toLowerCase().includes(g.toLowerCase().replace(/[.!]\s*$/, ""));
+        a.args[0] = lit(sentence ? `${label.replace(/[.\s]*$/, "")}. ${g}` : label);
+        put(x, write(a.m, x, "CheckItem", a.args.slice(0, 3)));
+      }
+      notes.push(`checklist note used as a group heading: ${xs.join(", ")}`);
+    }
+  }
+
+  // 6. Long documents: the search tab must reach the search_doc Query.
+  if (ctx.excerpt) {
+    const searches = [...types].filter(([, t]) => t === "DocSearch").map(([n]) => n);
+    const free = (base: string) => {
+      for (let k = 1; ; k++) {
+        const n = k === 1 ? base : `${base}${k}`;
+        if (!latest.has(n) && !latest.has(`$${n}`)) return n;
+      }
+    };
+    const wired = (s: string) => {
+      const a = argsOf(s)!.args;
+      const v = a[1]?.match(/^\$([A-Za-z_]\w*)$/)?.[1];
+      const q = a[2]?.match(/^([A-Za-z_]\w*)\.results$/)?.[1];
+      const qs = q && latest.get(q);
+      return !!v && latest.has(`$${v}`) && !!qs && /=\s*Query\(\s*"search_doc"\s*,\s*\{\s*query\s*:\s*\$/.test(qs) && qs.includes(`$${v}`);
+    };
+    let fixedVar: string | null = null;
+    let fixedQuery: string | null = null;
+    const wire = () => {
+      if (fixedVar && fixedQuery) return [fixedVar, fixedQuery];
+      fixedVar = `$${free("docQuery").replace(/^\$/, "")}`;
+      fixedQuery = free("docHits");
+      put(fixedVar, `${fixedVar} = ""`);
+      put(fixedQuery, `${fixedQuery} = Query("search_doc", {query: ${fixedVar}}, {results: []})`);
+      return [fixedVar, fixedQuery];
+    };
+    for (const s of searches) {
+      if (wired(s)) continue;
+      const a = argsOf(s)!;
+      const [v, q] = wire();
+      put(s, write(a.m, s, "DocSearch", [a.args[0] ?? '"Search the document"', v, `${q}.results`]));
+      notes.push(`search not wired to search_doc: ${s} rewired`);
+    }
+    const listed = tabs.some((t) => kidsOf(t).some((k) => types.get(k) === "DocSearch"));
+    if (!listed) {
+      const [v, q] = wire();
+      const s = free("docSearch");
+      put(s, `${s} = DocSearch("Search the document", ${v}, ${q}.results)`);
+      const tab = free("searchTab");
+      put(tab, `${tab} = Section("Search", [${s}])`);
+      const r = splitArgs(rm[5]);
+      r[3] = `[${[...tabs, tab].join(", ")}]`;
+      put("root", `${rm[1]}root${rm[3]}ManualApp(${r.join(", ")})`);
+      notes.push(`long document without a search tab: ${tab} added`);
+    }
+  }
+
+  // Sections and root last, so their new lists arrive after the items they name.
+  const order = [...out.keys()].sort((a, b) => rank(types.get(a)) - rank(types.get(b)));
+  return { statements: order.map((n) => out.get(n)!), notes };
+}
+
+const rank = (t: string | undefined) => (t === "ManualApp" ? 3 : t === "Section" ? 2 : t === undefined ? 0 : 1);
