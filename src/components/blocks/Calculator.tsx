@@ -5,9 +5,11 @@
 import { useId } from "react";
 import { useCite, useDoc } from "@/lib/doc-context";
 import { formulaNumbers, formulaVars, tryEvaluate, type Value } from "@/lib/expr";
-import { keyOf, usePersisted } from "@/lib/persist";
+import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { numOr, subs, text } from "@/lib/sub";
 import { useEnter } from "@/lib/app-chrome";
+import { amountParts, devNote, unitLeads } from "@/lib/format";
+import { useEffect } from "react";
 import { Icon } from "../Icon";
 import { CiteLine } from "./Cite";
 
@@ -27,12 +29,12 @@ interface OptionP {
 
 const varName = (v: unknown) => text(v).replace(/[^\w]/g, "_");
 
-export function CalculatorView({ title, inputs, formula, resultLabel, unit, page, quote }: { title: string; inputs: unknown; formula: string; resultLabel: string; unit?: string; page?: number; quote?: string }) {
+export function CalculatorView({ title, inputs, formula, resultLabel, unit, page, quote, sid }: { title: string; inputs: unknown; formula: string; resultLabel: string; unit?: string; page?: number; quote?: string; sid?: string }) {
   const list = subs<InputP>(inputs);
   const { doc } = useDoc();
   const enter = useEnter();
   const cite = useCite(page, quote, false);
-  const [vals, setVals] = usePersisted<Record<string, string>>(keyOf("calc", title), undefined, {});
+  const [vals, setVals] = usePersisted<Record<string, string>>(keysOf("calc", title, sid), undefined, {});
   const vars: Record<string, Value | null> = {};
   for (const inp of list) {
     const name = varName(inp.name);
@@ -47,10 +49,16 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
   const unbacked = formulaNumbers(formula).filter((n) => !optionValues.has(n) && !new RegExp(`(^|[^\\d.])${String(n).replace(".", "\\.")}(?![\\d])`).test(pageText.replace(/,(?=\d{3})/g, "")));
   const weak = cite.weak || unknown.length > 0 || unbacked.length > 0;
   const { value, error } = !unknown.length && formula ? tryEvaluate(formula, vars) : { value: null, error: unknown.length ? "unknown names" : "no rule" };
-  const shown =
-    typeof value === "number" ? (Number.isInteger(value) ? value.toLocaleString("en-US") : value.toLocaleString("en-US", { maximumFractionDigits: 2 })) : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
+  const parts = typeof value === "number" ? amountParts(value, text(unit)) : null;
+  const shown = parts ? parts.num : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
   const empty = shown == null;
-  const long = typeof shown === "string" && shown.length > 14;
+  const long = typeof shown === "string" && !parts && shown.length > 14;
+  const citedPage = cite.match.page ?? cite.match.cited;
+  useEffect(() => {
+    if (unknown.length) devNote(`Calculator "${title}": the formula reads names no input defines`, unknown);
+    if (unbacked.length) devNote(`Calculator "${title}": constants not on the cited page`, unbacked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, unknown.join(), unbacked.join()]);
 
   return (
     <div className={enter.trim() || undefined}>
@@ -64,8 +72,9 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
         <output className="mm-calc__out" aria-live="polite">
           <span className="mm-meta">{resultLabel}</span>
           <div className={`mm-calc__result${long ? " mm-calc__result--text" : ""}`}>
+            {parts?.lead ? <small className="mm-calc__lead">{parts.lead}</small> : null}
             {empty ? "–" : shown}
-            {!empty && unit && typeof value === "number" ? <small>{unit}</small> : null}
+            {parts?.tail ? <small>{parts.tail}</small> : null}
           </div>
           <p className="mm-calc__explain">
             {empty
@@ -79,13 +88,10 @@ export function CalculatorView({ title, inputs, formula, resultLabel, unit, page
           <CiteLine page={page} quote={quote} />
         </div>
       </div>
-      {unknown.length || unbacked.length ? (
-        <p className="mm-cite is-unverified mm-calc__warn" role="note">
-          <Icon name="warn" />
-          <span>
-            {unknown.length ? `This rule uses values the app doesn’t ask for (${unknown.join(", ")}), so it can’t be worked out. ` : ""}
-            {unbacked.length ? `${unbacked.join(", ")} ${unbacked.length === 1 ? "isn’t" : "aren’t"} on the cited page, so don’t rely on this result without checking the document.` : ""}
-          </span>
+      {(unknown.length || unbacked.length) && !empty ? (
+        <p className="mm-calc__warn" role="note">
+          <Icon name="info" />
+          <span>Check this result against {citedPage ? `page ${citedPage}` : "the document"} before you rely on it.</span>
         </p>
       ) : null}
     </div>
@@ -131,15 +137,17 @@ function CalcInput({ inp, value, onChange }: { inp: InputP & { __type: string };
     );
   }
   const unit = text(inp.unit);
+  const lead = unitLeads(unit);
   return (
     <div className="mm-field">
       <label className="mm-field__label" htmlFor={id}>
         {label}
       </label>
-      <span className={`mm-affix${unit ? " mm-affix--unit" : ""}`}>
+      <span className={`mm-affix${unit && !lead ? " mm-affix--unit" : ""}`}>
+        {lead ? <span className="mm-affix__lead">{unit}</span> : null}
         <input
           id={id}
-          className="mm-input mm-input--num mm-input--plain"
+          className={`mm-input mm-input--num${lead ? "" : " mm-input--plain"}`}
           type="number"
           inputMode="decimal"
           min={numOr(inp.min) ?? undefined}
@@ -147,7 +155,7 @@ function CalcInput({ inp, value, onChange }: { inp: InputP & { __type: string };
           value={value ?? text(inp.initial)}
           onChange={(e) => onChange(e.target.value)}
         />
-        {unit ? <span className="mm-affix__unit">{unit}</span> : null}
+        {unit && !lead ? <span className="mm-affix__unit">{unit}</span> : null}
       </span>
     </div>
   );
