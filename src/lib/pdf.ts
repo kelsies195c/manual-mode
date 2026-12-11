@@ -3,6 +3,7 @@
 // small thumbnails, and full page renders for the source drawer. Nothing is sent anywhere.
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { readFormFields, type FormField } from "./form-fields";
 
 export interface TextItemBox {
   /** start/end offsets of this item in the page text */
@@ -32,6 +33,8 @@ export interface DocData {
   pageCount: number;
   pages: PageInfo[];
   chars: number;
+  /** fillable form fields (AcroForm); absent in apps saved before forms were read */
+  fields?: FormField[];
 }
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -70,42 +73,51 @@ export async function ingestPdf(
   const pages: PageInfo[] = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
-    const vp = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    let text = "";
-    const items: TextItemBox[] = [];
-    for (const it of content.items) {
-      if (!("str" in it)) continue;
-      const a = text.length;
-      text += it.str;
-      const tx = m.Util.transform(vp.transform, it.transform);
-      const h = Math.hypot(tx[2], tx[3]);
-      if (it.str.trim()) items.push({ a, b: text.length, x: tx[4], y: tx[5] - h, w: it.width, h });
-      if (it.hasEOL) text += "\n";
-      else if (it.str && !/\s$/.test(it.str)) {
-        // pdf.js usually emits separate space items; this keeps words apart when it doesn't.
-        const next = content.items[content.items.indexOf(it) + 1];
-        if (next && "str" in next && next.str && !/^\s/.test(next.str)) {
-          const nx = m.Util.transform(vp.transform, next.transform)[4];
-          if (nx - (tx[4] + it.width) > h * 0.15) text += " ";
-        }
-      }
-    }
-    // Item offsets point into this text, so it is only trimmed at the end.
-    text = text.trimEnd();
+    const { text, items, width, height } = await readPage(m, page);
     const scanned = text.replace(/[^A-Za-z0-9]/g, "").length < 12;
     let thumb: string | null = null;
     if (n <= thumbs) thumb = await renderToDataUrl(page, THUMB_W);
-    const info: PageInfo = { n, text, items, width: vp.width, height: vp.height, thumb, scanned };
+    const info: PageInfo = { n, text, items, width, height, thumb, scanned };
     pages.push(info);
     page.cleanup();
     onProgress?.(n, pdf.numPages, info);
   }
-  const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0) };
+  // A fillable form's fields, so its app can hand back the filled PDF (none for most documents).
+  const fields = await readFormFields(pdf, pages).catch(() => []);
+  const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0), fields };
   return { doc, pdf };
 }
 
-async function renderToDataUrl(page: Awaited<ReturnType<PDFDocumentProxy["getPage"]>>, width: number) {
+type PdfPage = Awaited<ReturnType<PDFDocumentProxy["getPage"]>>;
+
+/** One page's text, with the box of each text item (no DOM needed, so scripts can use it too). */
+export async function readPage(m: Pick<PdfJs, "Util">, page: PdfPage): Promise<{ text: string; items: TextItemBox[]; width: number; height: number }> {
+  const vp = page.getViewport({ scale: 1 });
+  const content = await page.getTextContent();
+  let text = "";
+  const items: TextItemBox[] = [];
+  for (const it of content.items) {
+    if (!("str" in it)) continue;
+    const a = text.length;
+    text += it.str;
+    const tx = m.Util.transform(vp.transform, it.transform);
+    const h = Math.hypot(tx[2], tx[3]);
+    if (it.str.trim()) items.push({ a, b: text.length, x: tx[4], y: tx[5] - h, w: it.width, h });
+    if (it.hasEOL) text += "\n";
+    else if (it.str && !/\s$/.test(it.str)) {
+      // pdf.js usually emits separate space items; this keeps words apart when it doesn't.
+      const next = content.items[content.items.indexOf(it) + 1];
+      if (next && "str" in next && next.str && !/^\s/.test(next.str)) {
+        const nx = m.Util.transform(vp.transform, next.transform)[4];
+        if (nx - (tx[4] + it.width) > h * 0.15) text += " ";
+      }
+    }
+  }
+  // Item offsets point into this text, so it is only trimmed at the end.
+  return { text: text.trimEnd(), items, width: vp.width, height: vp.height };
+}
+
+async function renderToDataUrl(page: PdfPage, width: number) {
   const base = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: width / base.width });
   const canvas = document.createElement("canvas");
@@ -163,4 +175,16 @@ export async function renderCover(bytes: ArrayBuffer, width: number): Promise<{ 
 /** Boxes (scale 1) of the text items that overlap a character range of the page text. */
 export function boxesFor(page: PageInfo, start: number, end: number): TextItemBox[] {
   return page.items.filter((it) => it.b > start && it.a < end);
+}
+
+/** A copy of a PDF form with these field values set. pdf.js writes each value and its appearance,
+ * the other fields stay fillable. Runs in the browser; nothing is uploaded. */
+export async function fillForm(bytes: ArrayBuffer, values: { ids: string[]; value: string | boolean }[]): Promise<Uint8Array> {
+  const pdf = await openPdf(bytes);
+  try {
+    for (const v of values) for (const id of v.ids) pdf.annotationStorage.setValue(id, { value: v.value });
+    return await pdf.saveDocument();
+  } finally {
+    void pdf.destroy();
+  }
 }
