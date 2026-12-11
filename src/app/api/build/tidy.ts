@@ -75,6 +75,9 @@ export function tidyStatement(st: string): { statement: string; uncited: boolean
   if (!m) return { statement: st, uncited: false, uncitedMax: false };
   const args = splitArgs(m[2]);
   const kind = args[2]?.replace(/"/g, "");
+  // options must be a list of strings: anything else in that slot (a number, a string) is dropped
+  const badOptions = args.length > 3 && !isNull(args[3]) && !/^\[[\s\S]*\]$/.test(args[3].trim());
+  if (badOptions) args[3] = "null";
   const cited = !isNull(args[6]) || !isNull(args[7]);
   // A cap with no page and quote can't be checked against the document: drop the cap, keep the field.
   const uncitedMax = !cited && !isNull(args[4]);
@@ -83,7 +86,7 @@ export function tidyStatement(st: string): { statement: string; uncited: boolean
   if (cited && plain) {
     args[6] = "null";
     args[7] = "null";
-  } else if (!uncitedMax) return { statement: st, uncited: false, uncitedMax: false };
+  } else if (!uncitedMax && !badOptions) return { statement: st, uncited: false, uncitedMax: false };
   while (args.length > 3 && isNull(args[args.length - 1])) args.pop();
   return { statement: `${m[1]}${args.join(", ")})`, uncited: cited && plain, uncitedMax };
 }
@@ -337,7 +340,10 @@ export class NameGuard {
       // same-named, same-titled Checklists are one list.
       const a = splitArgs(body);
       const items = listRefs(a[1]);
-      if (a[2] && a[2].startsWith('"')) {
+      if (a[2] && /^"[^"]*\?"$/.test(a[2].trim()) && a.length === 3) {
+        // the picker question written in the done slot: Checklist(title, items, null, "How many players?")
+        a.splice(2, 1, "null", a[2]);
+      } else if (a[2] && a[2].startsWith('"')) {
         for (const ref of items) this.groupFor.set(ref, a[2]);
         a.length = 2;
       }
