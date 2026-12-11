@@ -135,9 +135,13 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     let verified = 0;
     let close = 0;
     let weak = 0;
+    // A section's pages are where its items' quotes were found; a quote that wasn't found counts on
+    // its cited page only when that page exists (the model sometimes puts a rule number there: "124").
+    const last = doc?.pageCount ?? Infinity;
+    const real = (n: number | null) => (n != null && n >= 1 && n <= last ? n : null);
     for (const { match: m, section } of citeMap.current.values()) {
-      const p = m.page ?? m.cited;
-      if (m.page) perPage.set(m.page, (perPage.get(m.page) ?? 0) + 1);
+      const p = real(m.status === "verified" || m.status === "moved" ? m.page : m.cited);
+      if (p) perPage.set(p, (perPage.get(p) ?? 0) + 1);
       if (section != null && p) (bySection[section] ??= new Set()).add(p);
       if (m.status === "verified" || m.status === "moved") {
         verified++;
@@ -146,7 +150,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     }
     const sectionPages = Array.from(bySection, (s) => (s ? [...s].sort((a, b) => a - b) : []));
     return { perPage, verified, close, weak, total: verified + weak, sectionPages };
-  }, [citeVersion]);
+  }, [citeVersion, doc?.pageCount]);
 
   const matcher = useMatcher(doc);
   const openSource = useCallback((req: SourceRequest) => {
