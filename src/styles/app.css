@@ -468,3 +468,125 @@
 }
 /* The note floats over the app with the sticky bar, so it gets its own paper. */
 .mm-change__note { justify-self: start; padding: 4px var(--mm-space-3); border-radius: var(--mm-radius-round); background: var(--mm-sheet); box-shadow: 0 0 0 1px var(--mm-rule); }
+
+/* == fixes after judge review ============================================== */
+
+/* Parts of a section: "go to the change" scrolls to one, and points at it. */
+.mm-part { position: relative; display: grid; scroll-margin-top: 96px; }
+.mm-part.is-revised::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--mm-space-5) * -1);
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--mm-accent);
+}
+.mm-part__mark {
+  position: absolute;
+  z-index: 1;
+  top: -10px;
+  right: 0;
+  padding: 1px 8px;
+  border-radius: var(--mm-radius-round);
+  background: var(--mm-accent);
+  color: var(--mm-on-accent);
+  font-size: var(--mm-text-xs);
+  font-weight: var(--mm-weight-semibold);
+  letter-spacing: 0.02em;
+}
+.mm-part.is-revised > :not(.mm-part__mark),
+.mm-part.is-spot > * { animation: mm-part-pulse 1.8s var(--mm-ease-out) 0.25s 1 both; border-radius: var(--mm-radius-card); }
+@keyframes mm-part-pulse {
+  0% { box-shadow: 0 0 0 0 transparent; }
+  25% { box-shadow: 0 0 0 4px var(--mm-marker), 0 0 0 10px var(--mm-marker-tint); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.mm-part.is-spot::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--mm-space-5) * -1);
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--mm-marker);
+}
+/* The tab an edit changed: a dot in the contents rail and on the phone tab strip. */
+.mm-revdot { display: inline-block; flex: none; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--mm-accent); vertical-align: middle; }
+.mm-contents__item.is-revised .mm-contents__name { font-weight: var(--mm-weight-semibold); }
+
+/* Close match: the chip stays solid, with "≈" where the tick would be. */
+.mm-chip__close { margin-left: 3px; color: var(--mm-verified-mark); font-weight: var(--mm-weight-heavy); line-height: 1; }
+.mm-chip.is-active .mm-chip__close { color: var(--mm-ink); }
+
+/* Drawer: what the app quoted next to what the page says. */
+.mm-drawer__status.is-close { color: var(--mm-ink); }
+.mm-drawer__approx { display: inline-grid; place-items: center; width: 16px; color: var(--mm-verified-mark); font-weight: var(--mm-weight-heavy); }
+.mm-drawer__compare { display: grid; gap: var(--mm-space-3); margin: 0; }
+.mm-drawer__compare > div { display: grid; gap: 4px; }
+.mm-drawer__compare dt { color: var(--mm-ink-3); font-size: var(--mm-text-xs); font-weight: var(--mm-weight-semibold); }
+.mm-drawer__compare dd { margin: 0; }
+.mm-drawer__compare .mm-drawer__quote { font-size: var(--mm-text-sm); }
+.mm-drawer__quote--page { border-left-color: var(--mm-ink-4); color: var(--mm-ink-2); }
+.mm-hl--near { background: transparent; box-shadow: 0 0 0 2px var(--mm-ink-3); outline: 1px dashed var(--mm-ink-3); outline-offset: 3px; }
+
+/* Trust meter by level: no tick under 80%, warning colour under it. */
+.mm-trust__meter span.is-close { background: var(--mm-ink-3); }
+.mm-trust--low .mm-trust__line,
+.mm-trust--poor .mm-trust__line { color: var(--mm-warning-ink); }
+.mm-trust--low .mm-trust__line .mm-icon,
+.mm-trust--poor .mm-trust__line .mm-icon { color: var(--mm-warning); }
+.mm-trust--low .mm-trust__meter span:not(.is-unverified):not(.is-close),
+.mm-trust--poor .mm-trust__meter span:not(.is-unverified):not(.is-close) { background: var(--mm-warning); }
+.mm-trust--high .mm-trust__line .mm-icon { color: var(--mm-success); }
+.mm-skipped { white-space: nowrap; }
+
+/* Toasts size to their text, then wrap: never one word per line next to a button. */
+.mm-toast { width: max-content; line-height: var(--mm-leading-snug); }
+.mm-toast > span { min-width: 0; }
+.mm-toast .mm-btn { flex: none; white-space: nowrap; }
+
+/* Checklist counts stay on one line. */
+.mm-checklist__count { white-space: nowrap; }
+.mm-checklist__group-head > :first-child { min-width: 0; }
+.mm-checklist__group-head > span:last-child { flex: none; }
+
+/* Turn tracker: round pills wrap on narrow screens; game over reads as an end state. */
+.mm-rounds { flex-wrap: wrap; row-gap: 4px; }
+.mm-turns__over strong { color: var(--mm-ink); }
+.mm-turns.is-over .mm-turns__foot { background: var(--mm-marker-tint); }
+
+/* Player count picker on setup tables. */
+.mm-playerpick { display: inline-flex; align-items: center; gap: var(--mm-space-2); }
+.mm-seg--sm > button { min-height: 28px; padding: 0 var(--mm-space-2); font-size: var(--mm-text-xs); }
+.mm-seg--sm { grid-auto-columns: minmax(30px, auto); }
+.mm-table__note { margin-top: var(--mm-space-2); }
+.mm-blockhead__side { flex-wrap: wrap; justify-content: flex-end; }
+
+@media (max-width: 760px) {
+  .mm-work .mm-toast { left: var(--mm-space-3); right: var(--mm-space-3); width: auto; max-width: none; transform: none; animation-name: mm-toast-in-phone; }
+  .mm-part.is-revised::before,
+  .mm-part.is-spot::before { left: calc(var(--mm-space-3) * -1); }
+  .mm-seg--sm > button { min-height: 36px; }
+  .mm-checklist__group-head { flex-wrap: wrap; row-gap: var(--mm-space-1); }
+}
+@keyframes mm-toast-in-phone { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .mm-part.is-revised > *,
+  .mm-part.is-spot > * { animation: none; }
+}
+.mm-shelf__copy { color: var(--mm-ink-3); font-weight: var(--mm-weight-medium); }
+.mm-icon--low { color: var(--mm-warning); }
+.mm-section.mm-revised:has(.mm-part.is-revised)::before { display: none; }
+/* Compare: the chatbot's answer stays in view while the app side scrolls to the part that answers. */
+@media (min-width: 1101px) {
+  .mm-compare--live .mm-compare__chat { position: sticky; top: 80px; }
+}
+.mm-part__mark--spot { background: var(--mm-marker); color: var(--mm-marker-ink); }
+.mm-part.is-spot > .mm-part__mark { animation: none; box-shadow: none; }
+/* The mark gets its own line above the part, so it never covers the part's header. */
+.mm-part.is-revised,
+.mm-part.is-spot { padding-top: 26px; }
+.mm-part__mark { top: 0; }

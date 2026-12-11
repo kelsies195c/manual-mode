@@ -11,7 +11,8 @@ import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type S
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { library } from "@/lib/library";
 import { adoptSections, sectionTitleAt } from "@/lib/program-text";
-import { revisedSections, rootSections, sectionTitles, writtenSections } from "@/lib/revisions";
+import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
+import { findPart } from "@/lib/search";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
@@ -71,8 +72,11 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   const [chat, setChat] = useState(false);
   const [change, setChange] = useState("");
   const [renderErrors, setRenderErrors] = useState<OpenUIError[]>([]);
-  const [revised, setRevised] = useState<Set<number>>(new Set());
-  const [toast, setToast] = useState<{ text: string; info?: boolean; action?: { label: string; run: () => void } } | null>(null);
+  const [revised, setRevised] = useState<{ sections: Set<string>; parts: Set<string> }>(() => ({ sections: new Set(), parts: new Set() }));
+  const [focus, setFocus] = useState<AppChrome["focus"]>(null);
+  const [spot, setSpot] = useState<AppChrome["spot"]>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [toast, setToast] = useState<{ text: string; info?: boolean; long?: boolean; ready?: boolean; action?: { label: string; run: () => void } } | null>(null);
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
   const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
@@ -110,16 +114,19 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     const perPage = new Map<number, number>();
     const bySection: Set<number>[] = [];
     let verified = 0;
+    let close = 0;
     let weak = 0;
     for (const { match: m, section } of citeMap.current.values()) {
       const p = m.page ?? m.cited;
       if (m.page) perPage.set(m.page, (perPage.get(m.page) ?? 0) + 1);
       if (section != null && p) (bySection[section] ??= new Set()).add(p);
-      if (m.status === "verified" || m.status === "moved") verified++;
-      else weak++;
+      if (m.status === "verified" || m.status === "moved") {
+        verified++;
+        if (m.level === "close") close++;
+      } else weak++;
     }
     const sectionPages = Array.from(bySection, (s) => (s ? [...s].sort((a, b) => a - b) : []));
-    return { perPage, verified, weak, total: verified + weak, sectionPages };
+    return { perPage, verified, close, weak, total: verified + weak, sectionPages };
   }, [citeVersion]);
 
   const matcher = useMatcher(doc);
@@ -142,7 +149,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     setStartedAt(Date.now());
     setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
     setPhase({ kind: "building", edit });
-    setRevised(new Set());
+    setRevised({ sections: new Set(), parts: new Set() });
     if (!edit) setProgram("");
     try {
       const r = await buildApp({
@@ -162,9 +169,13 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       setStats((s) => ({ ...s, total: r.ms, retried: r.retried }));
       if (r.warnings.length) console.info("[manual-mode] program warnings:", r.warnings);
       console.info(`[manual-mode] ${edit ? "edit" : "build"} done in ${Math.round(r.ms)} ms${r.retried ? " (after one retry)" : ""}`);
-      if (edit && opts.base) setRevised(revisedSections(opts.base, r.program));
       setPhase({ kind: "ready" });
-      window.scrollTo({ top: 0 });
+      if (edit && opts.base) {
+        // Go to the change: open its tab, mark it, and bring it into view.
+        const rev = revisionOf(opts.base, r.program);
+        setRevised({ sections: rev.sections, parts: rev.parts });
+        if (rev.first) setFocus({ section: rev.first.section, part: rev.first.part, nonce: Date.now() });
+      } else window.scrollTo({ top: 0 });
       return r;
     } catch (err) {
       if (ctrl.signal.aborted) return null;
@@ -202,7 +213,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
           return;
         }
         void run(d, { request: source.request }).then((r) => {
-          if (r && alive) setToast({ text: `Your app is ready, built in ${secs(r.ms)}.` });
+          if (r && alive) setToast({ text: `Your app is ready, built in ${secs(r.ms)}.`, ready: true });
         });
       } catch {
         if (alive) setPhase({ kind: "error", message: "Is it password-protected or damaged? Try another copy of the file.", edit: false, why: "open" });
@@ -271,24 +282,40 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     if (delta > 8) (own ? el : window).scrollBy({ top: delta, behavior: "smooth" });
   }, [program, streamingNew]);
 
-  // Compare: open the part of the app that answers the same question (most shared words).
+  // Compare: open the part of the app that answers the same question (most shared words over
+  // section titles, part titles, item labels and quotes) and point at it.
+  const programRef = useRef(program);
+  programRef.current = program;
   const showRelevantPart = useCallback((question: string) => {
-    // Five-letter stems so "descale" meets "Descaling"; a hit in the part's title counts most.
-    const stems = (t: string | null | undefined) => new Set((t?.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).map((w) => w.slice(0, 5)));
-    const asked = [...stems(question)];
-    const panels = [...(mainRef.current?.querySelectorAll<HTMLElement>(".mm-app__panel") ?? [])];
-    let best = -1;
-    let bestScore = 0;
-    panels.forEach((p, i) => {
-      const head = stems(p.querySelector(".mm-section__head")?.textContent);
-      const body = stems(p.textContent);
-      const score = asked.reduce((n, w) => n + (head.has(w) ? 5 : 0) + (body.has(w) ? 1 : 0), 0);
-      if (score > bestScore) (best = i), (bestScore = score);
-    });
-    if (best >= 0) mainRef.current?.querySelector<HTMLElement>(`[role=tab][aria-controls="mm-panel-${best}"]`)?.click();
+    const hit = findPart(programRef.current, question);
+    if (!hit) return;
+    const nonce = Date.now();
+    setFocus({ section: hit.section, part: hit.part, nonce });
+    setSpot({ part: hit.part, item: hit.item?.type === "Code" ? hit.item.label : undefined, nonce });
   }, []);
 
+  // Bring a focused part into view once its tab is open.
+  useEffect(() => {
+    if (!focus?.part) return;
+    const id = focus.part;
+    let n = 0;
+    const tick = () => {
+      const els = [...(mainRef.current?.querySelectorAll<HTMLElement>(`[data-mm-part="${CSS.escape(id)}"]`) ?? [])].filter((el) => el.offsetParent !== null);
+      if (!els.length) return void (n++ < 20 && setTimeout(tick, 50));
+      const el = els[0];
+      const scroller = mainRef.current && mainRef.current.scrollHeight > mainRef.current.clientHeight + 4 && getComputedStyle(mainRef.current).overflowY !== "visible" ? mainRef.current : null;
+      const top = el.getBoundingClientRect().top - (scroller ? scroller.getBoundingClientRect().top : 0);
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      (scroller ?? window).scrollBy({ top: top - 88, behavior: reduce ? "auto" : "smooth" });
+    };
+    const t = setTimeout(tick, 60);
+    return () => clearTimeout(t);
+  }, [focus]);
+
   // ── save ──
+  // The trust numbers are read when the save happens (an edit re-registers every citation).
+  const trustRef = useRef<{ found: number; total: number } | undefined>(source.kind === "saved" ? source.app.trust : undefined);
+  if (citeStats.total) trustRef.current = { found: citeStats.verified, total: citeStats.total };
   const persist = useCallback(
     async (id: string) => {
       if (!doc || !bytes.current || !program) return;
@@ -305,12 +332,12 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
         pdf: new Blob([bytes.current], { type: "application/pdf" }),
         createdAt: source.kind === "saved" ? source.app.createdAt : t,
         updatedAt: t,
-        trust: { found: citeStats.verified, total: citeStats.total },
+        trust: trustRef.current,
         parts: sectionTitles(program),
       });
       setSaving("saved");
     },
-    [doc, program, source, citeStats.verified, citeStats.total],
+    [doc, program, source],
   );
   const onSave = async () => {
     if (saving === "saved" && savedId) return;
@@ -321,11 +348,33 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   };
   // Saved apps keep their state and edits: autosave shortly after a change.
   const autosave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useRef<(() => void) | null>(null);
   const scheduleAutosave = useCallback(() => {
     if (!savedId) return;
     if (autosave.current) clearTimeout(autosave.current);
-    autosave.current = setTimeout(() => void persist(savedId), 800);
+    const run = () => {
+      autosave.current = null;
+      flush.current = null;
+      void persist(savedId);
+    };
+    flush.current = run;
+    autosave.current = setTimeout(run, 800);
   }, [savedId, persist]);
+  // Leaving the page (or the app) inside the 800 ms wait still saves the last tick.
+  useEffect(() => {
+    const now = () => {
+      if (autosave.current) clearTimeout(autosave.current);
+      flush.current?.();
+    };
+    const hidden = () => document.visibilityState === "hidden" && now();
+    window.addEventListener("pagehide", now);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", now);
+      document.removeEventListener("visibilitychange", hidden);
+      now();
+    };
+  }, []);
   useEffect(() => {
     if (phase.kind === "ready" && savedId && program) scheduleAutosave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -345,10 +394,23 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     // Tell the model which tab is open, so "add X here" lands in the right place.
     const raw = (appState.current["app:tab"] as { value?: unknown } | undefined)?.value;
     const tab = sectionTitleAt(program, Number(typeof raw === "string" ? JSON.parse(raw || "0") : (raw ?? 0)) || 0);
-    const r = await run(doc, { base: program, request: tab ? `${request} (The user is looking at the "${tab}" tab.)` : request });
+    const before = program;
+    const state = { ...appState.current };
+    const r = await run(doc, { base: before, request: tab ? `${request} (The user is looking at the "${tab}" tab.)` : request });
     if (r) {
       setChange("");
-      setToast(r.program === program ? { text: "Nothing changed. Try saying it another way.", info: true } : { text: `Changed in ${secs(r.ms)}. Your ticks and inputs were kept.` });
+      if (r.program === before) return setToast({ text: "Nothing changed. Try saying it another way.", info: true });
+      // Say what really happened to the reader's ticks and inputs.
+      const { lost, kept } = stateSurvival(before, r.program, state);
+      if (process.env.NODE_ENV !== "production") console.info("[manual-mode] edit kept", kept, "part(s) with state; reset:", lost);
+      const head = `Changed in ${secs(r.ms)}.`;
+      if (!lost.length) setToast({ text: kept ? `${head} Your ticks and inputs were kept.` : head });
+      else
+        setToast({
+          text: `${head} Reset by this change: ${lost.join(", ")}.${kept ? " Everything else was kept." : ""}`,
+          info: true,
+          long: true,
+        });
     }
   };
 
@@ -365,9 +427,15 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   // Toasts leave after 4 s.
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), toast.long ? 8000 : 4000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Parts the app left out because they can't render: one line for the developer, a count for the reader.
+  const onShape = useCallback((list: string[]) => {
+    setSkipped((prev) => (prev.join("|") === list.join("|") ? prev : list));
+    if (list.length && process.env.NODE_ENV !== "production") console.info(`[manual-mode] ${list.length} part(s) skipped (can't render):`, list.join(", "));
+  }, []);
 
   // ── what the app needs from the workspace ──
   const listed = rootSections(program);
@@ -381,7 +449,12 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       partsTotal: listed.length,
       streamingSection: streamingNew ? Math.max(0, writtenCount - 1) : null,
       sectionPages: citeStats.sectionPages,
-      revised,
+      revisedSections: revised.sections,
+      revisedParts: revised.parts,
+      focus,
+      spot,
+      onShape,
+      docKind: kind,
       railEl,
       tabsEl,
       openPage: (page: number) => setDrawer({ page }),
@@ -389,11 +462,14 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       goHome: onHome,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [streamingNew, listed.length, writtenCount, citeStats.sectionPages, revised, railEl, tabsEl, title, onHome],
+    [streamingNew, listed.length, writtenCount, citeStats.sectionPages, revised, focus, spot, onShape, kind, railEl, tabsEl, title, onHome],
   );
 
   const elapsed = startedAt ? Math.max(0, (building ? now : Date.now()) - startedAt) / 1000 : 0;
-  const realErrors = renderErrors.filter((e) => e.severity !== "warning");
+  useEffect(() => {
+    const real = renderErrors.filter((e) => e.severity !== "warning");
+    if (real.length && phase.kind === "ready" && process.env.NODE_ENV !== "production") console.info(`[manual-mode] render errors (the parts are left out of view):`, real.map((e) => e.message));
+  }, [renderErrors, phase.kind]);
   const failedNew = phase.kind === "error" && !phase.edit;
   const view: "build" | "app" | "compare" = chat && doc ? "compare" : phase.kind === "reading" || streamingNew || (failedNew && !program) || (failedNew && phase.why === "stopped") ? "build" : "app";
   const docName = doc?.name ?? (source.kind === "new" ? source.name : "");
@@ -498,12 +574,13 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                       </div>
                       <div className="mm-meta">
                         {doc.pageCount} pages, {KIND_WORD[kind] ?? "document"}
+                        {skipped.length ? <span className="mm-skipped">{`, ${skipped.length} part${skipped.length === 1 ? "" : "s"} skipped`}</span> : null}
                       </div>
                     </div>
                   </div>
                 ) : null}
                 <nav className="mm-contents__nav" ref={setRailEl} aria-label="Sections" />
-                <Trust verified={citeStats.verified} weak={citeStats.weak} />
+                <Trust verified={citeStats.verified} close={citeStats.close} weak={citeStats.weak} />
               </aside>
             ) : null}
             {view === "compare" && doc ? <ChatPanel doc={doc} kind={kind} onAsk={showRelevantPart} /> : null}
@@ -525,15 +602,6 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                   <div>
                     <div className="mm-callout__title">That didn’t come out right. Trying once more.</div>
                     The first answer couldn’t be used ({phase.retry}).
-                  </div>
-                </div>
-              ) : null}
-              {realErrors.length && phase.kind === "ready" ? (
-                <div className="mm-callout mm-callout--warning mm-stage__note" role="status">
-                  <Icon name="warn" className="mm-icon--lg mm-callout__icon" />
-                  <div>
-                    <div className="mm-callout__title">Part of this app couldn’t be shown</div>
-                    {realErrors.length} part{realErrors.length === 1 ? "" : "s"} didn’t render. Change it, or build again.
                   </div>
                 </div>
               ) : null}
@@ -569,7 +637,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                   {editing ? (
                     <div className="mm-change__note" role="status">
                       <span className="mm-status__beat" aria-hidden="true" />
-                      Changing your app, {Math.round(elapsed)} s. Your ticks and inputs are kept.
+                      Changing your app, {Math.round(elapsed)} s.
                     </div>
                   ) : phase.kind === "error" && phase.edit ? (
                     <div className="mm-change__note mm-change__note--error" role="alert">
@@ -587,9 +655,9 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
 
           {drawer && doc ? <SourceDrawer doc={doc} pdf={pdf} pdfUrl={pdfUrl} page={drawer.page} quote={drawer.quote} match={drawer.match} onPage={(n) => setDrawer({ page: n })} onClose={() => setDrawer(null)} /> : null}
           {toast ? (
-            <div className="mm-toast" role="status">
+            <div className={`mm-toast${toast.action ? " has-action" : ""}`} role="status">
               <Icon name={toast.info ? "info" : "check"} />
-              <span>{toast.text}</span>
+              <span>{toast.ready && skipped.length ? `${toast.text} ${skipped.length} part${skipped.length === 1 ? "" : "s"} skipped.` : toast.text}</span>
               {toast.action ? (
                 <button type="button" className="mm-btn mm-btn--sm" onClick={toast.action.run}>
                   {toast.action.label}
@@ -666,27 +734,37 @@ function ErrorNote({ phase, onRetry, onHome, canRetry }: { phase: Extract<Phase,
   );
 }
 
-/** "31 of 32 quotes found" with one segment per citation (unverified last). */
-function Trust({ verified, weak }: { verified: number; weak: number }) {
+/**
+ * "31 of 32 quotes found" with one segment per citation: word for word, close match, not found.
+ * The tick only shows when at least 80% were found; the colour follows the level.
+ */
+function Trust({ verified, close, weak }: { verified: number; close: number; weak: number }) {
   const total = verified + weak;
   if (!total) return null;
+  const share = verified / total;
+  const level = share >= 0.9 ? "high" : share >= 0.8 ? "good" : share >= 0.5 ? "low" : "poor";
   const n = Math.min(total, 48);
   const bad = weak ? Math.max(1, Math.round((weak / total) * n)) : 0;
+  const near = close ? Math.min(n - bad, Math.max(1, Math.round((close / total) * n))) : 0;
+  const exact = verified - close;
   return (
-    <div className="mm-trust">
+    <div className={`mm-trust mm-trust--${level}`}>
       <div className="mm-trust__line">
-        <Icon name="check" className="mm-icon--sm mm-icon--verified" />
+        <Icon name={share >= 0.8 ? "check" : "warn"} className={`mm-icon--sm${share >= 0.8 ? " mm-icon--verified" : ""}`} />
         {`${verified} of ${total} quotes found`}
       </div>
       <div className="mm-trust__meter" aria-hidden="true">
         {Array.from({ length: n }, (_, i) => (
-          <span key={i} className={i >= n - bad ? "is-unverified" : undefined} />
+          <span key={i} className={i >= n - bad ? "is-unverified" : i >= n - bad - near ? "is-close" : undefined} />
         ))}
       </div>
       <p>
+        {close ? `${exact} word for word, ${close} close ${close === 1 ? "match" : "matches"}. ` : ""}
         {weak
-          ? `Every item links to its page. The ${weak === 1 ? "one item" : `${weak} items`} the document doesn’t back ${weak === 1 ? "is" : "are"} greyed out.`
-          : "Every item links to its page, and every quote was found in the document."}
+          ? share >= 0.8
+            ? `The ${weak === 1 ? "one item" : `${weak} items`} the document doesn’t back ${weak === 1 ? "is" : "are"} greyed out.`
+            : `Many quotes aren’t in the document. Check items against their page before relying on them.`
+          : "Every item links to its page, and every quote is on it."}
       </p>
     </div>
   );

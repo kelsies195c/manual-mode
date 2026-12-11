@@ -4,7 +4,7 @@
 import { createLibrary, defineComponent, reactive } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { Cite } from "../components/blocks/Cite";
-import { CalloutView, DocReaderView, DocSearchView, ManualAppView, SectionView, TableView, TextView } from "../components/blocks/Layout";
+import { CalloutView, DocReaderView, DocSearchView, ManualAppView, SectionParts, SectionView, TableView, TextView } from "../components/blocks/Layout";
 import { TroubleshootTreeView } from "../components/blocks/Troubleshoot";
 import { StepWizardView } from "../components/blocks/StepWizard";
 import { ChecklistView } from "../components/blocks/Checklist";
@@ -88,8 +88,8 @@ const TroubleshootTree = defineComponent({
     fallbackPage: page.optional(),
     fallbackQuote: quote.optional(),
   }),
-  component: ({ props }) => (
-    <TroubleshootTreeView title={str(props.title)} problems={props.problems} fallback={props.fallback} fallbackPage={props.fallbackPage} fallbackQuote={props.fallbackQuote} />
+  component: ({ props, statementId }) => (
+    <TroubleshootTreeView title={str(props.title)} problems={props.problems} fallback={props.fallback} fallbackPage={props.fallbackPage} fallbackQuote={props.fallbackQuote} sid={statementId} />
   ),
 });
 
@@ -106,7 +106,7 @@ const StepWizard = defineComponent({
   name: "StepWizard",
   description: "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished.",
   props: z.object({ title: z.string(), steps: z.array(Step.ref), doneText: z.string().optional(), current: reactive(z.any()).optional() }),
-  component: ({ props }) => <StepWizardView title={str(props.title)} steps={props.steps} doneText={props.doneText} current={props.current} />,
+  component: ({ props, statementId }) => <StepWizardView title={str(props.title)} steps={props.steps} doneText={props.doneText} current={props.current} sid={statementId} />,
 });
 
 const CheckItem = defineComponent({
@@ -120,7 +120,7 @@ const Checklist = defineComponent({
   name: "Checklist",
   description: "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\").",
   props: z.object({ title: z.string(), items: z.array(CheckItem.ref), done: reactive(z.any()).optional() }),
-  component: ({ props }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} />,
+  component: ({ props, statementId }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} sid={statementId} />,
 });
 
 // ── Lookups ──
@@ -136,7 +136,7 @@ const CodeLookup = defineComponent({
   name: "CodeLookup",
   description: "Searchable list of error codes, status lights or symbols. Include every code the document lists.",
   props: z.object({ title: z.string(), codes: z.array(Code.ref), placeholder: z.string().optional() }),
-  component: ({ props }) => <CodeLookupView title={str(props.title)} codes={props.codes} placeholder={props.placeholder} />,
+  component: ({ props, statementId }) => <CodeLookupView title={str(props.title)} codes={props.codes} placeholder={props.placeholder} sid={statementId} />,
 });
 
 const Rule = defineComponent({
@@ -189,8 +189,8 @@ const Calculator = defineComponent({
     page,
     quote,
   }),
-  component: ({ props }) => (
-    <CalculatorView title={str(props.title)} inputs={props.inputs} formula={str(props.formula)} resultLabel={str(props.resultLabel)} unit={props.unit} page={props.page} quote={props.quote} />
+  component: ({ props, statementId }) => (
+    <CalculatorView title={str(props.title)} inputs={props.inputs} formula={str(props.formula)} resultLabel={str(props.resultLabel)} unit={props.unit} page={props.page} quote={props.quote} sid={statementId} />
   ),
 });
 
@@ -224,7 +224,7 @@ const FormWizard = defineComponent({
   name: "FormWizard",
   description: "A form the document asks the user to fill (a claim, a request, a registration): fields with the document's limits, then a review with the summary and the FormRules that apply.",
   props: z.object({ title: z.string(), fields: z.array(Field.ref), rules: z.array(FormRule.ref).optional(), submitLabel: z.string().optional() }),
-  component: ({ props }) => <FormWizardView title={str(props.title)} fields={props.fields} rules={props.rules} submitLabel={props.submitLabel} />,
+  component: ({ props, statementId }) => <FormWizardView title={str(props.title)} fields={props.fields} rules={props.rules} submitLabel={props.submitLabel} sid={statementId} />,
 });
 
 // ── Games ──
@@ -247,9 +247,22 @@ const TurnTracker = defineComponent({
     endCondition: z.string().optional(),
     endPage: page.optional(),
     endQuote: quote.optional(),
+    maxRounds: z.number().optional().describe("the last round when the rules fix the game length (e.g. 6 for \"the game ends after round 6\"); the tracker stops there and shows game over"),
+    rotateFirst: z.boolean().optional().describe("true when the rules pass the first player (start player, first captain) on to the next player each round"),
   }),
-  component: ({ props }) => (
-    <TurnTrackerView title={str(props.title)} phases={props.phases} minPlayers={props.minPlayers} maxPlayers={props.maxPlayers} endCondition={props.endCondition} endPage={props.endPage} endQuote={props.endQuote} />
+  component: ({ props, statementId }) => (
+    <TurnTrackerView
+      title={str(props.title)}
+      phases={props.phases}
+      minPlayers={props.minPlayers}
+      maxPlayers={props.maxPlayers}
+      endCondition={props.endCondition}
+      endPage={props.endPage}
+      endQuote={props.endQuote}
+      maxRounds={props.maxRounds}
+      rotateFirst={props.rotateFirst}
+      sid={statementId}
+    />
   ),
 });
 
@@ -290,9 +303,9 @@ const Section = defineComponent({
   name: "Section",
   description: "One tab of the app (e.g. \"Fix a problem\", \"Descale\", \"Daily use\"). title is 1-3 words. intro = optional one-line description.",
   props: z.object({ title: z.string(), children: z.array(z.union(blockRefs)), intro: z.string().optional() }),
-  component: ({ props, renderNode }) => (
-    <SectionView title={str(props.title)} intro={props.intro}>
-      {renderNode(props.children)}
+  component: ({ props, renderNode, statementId }) => (
+    <SectionView title={str(props.title)} intro={props.intro} sid={statementId}>
+      <SectionParts parts={Array.isArray(props.children) ? props.children : []} render={renderNode} />
     </SectionView>
   ),
 });
@@ -307,12 +320,9 @@ const ManualApp = defineComponent({
     docKind: z.enum(["manual", "procedure", "rulebook", "other"]),
     sections: z.array(Section.ref),
   }),
-  component: ({ props, renderNode }) => {
-    const sections = (Array.isArray(props.sections) ? props.sections : [])
-      .filter((s) => !!s && typeof s === "object")
-      .map((s) => ({ title: str((s as { props?: { title?: unknown } }).props?.title), node: s }));
-    return <ManualAppView title={str(props.title)} subtitle={str(props.subtitle)} docKind={str(props.docKind)} sections={sections} renderSection={(n) => renderNode(n)} />;
-  },
+  component: ({ props, renderNode }) => (
+    <ManualAppView title={str(props.title)} subtitle={str(props.subtitle)} docKind={str(props.docKind)} sections={props.sections} renderSection={(n) => renderNode(n)} />
+  ),
 });
 
 export const library = createLibrary({

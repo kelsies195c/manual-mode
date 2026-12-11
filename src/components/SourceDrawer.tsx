@@ -53,9 +53,14 @@ export function SourceDrawer({
   const [zoom, setZoom] = useState(1);
   const info = doc.pages.find((p) => p.n === page);
   const ok = !!match && (match.status === "verified" || match.status === "moved");
+  const closeMatch = ok && match.level === "close";
   const found = ok && match.page === page;
-  const ranges: [number, number][] = found ? (match.parts ?? [[match.start, match.end]]) : [];
+  // Not found: the passage on this page that shares the most words with the quote, outlined.
+  const near = !ok && match?.nearest && match.nearest.page === page ? match.nearest : null;
+  const ranges: [number, number][] = found ? (match.parts ?? [[match.start, match.end]]) : near ? [[near.start, near.end]] : [];
   const boxes = info ? lineBoxes(ranges.flatMap(([a, b]) => boxesFor(info, a, b))) : [];
+  // What the page itself says, shown next to the quote when the wording differs.
+  const pageWords = (closeMatch && found) || near ? passage(info?.text ?? "", ranges) : null;
 
   // Focus in, Escape out, Tab stays inside, focus goes back to the chip on close.
   useEffect(() => {
@@ -106,15 +111,24 @@ export function SourceDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawn, boxes.length]);
 
-  const status = !match
+  const status: { ok: boolean; close?: boolean; text: string; detail: string } | null = !match
     ? null
-    : match.status === "verified"
-      ? { ok: true, text: `Quote found on page ${page}`, detail: match.parts ? "Found sentence by sentence." : match.fuzzy ? "Found, with small differences in wording." : "Found word for word." }
-      : match.status === "moved"
-        ? { ok: true, text: `Quote found on page ${match.page}`, detail: `The app cited page ${match.cited}; the words are on page ${match.page}.` }
-        : match.status === "missing"
-          ? { ok: false, text: "No quote to check", detail: "This item gives a page but no quote, so it can’t be checked. Treat it with care." }
-          : { ok: false, text: `Quote not found on page ${match.cited ?? page}`, detail: "Nothing in the document matches. The item stays in the app, greyed out, so you know not to rely on it." };
+    : ok && closeMatch
+      ? {
+          ok: true,
+          close: true,
+          text: `Close match on page ${match.page}`,
+          detail: match.status === "moved" ? `The app cited page ${match.cited}; the closest wording is on page ${match.page}, highlighted.` : "The page says it in slightly different words, highlighted above.",
+        }
+      : match.status === "verified"
+        ? { ok: true, text: `Word for word on page ${page}`, detail: match.parts ? "Every sentence is on the page as quoted." : "The quote is on the page exactly as written." }
+        : match.status === "moved"
+          ? { ok: true, text: `Word for word on page ${match.page}`, detail: `The app cited page ${match.cited}; the words are on page ${match.page}.` }
+          : match.status === "missing"
+            ? { ok: false, text: "No quote to check", detail: "This item gives a page but no quote, so it can’t be checked. Treat it with care." }
+            : near
+              ? { ok: false, text: `Not in the document as quoted`, detail: "The closest passage on this page is outlined. Check it before you rely on this item." }
+              : { ok: false, text: `Not in the document`, detail: `Page ${match.cited ?? page} doesn’t say this. The item stays in the app, greyed out, so you know to check it.` };
 
   const zi = ZOOMS.indexOf(zoom);
   return (
@@ -155,7 +169,7 @@ export function SourceDrawer({
               ? boxes.map((b, i) => (
                   <span
                     key={`${page}-${i}`}
-                    className="mm-hl"
+                    className={`mm-hl${near ? " mm-hl--near" : ""}`}
                     style={{
                       ["--x" as string]: `${(b.x / info.width) * 100 - 0.4}%`,
                       ["--y" as string]: `${(b.y / info.height) * 100 - 0.2}%`,
@@ -170,12 +184,25 @@ export function SourceDrawer({
         </div>
         <footer className="mm-drawer__foot">
           {status ? (
-            <div className={`mm-drawer__status${status.ok ? "" : " is-unverified"}`}>
-              <Icon name={status.ok ? "check" : "x"} />
+            <div className={`mm-drawer__status${status.ok ? "" : " is-unverified"}${status.close ? " is-close" : ""}`}>
+              {status.close ? <span className="mm-drawer__approx" aria-hidden="true">≈</span> : <Icon name={status.ok ? "check" : "x"} />}
               {status.text}
             </div>
           ) : null}
-          {quote ? <blockquote className={`mm-drawer__quote${ok ? "" : " is-unverified"}`}>{quote}</blockquote> : null}
+          {quote && pageWords ? (
+            <dl className="mm-drawer__compare">
+              <div>
+                <dt>The app quoted</dt>
+                <dd className={`mm-drawer__quote${ok ? "" : " is-unverified"}`}>{quote}</dd>
+              </div>
+              <div>
+                <dt>{near ? "Closest on this page" : "The page says"}</dt>
+                <dd className="mm-drawer__quote mm-drawer__quote--page">{pageWords}</dd>
+              </div>
+            </dl>
+          ) : quote ? (
+            <blockquote className={`mm-drawer__quote${ok ? "" : " is-unverified"}`}>{quote}</blockquote>
+          ) : null}
           <div className="mm-drawer__nav">
             <span className="mm-meta">{status ? status.detail : `${doc.name}, page ${page}`}</span>
             {pdfUrl ? (
@@ -189,4 +216,15 @@ export function SourceDrawer({
       </aside>
     </>
   );
+}
+
+/** The page's own words for the highlighted ranges, on one line, cut to a readable length. */
+function passage(text: string, ranges: [number, number][]): string | null {
+  if (!ranges.length) return null;
+  const words = ranges
+    .map(([a, b]) => text.slice(a, b))
+    .join(" … ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return words.length > 360 ? `${words.slice(0, 357).trimEnd()}…` : words || null;
 }

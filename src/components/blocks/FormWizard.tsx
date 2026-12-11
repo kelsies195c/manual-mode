@@ -4,12 +4,14 @@
 
 import { useId, useState } from "react";
 import { tryEvaluate, type Value } from "@/lib/expr";
-import { keyOf, usePersisted } from "@/lib/persist";
+import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { numOr, strings, subs, text } from "@/lib/sub";
 import { useCite, useDoc } from "@/lib/doc-context";
 import { useEnter } from "@/lib/app-chrome";
 import type { DocData } from "@/lib/pdf";
 import type { Matcher } from "@/lib/verify";
+import { devNote, formatAmount, unitLeads } from "@/lib/format";
+import { useEffect } from "react";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites, useWeak } from "./Cite";
 
@@ -32,19 +34,13 @@ interface RuleP {
 }
 
 const varName = (v: unknown) => text(v).replace(/[^\w]/g, "_");
-const CURRENCY = /^(\$|€|£|¥|usd|eur|gbp|chf|try|₺)$/i;
-const money = (unit: string) => CURRENCY.test(unit.trim());
-const fmt = (n: number, unit: string) => {
-  const s = n.toLocaleString("en-US", { minimumFractionDigits: money(unit) && !Number.isInteger(n) ? 2 : 0, maximumFractionDigits: 2 });
-  if (!unit) return s;
-  return /^[$€£¥₺]$/.test(unit) ? `${unit}${s}` : `${s} ${unit}`;
-};
+const fmt = (n: number, unit: string) => formatAmount(n, unit);
 
-export function FormWizardView({ title, fields, rules, submitLabel }: { title: string; fields: unknown; rules?: unknown; submitLabel?: string }) {
+export function FormWizardView({ title, fields, rules, submitLabel, sid }: { title: string; fields: unknown; rules?: unknown; submitLabel?: string; sid?: string }) {
   const list = subs<FieldP>(fields);
   const ruleList = subs<RuleP>(rules);
   const enter = useEnter();
-  const [state, setState] = usePersisted<{ values: Record<string, string>; review: boolean }>(keyOf("form", title), undefined, { values: {}, review: false });
+  const [state, setState] = usePersisted<{ values: Record<string, string>; review: boolean }>(keysOf("form", title, sid), undefined, { values: {}, review: false });
   const [copied, setCopied] = useState(false);
   const values = state.values;
   const { doc, matcher } = useDoc();
@@ -68,7 +64,11 @@ export function FormWizardView({ title, fields, rules, submitLabel }: { title: s
 
   const summary = [
     title,
-    ...list.map((f) => `${text(f.label)}: ${values[varName(f.name)] || "—"}${text(f.unit) ? ` ${text(f.unit)}` : ""}${overLimit(f) ? ` (over the limit of ${limitOf(f)})` : ""}`),
+    ...list.map((f) => {
+      const v = values[varName(f.name)];
+      const shown = !v ? "—" : text(f.kind) === "number" && !Number.isNaN(Number(v)) ? fmt(Number(v), text(f.unit)) : text(f.kind) === "yesno" ? (v === "yes" ? "Yes" : "No") : v;
+      return `${text(f.label)}: ${shown}${overLimit(f) ? ` (over the ${fmt(limitOf(f) as number, text(f.unit))} limit)` : ""}`;
+    }),
     ...triggered.map((r) => `• ${text(r.message)} (p. ${text(r.page)})`),
   ].join("\n");
 
@@ -207,7 +207,7 @@ function LimitRow({ f, value, max, onChange }: { f: FieldP; value: string; max: 
   const v = value === "" ? null : Number(value);
   const over = v != null && v > max;
   const fill = v == null ? 0 : Math.min(100, Math.round((v / max) * 100));
-  const lead = /^[$€£¥₺]$/.test(unit);
+  const lead = unitLeads(unit);
   return (
     <div className={`mm-limit${over ? " is-over" : ""}${weak ? " is-unverified" : ""}`}>
       <label className="mm-limit__name" htmlFor={id}>
@@ -246,10 +246,14 @@ function FormField({ f, value, onChange }: { f: FieldP; value: string; onChange:
   const kind = text(f.kind) || "text";
   const unit = text(f.unit);
   const { raw: rawMax } = fieldLimit(f, doc, matcher);
-  const weak = cite.weak || rawMax != null;
+  // A limit the cited page doesn't show is not applied; that is the app's check, not the reader's news.
+  useEffect(() => {
+    if (rawMax != null) devNote(`Field "${text(f.label)}": max ${rawMax} is not on the cited page, so it is not applied`);
+  }, [rawMax, f.label]);
+  const weak = cite.weak;
   const help = text(f.help);
   const opts = strings(f.options);
-  const lead = /^[$€£¥₺]$/.test(unit);
+  const lead = unitLeads(unit);
   return (
     <div className={`mm-field${weak ? " is-unverified" : ""}${kind === "text" || (kind === "select" && opts.length > 4) ? " mm-field--wide" : ""}`}>
       <div className="mm-field__head">
@@ -301,7 +305,6 @@ function FormField({ f, value, onChange }: { f: FieldP; value: string; onChange:
           {help}
         </p>
       ) : null}
-      {rawMax != null ? <p className="mm-field__hint mm-field__unbacked">The limit {rawMax} isn’t on the cited page, so the app doesn’t apply it.</p> : null}
     </div>
   );
 }

@@ -82,7 +82,7 @@
       "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names. quote = the table row or sentence that holds this rule's threshold (a row like \"Level 2  400 mL  Weekly\"), never the table's header row."
     },
     "TurnTracker": {
-      "signature": "TurnTracker(title: string, phases: Phase[], minPlayers?: number, maxPlayers?: number, endCondition?: string, endPage?: number, endQuote?: string)",
+      "signature": "TurnTracker(title: string, phases: Phase[], minPlayers?: number, maxPlayers?: number, endCondition?: string, endPage?: number, endQuote?: string, maxRounds?: number, rotateFirst?: boolean)",
       "description": "For games: players, round counter and the phases of a turn, stepped one at a time. minPlayers/maxPlayers from the rules. endCondition = how the game ends, with its page/quote."
     },
     "Phase": {
@@ -928,6 +928,12 @@
           },
           "endQuote": {
             "type": "string"
+          },
+          "maxRounds": {
+            "type": "number"
+          },
+          "rotateFirst": {
+            "type": "boolean"
           }
         },
         "required": [
