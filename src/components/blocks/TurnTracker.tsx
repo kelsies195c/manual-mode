@@ -3,13 +3,14 @@
 // the rules it is given: it stops after the last round, and the first player moves on each round
 // when the rules say so. The number of players drives the setup tables (no model call).
 
-import { useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { keysOf, usePersisted } from "@/lib/persist";
 import { numOr, subs, text } from "@/lib/sub";
 import { useEnter } from "@/lib/app-chrome";
 import { Icon } from "../Icon";
 import { Cite, CiteLine, RegisterCites, useWeak } from "./Cite";
 import { usePlayerCount } from "./Players";
+import { findTab, TabsContext } from "./Layout";
 
 interface PhaseP {
   name?: unknown;
@@ -80,7 +81,7 @@ export function TurnTrackerView({
   const ruleText = [text(endCondition), text(endQuote), ...list.flatMap((p) => [text(p.detail), text(p.quote)])].join(" ");
   const rotate = typeof rotateFirst === "boolean" ? rotateFirst : firstRotates(ruleText);
   const [t, setT] = usePersisted<Turns>(keysOf("turns", title, sid), undefined, { players: [], current: 0, phase: 0, round: 1 });
-  const [, setCount] = usePlayerCount();
+  const [setupFor, setCount] = usePlayerCount();
   const [name, setName] = useState("");
   const players = t.players;
   const n = Math.max(1, players.length);
@@ -109,6 +110,9 @@ export function TurnTrackerView({
   };
   const restart = () => setT({ players, current: 0, phase: 0, round: 1, first: 0, over: false });
   const needed = Math.max(1, min) - players.length;
+  // "Go to final scoring" opens the tab that scores the game, when there is one.
+  const tabs = useContext(TabsContext);
+  const scoreTab = tabs ? findTab(tabs.titles, /\bscor(e|es|ing)\b|\bfinal\b|\bpoints\b/i) : -1;
   const pills = Math.max(t.round, limit ?? 1);
 
   return (
@@ -187,7 +191,15 @@ export function TurnTrackerView({
             <Icon name="plus" />
             Add player
           </button>
-          <span className="mm-meta">{needed > 0 ? `Add ${needed} more to start.` : players.length ? "Ready. Add more or start below." : ""}</span>
+          <span className="mm-meta">
+            {setupFor > players.length && setupFor <= max
+              ? `Setup is for ${setupFor} players: add ${setupFor - players.length} more.`
+              : needed > 0
+                ? `Add ${needed} more to start.`
+                : players.length
+                  ? "Ready. Add more or start below."
+                  : ""}
+          </span>
         </form>
       ) : null}
 
@@ -203,7 +215,16 @@ export function TurnTrackerView({
         {started && over ? (
           <>
             <span className="mm-turns__who mm-turns__over" aria-live="polite">
-              <strong>Game over after round {t.round}.</strong> {limit && text(endCondition) ? "Go to final scoring." : text(endCondition) || "Go to final scoring."}
+              <strong>Game over after round {t.round}.</strong>{" "}
+              {scoreTab >= 0 && tabs ? (
+                <button type="button" className="mm-linkbtn" onClick={() => tabs.open(scoreTab)}>
+                  Go to final scoring
+                </button>
+              ) : limit && text(endCondition) ? (
+                "Go to final scoring."
+              ) : (
+                text(endCondition) || "Go to final scoring."
+              )}
             </span>
             <span className="mm-row">
               <button type="button" className="mm-btn mm-btn--primary mm-btn--lg" onClick={restart}>

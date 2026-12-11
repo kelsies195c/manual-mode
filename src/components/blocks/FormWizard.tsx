@@ -1,6 +1,8 @@
 "use client";
 // FormWizard: fill the fields (limits from the document, each amount drawn against its cap), then
-// review a summary with the document's rules applied, set as a route of who has to act.
+// review a summary with the document's rules applied, set as a route of who has to act. A rule
+// that caps an amount says by how much the entry is over and what is paid; the review lists only
+// the rules that apply, and adds up the money fields when there are several.
 
 import { useId, useState } from "react";
 import { tryEvaluate, type Value } from "@/lib/expr";
@@ -10,7 +12,7 @@ import { useCite, useDoc } from "@/lib/doc-context";
 import { useEnter } from "@/lib/app-chrome";
 import type { DocData } from "@/lib/pdf";
 import type { Matcher } from "@/lib/verify";
-import { devNote, formatAmount, unitLeads } from "@/lib/format";
+import { devNote, formatAmount, isMoney, unitLeads } from "@/lib/format";
 import { useEffect } from "react";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites, useWeak } from "./Cite";
@@ -31,10 +33,33 @@ interface RuleP {
   message?: unknown;
   page?: unknown;
   quote?: unknown;
+  capOf?: unknown;
 }
 
 const varName = (v: unknown) => text(v).replace(/[^\w]/g, "_");
 const fmt = (n: number, unit: string) => formatAmount(n, unit);
+const CAP_WORDS = /\b(cap|caps|capped|limit|limits|max|maximum|up to|not exceed|ceiling|allowance)\b/i;
+
+interface Cap {
+  field: FieldP;
+  name: string;
+  limit: number;
+}
+
+/** The field a rule caps and the cap: `capOf` when given, else a "field > N" in a rule that talks about a cap. */
+function capOf(r: RuleP, fields: FieldP[]): Cap | null {
+  const named = varName(r.capOf);
+  if (!named && !CAP_WORDS.test(text(r.message))) return null;
+  for (const m of text(r.when).matchAll(/\b([A-Za-z_]\w*)\s*>=?\s*(\d+(?:\.\d+)?)/g)) {
+    if (named && m[1] !== named) continue;
+    const field = fields.find((f) => varName(f.name) === m[1] && text(f.kind) === "number");
+    if (field) return { field, name: m[1], limit: Number(m[2]) };
+  }
+  return null;
+}
+
+/** "$20 over the $100 cap, reimbursed $100" */
+const overText = (v: number, limit: number, unit: string) => `${fmt(v - limit, unit)} over the ${fmt(limit, unit)} cap, ${isMoney(unit) ? "reimbursed" : "counted"} ${fmt(limit, unit)}`;
 
 export function FormWizardView({ title, fields, rules, submitLabel, sid }: { title: string; fields: unknown; rules?: unknown; submitLabel?: string; sid?: string }) {
   const list = subs<FieldP>(fields);
@@ -58,6 +83,23 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
     return max != null && typeof v === "number" && v > max;
   };
   const triggered = ruleList.filter((r) => tryEvaluate(text(r.when), vars).value === true);
+  // Cap rules: over (fired), within (everything else in the rule holds, the amount is under), or neither.
+  const caps = new Map<RuleP, Cap>();
+  for (const r of ruleList) {
+    const c = capOf(r, list);
+    if (c) caps.set(r, c);
+  }
+  const within = ruleList.filter((r) => {
+    const c = caps.get(r);
+    const v = c ? vars[c.name] : null;
+    return !!c && !triggered.includes(r) && typeof v === "number" && tryEvaluate(text(r.when), { ...vars, [c.name]: c.limit + 1e9 }).value === true;
+  });
+  /** The cap that fired on this field, if any (the lowest one when several did). */
+  const overCap = (f: FieldP): Cap | null => {
+    const fired = triggered.map((r) => caps.get(r)).filter((c): c is Cap => !!c && c.field === f);
+    return fired.sort((a, b) => a.limit - b.limit)[0] ?? null;
+  };
+  const totals = moneyTotals(list, vars, overCap);
   const missing = list.filter((f) => !values[varName(f.name)]);
   const filled = list.length - missing.length;
   const setValue = (f: FieldP, v: string) => setState((s) => ({ ...s, values: { ...s.values, [varName(f.name)]: v } }));
@@ -67,8 +109,11 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
     ...list.map((f) => {
       const v = values[varName(f.name)];
       const shown = !v ? "—" : text(f.kind) === "number" && !Number.isNaN(Number(v)) ? fmt(Number(v), text(f.unit)) : text(f.kind) === "yesno" ? (v === "yes" ? "Yes" : "No") : v;
-      return `${text(f.label)}: ${shown}${overLimit(f) ? ` (over the ${fmt(limitOf(f) as number, text(f.unit))} limit)` : ""}`;
+      const cap = overCap(f);
+      const n = vars[varName(f.name)];
+      return `${text(f.label)}: ${shown}${overLimit(f) ? ` (over the ${fmt(limitOf(f) as number, text(f.unit))} limit)` : cap && typeof n === "number" ? ` (${overText(n, cap.limit, text(f.unit))})` : ""}`;
     }),
+    ...(totals ? [`Amounts add up to ${fmt(totals.claimed, totals.unit)}${totals.paid !== totals.claimed ? `, reimbursed ${fmt(totals.paid, totals.unit)}` : ""}`] : []),
     ...triggered.map((r) => `• ${text(r.message)} (p. ${text(r.page)})`),
   ].join("\n");
 
@@ -124,15 +169,20 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
                   </div>
                 ) : (
                   <div key={ri} className="mm-form__grid">
-                    {run.fields.map((f, i) => (
-                      <FormField key={i} f={f} value={values[varName(f.name)] ?? ""} onChange={(v) => setValue(f, v)} />
-                    ))}
+                    {run.fields.map((f, i) => {
+                      const cap = overCap(f);
+                      const v = vars[varName(f.name)];
+                      return <FormField key={i} f={f} value={values[varName(f.name)] ?? ""} onChange={(v) => setValue(f, v)} over={cap && typeof v === "number" ? overText(v, cap.limit, text(f.unit)) : ""} />;
+                    })}
                   </div>
                 ),
               )}
             </div>
             <div className="mm-form__foot">
-              <span className="mm-meta">{missing.length ? `${missing.length} still empty` : "All filled in"}</span>
+              <span className="mm-meta">
+                {missing.length ? `${missing.length} still empty` : "All filled in"}
+                {totals ? `. Amounts add up to ${fmt(totals.claimed, totals.unit)}` : ""}
+              </span>
               <button type="submit" className="mm-btn mm-btn--primary mm-btn--lg">
                 {submitLabel || "Review"}
                 <Icon name="right" />
@@ -146,25 +196,59 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
                 {list.map((f, i) => {
                   const v = values[varName(f.name)];
                   const unit = text(f.unit);
+                  const cap = overCap(f);
+                  const n = vars[varName(f.name)];
                   return (
-                    <div key={i} className={overLimit(f) ? "is-over" : !v ? "is-empty" : ""}>
+                    <div key={i} className={overLimit(f) || cap ? "is-over" : !v ? "is-empty" : ""}>
                       <dt>{text(f.label)}</dt>
                       <dd>
                         {v ? (text(f.kind) === "number" ? fmt(Number(v), unit) : text(f.kind) === "yesno" ? (v === "yes" ? "Yes" : "No") : v) : "Not filled in"}
-                        {overLimit(f) ? <span className="mm-tag mm-tag--warning">Over the {fmt(limitOf(f) as number, unit)} limit</span> : null}
+                        {overLimit(f) ? (
+                          <span className="mm-tag mm-tag--warning">Over the {fmt(limitOf(f) as number, unit)} limit</span>
+                        ) : cap && typeof n === "number" ? (
+                          <span className="mm-tag mm-tag--warning">{overText(n, cap.limit, unit)}</span>
+                        ) : null}
                       </dd>
                     </div>
                   );
                 })}
               </dl>
+              {totals ? <Totals t={totals} /> : null}
               {ruleList.length ? (
                 <div className="mm-stack mm-stack--sm">
                   <h4 className="mm-label">What applies to this {title.toLowerCase().includes("claim") ? "claim" : "form"}</h4>
-                  <ol className="mm-route mm-panel mm-panel--pad">
-                    {[...triggered, ...ruleList.filter((r) => !triggered.includes(r))].map((r, i) => (
-                      <RouteStep key={i} r={r} n={i + 1} on={triggered.includes(r)} />
-                    ))}
-                  </ol>
+                  {triggered.length || within.length ? (
+                    <ol className="mm-route mm-panel mm-panel--pad">
+                      {[...triggered, ...within].map((r, i) => {
+                        const c = caps.get(r);
+                        const v = c ? vars[c.name] : null;
+                        const unit = c ? text(c.field.unit) : "";
+                        const why =
+                          c && typeof v === "number"
+                            ? triggered.includes(r)
+                              ? `${text(c.field.label)}: ${overText(v, c.limit, unit)}.`
+                              : `${text(c.field.label)}: ${fmt(v, unit)}, within the ${fmt(c.limit, unit)} cap.`
+                            : "Applies to what you entered.";
+                        return <RouteStep key={i} r={r} n={i + 1} on why={why} over={triggered.includes(r) && !!c} />;
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="mm-field__hint">None of the document’s rules apply to what you entered.</p>
+                  )}
+                  {ruleList.length > triggered.length + within.length ? (
+                    <details className="mm-route__rest">
+                      <summary>
+                        {ruleList.length - triggered.length - within.length} other {ruleList.length - triggered.length - within.length === 1 ? "rule doesn’t" : "rules don’t"} apply to what you entered
+                      </summary>
+                      <ol className="mm-route mm-panel mm-panel--pad">
+                        {ruleList
+                          .filter((r) => !triggered.includes(r) && !within.includes(r))
+                          .map((r, i) => (
+                            <RouteStep key={i} r={r} n={i + 1} on={false} why="Doesn’t apply to what you entered." />
+                          ))}
+                      </ol>
+                    </details>
+                  ) : null}
                 </div>
               ) : null}
               {missing.length ? (
@@ -236,7 +320,7 @@ function LimitRow({ f, value, max, onChange }: { f: FieldP; value: string; max: 
   );
 }
 
-function FormField({ f, value, onChange }: { f: FieldP; value: string; onChange: (v: string) => void }) {
+function FormField({ f, value, onChange, over }: { f: FieldP; value: string; onChange: (v: string) => void; over?: string }) {
   const id = useId();
   // A field is a question, not a claim: it only shows a citation when it quotes the document.
   const quote = text(f.quote);
@@ -300,6 +384,12 @@ function FormField({ f, value, onChange }: { f: FieldP; value: string; onChange:
           {unit && !lead && kind === "number" ? <span className="mm-affix__unit">{unit}</span> : null}
         </span>
       )}
+      {over ? (
+        <p className="mm-field__over" role="status">
+          <Icon name="warn" className="mm-icon--sm" />
+          {over}
+        </p>
+      ) : null}
       {help ? (
         <p id={`${id}-help`} className="mm-field__hint">
           {help}
@@ -309,15 +399,15 @@ function FormField({ f, value, onChange }: { f: FieldP; value: string; onChange:
   );
 }
 
-function RouteStep({ r, n, on }: { r: RuleP; n: number; on: boolean }) {
+function RouteStep({ r, n, on, why, over }: { r: RuleP; n: number; on: boolean; why: string; over?: boolean }) {
   const weak = useWeak(r.page, r.quote);
   return (
-    <li className={`mm-route__step${on ? "" : " is-skipped"}${weak ? " is-unverified" : ""}`}>
+    <li className={`mm-route__step${on ? "" : " is-skipped"}${over ? " is-over" : ""}${weak ? " is-unverified" : ""}`}>
       <span className="mm-route__pin">{on ? n : "–"}</span>
       <div className="mm-stack mm-stack--sm">
         <div className="mm-route__who">{text(r.message)}</div>
         <div className="mm-route__why">
-          {on ? "Applies to what you entered." : "Doesn’t apply to what you entered."} <Cite page={r.page} quote={r.quote} register={false} />
+          {why} <Cite page={r.page} quote={r.quote} register={false} />
         </div>
       </div>
     </li>
@@ -332,4 +422,99 @@ function fieldLimit(f: FieldP, doc: DocData | null, matcher: Matcher): { max: nu
   const pageText = doc?.pages.find((p) => p.n === (m.page ?? m.cited))?.text.replace(/,(?=\d{3})/g, "") ?? "";
   const ok = m.status !== "not-found" && new RegExp(`(^|[^\\d.])${String(raw).replace(".", "\\.")}(?![\\d])`).test(pageText);
   return { max: ok ? raw : null, raw: ok ? null : raw };
+}
+
+interface TotalLine {
+  label: string;
+  amount: number;
+  times: { n: number; word: string } | null;
+  claimed: number;
+  paid: number;
+}
+interface TotalsT {
+  lines: TotalLine[];
+  claimed: number;
+  paid: number;
+  unit: string;
+  /** a "total" the reader typed, when it differs from the sum */
+  typed: { label: string; value: number } | null;
+}
+
+const isTotal = (f: FieldP) => /\btotal\b/i.test(`${text(f.label)} ${text(f.name)}`);
+
+/**
+ * When the form asks for more than one amount of money, add them up: an amount "per night" or
+ * "per day" times the number of nights or days the form asks for, an amount over its cap counted
+ * at the cap. A "total" field the reader typed is compared, not added.
+ */
+function moneyTotals(fields: FieldP[], vars: Record<string, Value | null>, overCap: (f: FieldP) => Cap | null): TotalsT | null {
+  const money = fields.filter((f) => text(f.kind) === "number" && isMoney(text(f.unit)) && !isTotal(f));
+  if (money.length < 2) return null;
+  const counts = fields.filter((f) => text(f.kind) === "number" && !isMoney(text(f.unit)));
+  const countFor = (label: string) => {
+    const per = label.match(/\bper\s+(night|day)\b/i)?.[1]?.toLowerCase();
+    if (!per) return null;
+    const re = per === "night" ? /\b(nights?|overnight|stays?)\b/i : /\bdays?\b/i;
+    const f = counts.find((c) => re.test(`${text(c.label)} ${text(c.name)}`) && !/\b(since|after|before|late|ago)\b/i.test(text(c.label)));
+    const n = f ? vars[varName(f.name)] : null;
+    return typeof n === "number" ? { n, word: n === 1 ? per : `${per}s` } : null;
+  };
+  const lines: TotalLine[] = [];
+  for (const f of money) {
+    const v = vars[varName(f.name)];
+    if (typeof v !== "number") continue;
+    const times = countFor(text(f.label));
+    const k = times?.n ?? 1;
+    const cap = overCap(f);
+    lines.push({ label: text(f.label), amount: v, times, claimed: v * k, paid: Math.min(v, cap ? cap.limit : v) * k });
+  }
+  if (lines.length < 2) return null;
+  const claimed = lines.reduce((a, l) => a + l.claimed, 0);
+  const paid = lines.reduce((a, l) => a + l.paid, 0);
+  const totalField = fields.find((f) => text(f.kind) === "number" && isTotal(f));
+  const typedV = totalField ? vars[varName(totalField.name)] : null;
+  const typed = totalField && typeof typedV === "number" && Math.abs(typedV - claimed) > 0.005 ? { label: text(totalField.label), value: typedV } : null;
+  return { lines, claimed, paid, unit: text(money[0].unit), typed };
+}
+
+function Totals({ t }: { t: TotalsT }) {
+  const capped = t.paid !== t.claimed;
+  return (
+    <div className="mm-totals mm-panel" role="group" aria-label="Amounts added up">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Amount</th>
+            <th scope="col">Entered</th>
+            {capped ? <th scope="col">Reimbursed</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {t.lines.map((l, i) => (
+            <tr key={i}>
+              <th scope="row">
+                {l.label}
+                {l.times ? <small>{` ${fmt(l.amount, t.unit)} × ${l.times.n} ${l.times.word}`}</small> : null}
+              </th>
+              <td>{fmt(l.claimed, t.unit)}</td>
+              {capped ? <td className={l.paid !== l.claimed ? "is-capped" : undefined}>{fmt(l.paid, t.unit)}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Adds up to</th>
+            <td>{fmt(t.claimed, t.unit)}</td>
+            {capped ? <td>{fmt(t.paid, t.unit)}</td> : null}
+          </tr>
+        </tfoot>
+      </table>
+      {t.typed ? (
+        <p className="mm-totals__note">
+          <Icon name="info" className="mm-icon--sm" />
+          {`You entered ${fmt(t.typed.value, t.unit)} as “${t.typed.label}”; the amounts above add up to ${fmt(t.claimed, t.unit)}.`}
+        </p>
+      ) : null}
+    </div>
+  );
 }

@@ -231,6 +231,9 @@ export function RuleLookupView({ title, rules, placeholder }: { title: string; r
 
 function RuleRow({ r, top }: { r: RuleP; top: boolean }) {
   const weak = useWeak(r.page, r.quote);
+  // An answer that already is the document's sentence isn't repeated as its quote: the chip is enough.
+  const q = normalizeQuote(text(r.quote));
+  const repeats = !!q && normalizeQuote(text(r.answer)).includes(q);
   return (
     <div className={`mm-rule${top ? " is-top" : ""}${weak ? " is-unverified" : ""}`}>
       <div className="mm-rule__q">
@@ -239,7 +242,7 @@ function RuleRow({ r, top }: { r: RuleP; top: boolean }) {
       </div>
       <p className="mm-rule__a">{text(r.answer)}</p>
       <div className="mm-rule__foot">
-        <CiteLine page={r.page} quote={r.quote} register={false} />
+        <CiteLine page={r.page} quote={r.quote} showQuote={!repeats} register={false} />
       </div>
     </div>
   );
