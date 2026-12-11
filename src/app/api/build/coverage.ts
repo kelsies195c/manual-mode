@@ -1,0 +1,303 @@
+// Coverage check for a new app, run on the server once the model has finished: are the lookups
+// complete? Three deterministic signals, each pointing at one list of the app:
+// 1. Codes: a page about error/fault codes lists codes at line starts (E1 … E9); every one must be
+//    a Code of the CodeLookup.
+// 2. The plan: the model's # plan lines name each tool's tables with their row counts
+//    ("CodeLookup (p6 status lights: 8 rows; p15-16 error codes: 9 rows)", "TroubleshootTree
+//    (p17 symptoms: 10 rows, 29 causes)"); a tool with fewer items than its plan counted is short.
+// 3. Variants: in a Checklist grouped by a variant ("2 players", "3 players"), a group with fewer
+//    items than the others is missing that row's numbers.
+// Also names a list announced but the reply never wrote (a cut-off or runaway reply).
+// The route turns the gaps into ONE follow-up edit ("add the missing items to <list>").
+
+import type { DocPayload } from "@/lib/llm";
+import { isCapLabel } from "./structure";
+import { CALL, HEAD, listRefs, splitArgs } from "./tidy";
+
+export interface Gap {
+  /** the statement whose list is short (or the parent listing never-written names) */
+  owner: string;
+  kind: "codes" | "plan" | "variant" | "unwritten";
+  /** item type the list holds */
+  item: string;
+  have: number;
+  want: number;
+  /** for the follow-up: what is missing, in words */
+  detail: string;
+}
+
+const strArg = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? (JSON.parse(a.trim()) as string) : null);
+
+/** Item list argument and item type per tool. */
+const LISTS: Record<string, { arg: number; item: string }> = {
+  CodeLookup: { arg: 1, item: "Code" },
+  TroubleshootTree: { arg: 1, item: "Problem" },
+  Checklist: { arg: 1, item: "CheckItem" },
+  RuleLookup: { arg: 1, item: "Rule" },
+  StepWizard: { arg: 1, item: "Step" },
+};
+
+/** Codes listed at line starts on pages about codes: "E3 Flow meter did not…" -> E3. */
+export function docCodes(doc: DocPayload): { code: string; page: number }[] {
+  const seen = new Map<string, number>();
+  for (const p of doc.pages) {
+    if (!/\b(error|fault|alarm|warning)\b.{0,40}\bcodes?\b|\bcodes?\b.{0,20}\b(meaning|error|fault)\b/i.test(p.text)) continue;
+    for (const line of p.text.split("\n")) {
+      const m = line.match(/^\s*([A-Z]{1,3})-?(\d{1,3})\s+(?=[A-Z][a-z])/);
+      if (m && !seen.has(`${m[1]}${m[2]}`)) seen.set(`${m[1]}${m[2]}`, p.n);
+    }
+  }
+  // a code family has at least three members (E1, E2, E3), so a stray "A4 paper" doesn't count
+  const byPrefix = new Map<string, string[]>();
+  for (const c of seen.keys()) {
+    const pre = c.replace(/\d+$/, "");
+    byPrefix.set(pre, [...(byPrefix.get(pre) ?? []), c]);
+  }
+  return [...seen].filter(([c]) => (byPrefix.get(c.replace(/\d+$/, ""))?.length ?? 0) >= 3).map(([code, page]) => ({ code, page }));
+}
+
+/** Is this code (E3) named in the text ("E3", "E-3", "Error E3"), not as part of E30? */
+const namesCode = (text: string, code: string) => {
+  const [, pre, num] = code.match(/^([A-Z]+)(\d+)$/) ?? [];
+  return !!pre && new RegExp(`(^|[^A-Za-z0-9])${pre}[- ]?0*${num}(?!\\d)`, "i").test(text);
+};
+
+interface PlanTool {
+  tab: string;
+  tool: string;
+  rows: number;
+  causes: number;
+  cue: string;
+}
+
+/** The tools of the # plan with the rows the model counted. */
+export function planTools(plan: string[]): PlanTool[] {
+  const out: PlanTool[] = [];
+  for (const line of plan) {
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const tab = line.slice(0, colon).trim();
+    for (const m of line.slice(colon + 1).matchAll(/\b([A-Z][A-Za-z]+)\s*\(((?:[^()]|\([^()]*\))*)\)/g)) {
+      const cue = m[2];
+      const rows = [...cue.matchAll(/(?<![\w-])(\d+)\s*(?:rows?|codes?|lights?|steps?|items?|symptoms?|questions?|rules?|entries|states?)\b/gi)].reduce((n, x) => n + Number(x[1]), 0);
+      const causes = Number(cue.match(/(?<![\w-])(\d+)\s*causes?\b/i)?.[1] ?? 0);
+      out.push({ tab, tool: m[1], rows, causes, cue: cue.trim() });
+    }
+  }
+  return out;
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): Gap[] {
+  const latest = new Map<string, string>();
+  const types = new Map<string, string>();
+  for (const st of sent) {
+    const m = st.match(HEAD);
+    if (!m) continue;
+    latest.set(m[1], st);
+    if (m[2]) types.set(m[1], m[2]);
+  }
+  const args = (name: string) => {
+    const m = latest.get(name)?.match(CALL);
+    return m ? splitArgs(m[5]) : [];
+  };
+  const gaps: Gap[] = [];
+  const root = args("root");
+  if (!root.length) return gaps;
+  const tabs = listRefs(root[3]).filter((t) => types.get(t) === "Section");
+  // tools that are on screen, in tab order
+  const shown: { name: string; type: string; tab: string }[] = [];
+  for (const t of tabs) for (const k of listRefs(args(t)[1])) if (types.has(k)) shown.push({ name: k, type: types.get(k)!, tab: t });
+
+  // 0. Names listed but never written.
+  for (const [name, st] of latest) {
+    const m = st.match(CALL);
+    if (!m) continue;
+    const missing = splitArgs(m[5]).flatMap(listRefs).filter((x) => !latest.has(x));
+    if (missing.length) {
+      const where = m[4] === "Section" ? `the "${strArg(args(name)[0]) ?? name}" tab (${name})` : m[4] === "ManualApp" ? "root (each one a Section)" : `${name} (${m[4]})`;
+      gaps.push({ owner: name, kind: "unwritten", item: "", have: 0, want: missing.length, detail: `${missing.join(", ")}, listed in ${where} but never written` });
+    }
+  }
+
+  // 1. Codes the document lists.
+  const lookups = shown.filter((s) => s.type === "CodeLookup");
+  const codes = docCodes(doc);
+  if (lookups.length && codes.length >= 3) {
+    const items = lookups.flatMap((l) => listRefs(args(l.name)[1]));
+    const text = items.map((x) => [0, 1].map((i) => strArg(args(x)[i]) ?? "").join(" ")).join("\n");
+    const missing = codes.filter((c) => !namesCode(text, c.code));
+    if (missing.length) {
+      const pages = [...new Set(missing.map((c) => c.page))].join(", ");
+      gaps.push({ owner: lookups[0].name, kind: "codes", item: "Code", have: codes.length - missing.length, want: codes.length, detail: `the codes ${missing.map((c) => c.code).join(", ")} (page ${pages})` });
+    }
+  }
+
+  // 2. Rows the plan counted.
+  const used = new Set<string>();
+  for (const p of planTools(plan)) {
+    const spec = LISTS[p.tool];
+    if (!spec || (!p.rows && !p.causes)) continue;
+    const cands = shown.filter((s) => s.type === p.tool && !used.has(s.name));
+    const tabMatch = cands.filter((s) => norm(strArg(args(s.tab)[0]) ?? "") === norm(p.tab));
+    const tool = (tabMatch[0] ?? cands[0])?.name;
+    if (!tool) continue;
+    used.add(tool);
+    const items = listRefs(args(tool)[spec.arg]);
+    if (p.rows && p.rows <= 40) {
+      const short = p.rows - items.length;
+      const strict = p.tool === "CodeLookup" || p.tool === "TroubleshootTree";
+      if (short >= (strict ? 1 : 2) && items.length < p.rows * (strict ? 1 : 0.9))
+        gaps.push({ owner: tool, kind: "plan", item: spec.item, have: items.length, want: p.rows, detail: `${p.rows - items.length} more ${spec.item} items: the plan counted ${p.rows} rows (${p.cue})` });
+    }
+    if (p.tool === "TroubleshootTree" && p.causes) {
+      const causes = items.reduce((n, pr) => n + listRefs(args(pr)[1]).length, 0);
+      const thin = items.filter((pr) => listRefs(args(pr)[1]).length < 2).map((pr) => `${pr} ("${strArg(args(pr)[0])}")`);
+      if (p.causes - causes >= 2 && thin.length)
+        gaps.push({ owner: tool, kind: "plan", item: "Cause", have: causes, want: p.causes, detail: `${p.causes - causes} more Causes: the plan counted ${p.causes} causes; one Cause per cause each symptom's row lists, for ${thin.slice(0, 12).join(", ")}` });
+    }
+  }
+
+  // 3. Variants: each group ("3 players") carries the numbers of its table row; else, as many items as the others.
+  for (const s of shown.filter((x) => x.type === "Checklist")) {
+    const items = listRefs(args(s.name)[1]);
+    const groups = new Map<string, string[]>();
+    for (const x of items) {
+      const g = strArg(args(x)[3]);
+      if (g && /\d/.test(g)) groups.set(g, [...(groups.get(g) ?? []), x]);
+    }
+    if (groups.size < 2) continue;
+    const labels = (xs: string[]) => xs.map((x) => strArg(args(x)[0]) ?? "").join("\n");
+    // a checklist of caps is turned into a table by the guards: not a setup variant
+    if (items.filter((x) => isCapLabel(strArg(args(x)[0]) ?? "")).length >= items.length * 0.67) continue;
+    const pages = [...new Set(items.map((x) => Number(args(x)[1])).filter((n) => n > 0))];
+    // numbers a player-count calculator already gives for a variant ("3 players" -> 5 coins)
+    const calcNums = (g: string) =>
+      shown
+        .filter((t) => t.type === "Calculator")
+        .flatMap((t) => listRefs(args(t.name)[1]))
+        .flatMap((i) => listRefs(args(i)[2]))
+        .filter((o) => sameVariant(strArg(args(o)[0]) ?? "", g))
+        .map((o) => (args(o)[1] ?? "").replace(/"/g, ""));
+    const missing: string[] = [];
+    for (const [g, xs] of groups) {
+      const row = variantRow(doc, pages, g);
+      if (!row) continue;
+      const have = numbers(labels(xs)).concat(calcNums(g));
+      const want = numbers(row.text.replace(/^\s*\d+/, ""));
+      const left = [...have];
+      const lack = want.filter((n) => {
+        const i = left.indexOf(n);
+        if (i < 0) return true;
+        left.splice(i, 1);
+        return false;
+      });
+      if (lack.length) missing.push(`"${g}" (page ${row.page} row: "${row.text}"; missing ${lack.join(", ")})`);
+    }
+    if (missing.length) {
+      const header = variantHeader(doc, pages);
+      gaps.push({
+        owner: s.name,
+        kind: "variant",
+        item: "CheckItem",
+        have: groups.size - missing.length,
+        want: groups.size,
+        detail: `the numbers each variant's table row gives${header ? ` (columns: ${header})` : ""}, one CheckItem per number with the number and what it counts in the label ("Reveal 4 contracts face up"), group = the variant as written: ${missing.join("; ")}. Read each number from its own row, in the columns' order`,
+      });
+      continue;
+    }
+    const counts = [...groups].map(([g, xs]) => [g, xs.length] as [string, number]);
+    const most = Math.max(...counts.map(([, n]) => n));
+    const short = counts.filter(([, n]) => n < most);
+    if (most >= 2 && short.length)
+      gaps.push({
+        owner: s.name,
+        kind: "variant",
+        item: "CheckItem",
+        have: groups.size - short.length,
+        want: groups.size,
+        detail: `the groups ${short.map(([g, n]) => `"${g}" (${n} item${n === 1 ? "" : "s"})`).join(", ")} have fewer items than "${counts.find(([, n]) => n === most)![0]}" (${most}): add that row's numbers for each (counts, amounts, what to remove or seal), one CheckItem each, with group = the variant as written`,
+      });
+  }
+  // One line per list: the code check and the plan's count often name the same lookup.
+  const merged: Gap[] = [];
+  for (const g of gaps) {
+    const same = g.kind !== "unwritten" && merged.find((m) => m.kind !== "unwritten" && m.owner === g.owner && m.item === g.item);
+    if (!same) merged.push({ ...g });
+    else {
+      same.detail += `; in all ${g.detail}`;
+      same.want = Math.max(same.want, g.want);
+      same.have = Math.max(same.have, g.have);
+    }
+  }
+  return merged;
+}
+
+/** The follow-up request: one numbered line per gap. */
+export function followUpRequest(gaps: Gap[], prefix: string): string {
+  const lines = gaps.map((g, i) => {
+    if (g.kind === "unwritten") return `${i + 1}. Write ${g.detail}. Keep each statement short (a lookup table of more than 12 rows becomes a Table, never a long formula).`;
+    return `${i + 1}. ${g.owner} has ${g.have} of ${g.want}: add ${g.detail}. Write ${g.owner} again with every name it lists now plus the new names, then the new ${g.item} statements.`;
+  });
+  return (
+    `Complete the app: it is missing items the document lists.\n${lines.join("\n")}\n` +
+    `Add only items the document really has, each with its page and a quote copied from that page; keep every existing statement as it is. ` +
+    `New statements get names starting with ${prefix} (${prefix}1, ${prefix}2, ...), except the never-written names above, which keep their names.`
+  );
+}
+
+/** Numbers as printed in a text ("$1,500" -> 1500, "4 face up" -> 4). */
+const numbers = (t: string) => (t.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(String);
+
+/** Do an option label and a group name name the same variant ("3 players", "3")? */
+const sameVariant = (a: string, b: string) => {
+  const na = a.match(/\d+/)?.[0];
+  return !!na && na === b.match(/\d+/)?.[0];
+};
+
+const ROW_START = /^\s*(\d{1,2})\s+[A-Z]/;
+
+/**
+ * The table row of a variant on the group's pages: from the line that starts with its number and a
+ * capital ("3 Gull, Pine, Saffron,") to the next such line or a heading. Lines that start with a
+ * number and a small word ("4 face up 5 face up") are cells of the row above, not a new row.
+ */
+export function variantRow(doc: DocPayload, pages: number[], group: string): { page: number; text: string } | null {
+  const n = group.match(/\d+/)?.[0];
+  if (!n) return null;
+  for (const pg of pages) {
+    const lines = (doc.pages.find((p) => p.n === pg)?.text ?? "").split("\n");
+    const at = lines.findIndex((l) => ROW_START.test(l) && l.match(ROW_START)![1] === n);
+    if (at < 0) continue;
+    // a table has at least two such rows
+    if (lines.filter((l) => ROW_START.test(l)).length < 2) continue;
+    const out = [lines[at]];
+    for (let i = at + 1; i < lines.length && out.length < 6; i++) {
+      if (ROW_START.test(lines[i]) || isHeading(lines[i])) break;
+      // a finished sentence followed by a capitalized line: the text after the table
+      if (/[.!]\s*$/.test(out[out.length - 1]) && /^\s*[A-Z]/.test(lines[i])) break;
+      out.push(lines[i]);
+    }
+    return { page: pg, text: out.join(" ").replace(/\s+/g, " ").trim() };
+  }
+  return null;
+}
+
+const isHeading = (l: string) => {
+  const letters = l.replace(/[^A-Za-z]/g, "");
+  return letters.length >= 4 && letters === letters.toUpperCase();
+};
+
+/** The header above the variant rows (the capitals lines right before the first row). */
+function variantHeader(doc: DocPayload, pages: number[]): string | null {
+  for (const pg of pages) {
+    const lines = (doc.pages.find((p) => p.n === pg)?.text ?? "").split("\n");
+    const first = lines.findIndex((l) => ROW_START.test(l));
+    if (first < 1) continue;
+    const head: string[] = [];
+    for (let i = first - 1; i >= 0 && isHeading(lines[i]) && head.length < 8; i--) head.unshift(lines[i]);
+    if (head.length) return head.join(" ").replace(/\s+/g, " ").trim();
+  }
+  return null;
+}

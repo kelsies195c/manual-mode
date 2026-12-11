@@ -1,13 +1,22 @@
 // Streams an OpenUI Lang app for a document, finished statement by finished statement (each tidied,
-// see tidy.ts). A new app starts with the model's short plan in # comment lines (which tools the
-// document's cues call for); the plan steers the rest of the reply and is logged, never sent.
+// see tidy.ts, and its quote repaired when it verifies nothing, see quotes.ts). A new app starts with
+// the model's short plan in # comment lines (which tools the document's cues call for, with the rows
+// each table has); the plan steers the rest of the reply and is logged, never sent.
+// When a new app is finished, coverage.ts compares it with the document and the plan (every code of
+// the code table, the rows the plan counted, every variant's numbers, names listed but never
+// written). Gaps get ONE follow-up edit call in the same response, so the missing items stream in as
+// more parts. A reply that runs away (an endless list, one statement that never ends) is stopped
+// early and finished the same way instead of failing.
 // Edits stream only the statements that differ from the current app (a real patch).
 
+import type { ChatCompletionChunk } from "openai/resources/chat/completions";
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "@/lib/program-text";
 import { buildSystemPrompt, FULL_DOC_CHARS } from "@/lib/prompt";
-import { getClient, hasKey, model, NO_KEY, nextCall, readDoc } from "@/lib/llm";
+import { getClient, hasKey, model, NO_KEY, nextCall, readDoc, type DocPayload } from "@/lib/llm";
 import { modelText } from "../doc-text";
-import { enforceStructure } from "./structure";
+import { coverageGaps, followUpRequest } from "./coverage";
+import { QuoteFixer } from "./quotes";
+import { applyGuards, enforceStructure } from "./structure";
 import { adoptNewItems, dropDangling, keepExisting, NameGuard, NEW_APP_ADOPT, splitPlan, tidyStatement } from "./tidy";
 
 export const runtime = "nodejs";
@@ -16,6 +25,20 @@ export const dynamic = "force-dynamic";
 const TOTAL_MS = 150_000;
 const IDLE_MS = 40_000;
 const MAX_PROGRAM = 40_000;
+/** A follow-up starts only when this much of the total time is left. */
+const FOLLOW_UP_MS = 45_000;
+/** One statement longer than this is a runaway (the biggest real ones are under 1,000 characters). */
+const MAX_STATEMENT = 4_000;
+
+type Why = "stop" | "length" | "runaway" | "timeout" | "provider";
+
+interface ModelRun {
+  reply: string;
+  first: number;
+  finish: string;
+  why: Why;
+  error?: string;
+}
 
 export async function POST(req: Request) {
   let body: { doc?: unknown; current?: unknown; request?: unknown; retry?: unknown; test?: unknown };
@@ -39,13 +62,12 @@ export async function POST(req: Request) {
 
   if (!hasKey()) return Response.json({ error: NO_KEY }, { status: 503 });
 
-  const { text, excerpt } = modelText(doc, FULL_DOC_CHARS);
+  // A retry of a new app reads a shorter context: long documents get a tighter excerpt.
+  const { text, excerpt } = modelText(doc, retry && !current ? Math.floor(FULL_DOC_CHARS / 2) : FULL_DOC_CHARS);
   const system = buildSystemPrompt({ edit: Boolean(current), excerpt });
   const head = `Document "${doc.name}" (${doc.pages.length} pages${excerpt ? ", excerpted" : ""}):\n\n${text}\n\n---\n`;
-  const task = current ? editTask(current, request)
-    : `Build the app for this document.${request ? ` The user wants: ${request}` : ""}`;
-  const retryNote = retry ? `\n\n(Your previous reply could not be used: ${retry}. Write it again, following the rules.)` : "";
-  const user = `${head}${task}${retryNote}`;
+  const task = current ? editTask(current, request) : `Build the app for this document.${request ? ` The user wants: ${request}` : ""}`;
+  const retryNote = retry ? `\n\n(Your previous reply could not be used: ${retry}. Write it again, following the rules, and keep every statement short.)` : "";
 
   const abort = new AbortController();
   const total = setTimeout(() => abort.abort(), TOTAL_MS);
@@ -55,21 +77,11 @@ export async function POST(req: Request) {
   const mode = current ? "edit" : excerpt ? "new, excerpt" : "new";
   console.log(`[manual-mode] build call #${n} (${mode}${retry ? ", retry" : ""}): ${doc.name}, ${text.length} chars`);
 
-  let stream;
+  const callAbort = new AbortController();
+  abort.signal.addEventListener("abort", () => callAbort.abort());
+  let stream: AsyncIterable<ChatCompletionChunk>;
   try {
-    stream = await getClient().chat.completions.create(
-      {
-        model: model(),
-        stream: true,
-        temperature: 0.2,
-        max_tokens: current ? 3000 : 9000,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      },
-      { signal: abort.signal },
-    );
+    stream = await open(system, `${head}${task}${retryNote}`, current ? 3000 : 9000, callAbort.signal);
   } catch (err) {
     clearTimeout(total);
     const status = (err as { status?: number }).status ?? 502;
@@ -80,100 +92,94 @@ export async function POST(req: Request) {
   const encoder = new TextEncoder();
   const out = new ReadableStream<Uint8Array>({
     async start(controller) {
-      let reply = "";
-      let first = 0;
-      let seen = 0;
       const sent: string[] = [];
-      let uncited = 0;
-      let finish = "";
-      let uncitedMax = 0;
-      const guard = new NameGuard(current ? splitStatements(current) : undefined);
-      const currentByName = new Map(splitStatements(current).map((st) => [statementNames(st)[0], st] as [string, string]));
-      const keptBack: string[] = [];
-      // Finished statements only (an edit: only those that differ from the current app), each tidied.
-      const forward = (final: boolean) => {
-        // The model's # plan lines are its first pass over the document; they are logged, not sent.
-        const program = splitPlan(extractProgram(reply)).code;
-        const stmts = splitStatements(final ? program : completeStatements(program));
-        const fresh = stmts.slice(seen);
-        seen = stmts.length;
-        for (const raw of changedStatements(current, fresh)) {
-          const k = current ? keepExisting(currentByName, raw, request) : { statement: raw, kept: [] };
-          keptBack.push(...k.kept);
-          const t = tidyStatement(guard.check(k.statement));
-          if (t.uncited) uncited++;
-          if (t.uncitedMax) uncitedMax++;
-          sent.push(t.statement);
-          controller.enqueue(encoder.encode(t.statement + "\n"));
-        }
+      const emit = (st: string) => {
+        sent.push(st);
+        controller.enqueue(encoder.encode(st + "\n"));
       };
-      let idle = setTimeout(() => abort.abort(), IDLE_MS);
+      const fixer = current ? null : new QuoteFixer(doc);
+      const main = forwarder({ base: current, request, edit: !!current, fixer, emit });
       try {
-        for await (const chunk of stream) {
-          clearTimeout(idle);
-          idle = setTimeout(() => abort.abort(), IDLE_MS);
-          if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
-          const piece = chunk.choices?.[0]?.delta?.content;
-          if (!piece) continue;
-          if (!first) first = Date.now() - t0;
-          reply += piece;
-          forward(false);
-          if (runaway(reply)) throw new Runaway();
+        const r1 = await consume(stream, callAbort, (reply) => main.forward(reply, false));
+        // A finished reply is sent whole; a cut-off one only up to its last finished statement.
+        main.forward(r1.reply, r1.why === "stop");
+        const hasRoot = sent.some((st) => /^\s*root\s*=\s*ManualApp\(/.test(st));
+        if (current ? r1.why !== "stop" && r1.why !== "length" : !hasRoot) {
+          // nothing usable yet (or a broken edit): the client retries once
+          console.error(`[manual-mode] build call #${n} failed mid-stream: ${r1.why === "provider" ? r1.error : r1.why}`);
+          controller.enqueue(encoder.encode(`\n${STREAM_ERROR}${r1.why === "timeout" ? "timeout" : r1.why}\n`));
+          return;
         }
-        forward(true);
+        const { plan } = splitPlan(extractProgram(r1.reply));
+        if (plan.length) console.log(`[manual-mode] build call #${n} plan: ${plan.join(" / ")}`);
+        if (r1.why !== "stop") console.log(`[manual-mode] build call #${n} stopped early (${r1.why}${r1.finish ? `, finish ${r1.finish}` : ""}) after ${Date.now() - t0} ms, ${statementNames(sent.join("\n")).length} statements kept`);
+
+        // New app: what the document lists but the app doesn't have yet, added by one follow-up call.
+        let follow = { calls: 0, gaps: 0, added: 0, ms: 0, adopted: [] as string[], why: "" };
+        const docText = doc.pages.map((p) => p.text).join("\n");
+        const early = { adopted: [] as string[], guards: [] as string[] };
+        if (!current) {
+          // Unlisted items the model wrote are listed first, and the right tool is in place, so the
+          // check sees the app as it will be shown.
+          const a = adoptNewItems([], splitStatements(programOf(sent)), NEW_APP_ADOPT);
+          a.parents.forEach(emit);
+          early.adopted = a.adopted;
+          const gd = applyGuards(sent, { excerpt, docText });
+          gd.statements.forEach(emit);
+          early.guards = gd.notes;
+          const gaps = coverageGaps(sent, doc, plan);
+          const left = TOTAL_MS - (Date.now() - t0);
+          if (gaps.length) console.log(`[manual-mode] build call #${n} coverage: ${gaps.length} gap(s): ${gaps.map((g) => `${g.kind} ${g.owner} ${g.have}/${g.want}`).join("; ")}`);
+          if (gaps.length && left > FOLLOW_UP_MS && !abort.signal.aborted)
+            follow = await followUp({ doc, head, excerpt, sent, gaps, fixer, emit, abort, n });
+        }
+
         // Items written but never listed: an edit's new item, or in a new app an unlisted FormRule, Rule, ...
         // The rewritten parent is sent again (a later statement with the same name replaces the earlier).
-        const adoption = adoptNewItems(current ? splitStatements(current) : [], sent, current ? undefined : NEW_APP_ADOPT);
-        for (const st of adoption.parents) {
-          sent.push(st);
-          controller.enqueue(encoder.encode(st + "\n"));
-        }
-        // New app: names listed but never written are taken out of their lists (they would show nothing).
-        // Not when the reply was cut off by the token limit: then the app is really unfinished and the client retries.
-        const dangling = current || finish === "length" ? { parents: [], dropped: [] } : dropDangling(sent);
-        for (const st of dangling.parents) {
-          sent.push(st);
-          controller.enqueue(encoder.encode(st + "\n"));
-        }
-        // New app: at most 5 tabs, no tool shown twice, no part that can't work (see structure.ts).
-        // Also after a token-limit stop: the provider can report "length" for a program that is complete
-        // (the likely cause of a live 6-tab app left uncapped); a really unfinished app is retried by the client anyway.
+        // (A new app's were listed before the coverage check, and the follow-up lists its own: items a
+        // guard left behind, like the CheckItems of a checklist turned into a table, stay unlisted.)
+        const adoption = current ? adoptNewItems(splitStatements(current), main.sent) : { parents: [], adopted: [] as string[] };
+        adoption.parents.forEach(emit);
+        // New app: names listed but never written are taken out of their lists (they would show nothing),
+        // so whatever the model managed to write renders.
+        const dangling = current ? { parents: [], dropped: [] } : dropDangling(sent);
+        dangling.parents.forEach(emit);
+        // New app: the right tool for the content, then at most 5 tabs, no tool shown twice, no part that can't work.
+        const late = current ? { statements: [], notes: [] } : applyGuards(sent, { excerpt, docText });
+        late.statements.forEach(emit);
+        const guards = { notes: [...early.guards, ...late.notes] };
         const shape = current ? { statements: [], notes: [] } : enforceStructure(sent, { excerpt });
-        for (const st of shape.statements) {
-          sent.push(st);
-          controller.enqueue(encoder.encode(st + "\n"));
-        }
-        const { plan, code } = splitPlan(extractProgram(reply));
-        const names = statementNames(code);
-        if (plan.length) console.log(`[manual-mode] build call #${n} plan: ${plan.join(" / ")}`);
+        shape.statements.forEach(emit);
+        const g = main.guard;
         console.log(
-          `[manual-mode] build call #${n} done in ${Date.now() - t0} ms (first token ${first} ms): ${names.length} statements` +
-            (finish && finish !== "stop" ? `, finish ${finish}` : "") +
-            (current ? `, sent ${sent.length} changed: ${sent.map((x) => statementNames(x)[0]).join(", ")}` : "") +
-            (uncited ? `, dropped ${uncited} citation(s) from plain fields` : "") +
-            (uncitedMax ? `, dropped ${uncitedMax} uncited Field max` : "") +
-            (guard.renamed.length ? `, renamed ${guard.renamed.length} reused name(s): ${guard.renamed.join(", ")}` : "") +
-            (guard.merged.length ? `, merged ${guard.merged.length} repeated Checklist(s): ${guard.merged.join(", ")}` : "") +
-            (guard.regrouped.length ? `, regrouped ${guard.regrouped.length} CheckItem(s)` : "") +
-            (guard.rewired.length ? `, rewired ${guard.rewired.length} lookup input(s): ${guard.rewired.join(", ")}` : "") +
+          `[manual-mode] build call #${n} done in ${Date.now() - t0} ms (first token ${r1.first} ms): ${statementNames(extractProgram(r1.reply)).length} statements` +
+            (r1.finish && r1.finish !== "stop" ? `, finish ${r1.finish}` : "") +
+            (current ? `, sent ${main.sent.length} changed: ${main.sent.map((x) => statementNames(x)[0]).join(", ")}` : "") +
+            (main.uncited ? `, dropped ${main.uncited} citation(s) from plain fields` : "") +
+            (main.uncitedMax ? `, dropped ${main.uncitedMax} uncited Field max` : "") +
+            (g.renamed.length ? `, renamed ${g.renamed.length} reused name(s): ${g.renamed.join(", ")}` : "") +
+            (g.merged.length ? `, merged ${g.merged.length} repeated Checklist(s): ${g.merged.join(", ")}` : "") +
+            (g.regrouped.length ? `, regrouped ${g.regrouped.length} CheckItem(s)` : "") +
+            (g.rewired.length ? `, rewired ${g.rewired.length} lookup input(s): ${g.rewired.join(", ")}` : "") +
+            (fixer?.fixed.length ? `, repaired ${fixer.fixed.length} quote(s): ${fixer.fixed.join("; ")}` : "") +
+            (follow.calls ? `, follow-up ${follow.calls} call for ${follow.gaps} gap(s): +${follow.added} statement(s) in ${follow.ms} ms${follow.why ? ` (${follow.why})` : ""}` : "") +
+            (follow.adopted.length ? `, follow-up adopted ${follow.adopted.join(", ")}` : "") +
             (dangling.dropped.length ? `, dropped ${dangling.dropped.length} never-written or misplaced name(s) from lists: ${dangling.dropped.join(", ")} in ${dangling.parents.map((x) => statementNames(x)[0]).join(", ")}` : "") +
-            (keptBack.length ? `, kept ${keptBack.length} existing part(s) the edit dropped or renamed: ${keptBack.join(", ")}` : "") +
+            (main.keptBack.length ? `, kept ${main.keptBack.length} existing part(s) the edit dropped or renamed: ${main.keptBack.join(", ")}` : "") +
+            (guards.notes.length ? `, guards: ${guards.notes.length} fix(es) (${guards.notes.join("; ")})` : "") +
             (shape.notes.length ? `, structure: ${shape.notes.length} fix(es) (${shape.notes.join("; ")}), resent ${shape.statements.map((x) => statementNames(x)[0]).join(", ")}` : "") +
-            (adoption.adopted.length ? `, adopted ${adoption.adopted.length} unlisted new item(s): ${adoption.adopted.join(", ")} into ${adoption.parents.map((x) => statementNames(x)[0]).join(", ")}` : ""),
+            (adoption.adopted.length || early.adopted.length ? `, adopted ${adoption.adopted.length + early.adopted.length} unlisted new item(s): ${[...early.adopted, ...adoption.adopted].join(", ")}` : ""),
         );
       } catch (err) {
-        const why = err instanceof Runaway ? "runaway" : abort.signal.aborted ? "timeout" : "provider";
-        if (err instanceof Runaway) abort.abort();
-        console.error(`[manual-mode] build call #${n} failed mid-stream: ${why === "provider" ? (err as Error).message : why}`);
-        controller.enqueue(encoder.encode(`\n${STREAM_ERROR}${why}\n`));
+        console.error(`[manual-mode] build call #${n} failed: ${(err as Error).message}`);
+        controller.enqueue(encoder.encode(`\n${STREAM_ERROR}provider\n`));
       } finally {
-        clearTimeout(idle);
         clearTimeout(total);
         controller.close();
       }
     },
     cancel() {
-      stream.controller?.abort();
+      abort.abort();
     },
   });
 
@@ -182,24 +188,184 @@ export async function POST(req: Request) {
   });
 }
 
-class Runaway extends Error {}
+function open(system: string, user: string, maxTokens: number, signal: AbortSignal) {
+  return getClient().chat.completions.create(
+    {
+      model: model(),
+      stream: true,
+      temperature: 0.2,
+      max_tokens: maxTokens,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+    },
+    { signal },
+  );
+}
+
+/** Read a model stream to its end, an idle or total timeout, a provider error or a runaway. */
+async function consume(stream: AsyncIterable<ChatCompletionChunk>, abort: AbortController, onText: (reply: string) => void, stopIf?: (reply: string) => boolean): Promise<ModelRun> {
+  const t0 = Date.now();
+  let reply = "";
+  let first = 0;
+  let finish = "";
+  let runaway = false;
+  let idle = setTimeout(() => abort.abort(), IDLE_MS);
+  try {
+    for await (const chunk of stream) {
+      clearTimeout(idle);
+      idle = setTimeout(() => abort.abort(), IDLE_MS);
+      if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
+      const piece = chunk.choices?.[0]?.delta?.content;
+      if (!piece) continue;
+      if (!first) first = Date.now() - t0;
+      reply += piece;
+      onText(reply);
+      if (isRunaway(reply) || stopIf?.(reply)) {
+        runaway = true;
+        abort.abort();
+        break;
+      }
+    }
+  } catch (err) {
+    if (!runaway) return { reply, first, finish, why: abort.signal.aborted ? "timeout" : "provider", error: (err as Error).message };
+  } finally {
+    clearTimeout(idle);
+  }
+  return { reply, first, finish, why: runaway ? "runaway" : finish === "length" ? "length" : "stop" };
+}
 
 /**
- * The model sometimes falls into a loop inside a list ([fr1, fr2, ... fr1600]) until the token limit.
- * A list of 80+ names is never right (the prompt caps lists at 40), so stop there instead of waiting
- * 40 s for garbage; the client then retries once.
+ * The model sometimes falls into a loop until the token limit: inside a list ([fr1, fr2, ... fr1600]),
+ * or inside one statement (a formula or a string that never ends: the W-4's 48-second replies). A list
+ * of 80+ names or a statement over 4,000 characters is never right, so stop there instead of waiting
+ * for garbage; what was finished is kept and the rest is written by the follow-up.
  */
-function runaway(reply: string): boolean {
+function isRunaway(reply: string): boolean {
   const open = reply.lastIndexOf("[");
-  if (open < 0 || reply.indexOf("]", open) >= 0) return false;
-  return /^\[\s*(?:[A-Za-z_]\w*\s*,\s*){80}/.test(reply.slice(open));
+  if (open >= 0 && reply.indexOf("]", open) < 0 && /^\[\s*(?:[A-Za-z_]\w*\s*,\s*){80}/.test(reply.slice(open))) return true;
+  const program = extractProgram(reply);
+  return program.length - completeStatements(program).length > MAX_STATEMENT;
+}
+
+interface Forwarder {
+  forward(reply: string, final: boolean): void;
+  /** finished statements of the reply so far that are identical to the base */
+  unchanged(reply: string): number;
+  sent: string[];
+  guard: NameGuard;
+  keptBack: string[];
+  uncited: number;
+  uncitedMax: number;
+}
+
+/** Finished statements of a reply (for a patch: only those that differ from `base`), each tidied, sent once. */
+function forwarder(o: { base: string; request: string; edit: boolean; fixer: QuoteFixer | null; emit: (st: string) => void }): Forwarder {
+  let seen = 0;
+  const byName = new Map(splitStatements(o.base).map((st) => [statementNames(st)[0], st] as [string, string]));
+  const f: Forwarder = {
+    sent: [],
+    guard: new NameGuard(o.edit ? splitStatements(o.base) : undefined),
+    keptBack: [],
+    uncited: 0,
+    uncitedMax: 0,
+    unchanged(reply) {
+      const stmts = splitStatements(completeStatements(splitPlan(extractProgram(reply)).code));
+      return stmts.length - changedStatements(o.base, stmts).length;
+    },
+    forward(reply, final) {
+      // The model's # plan lines are its first pass over the document; they are logged, not sent.
+      const program = splitPlan(extractProgram(reply)).code;
+      const stmts = splitStatements(final ? program : completeStatements(program));
+      const fresh = stmts.slice(seen);
+      seen = stmts.length;
+      for (const raw of changedStatements(o.base, fresh)) {
+        const k = o.edit ? keepExisting(byName, raw, o.request) : { statement: raw, kept: [] };
+        f.keptBack.push(...k.kept);
+        const t = tidyStatement(f.guard.check(k.statement));
+        if (t.uncited) f.uncited++;
+        if (t.uncitedMax) f.uncitedMax++;
+        const st = o.fixer ? o.fixer.fix(t.statement) : t.statement;
+        f.sent.push(st);
+        o.emit(st);
+      }
+    },
+  };
+  return f;
+}
+
+/** The app so far as one program: the latest statement per name, in first-written order. */
+function programOf(sent: string[]): string {
+  const latest = new Map<string, string>();
+  for (const st of sent) {
+    const name = statementNames(st)[0];
+    if (name) latest.set(name, st);
+  }
+  return [...latest.values()].join("\n");
+}
+
+/** One edit call that adds what the coverage check found missing; its statements stream like the rest. */
+async function followUp(o: {
+  doc: DocPayload;
+  head: string;
+  excerpt: boolean;
+  sent: string[];
+  gaps: ReturnType<typeof coverageGaps>;
+  fixer: QuoteFixer | null;
+  emit: (st: string) => void;
+  abort: AbortController;
+  n: number;
+}): Promise<{ calls: number; gaps: number; added: number; ms: number; adopted: string[]; why: string }> {
+  const t0 = Date.now();
+  const base = programOf(o.sent);
+  const ask = followUpRequest(o.gaps, newPrefix(base, "x"));
+  // The model sees only the part of the app the gaps are about (root, the tabs, the short lists and
+  // their items): a short CURRENT program is cheaper and is not echoed back.
+  const focus = focusProgram(base, o.gaps.map((g) => g.owner));
+  const callAbort = new AbortController();
+  const stop = () => callAbort.abort();
+  o.abort.signal.addEventListener("abort", stop);
+  nextCall();
+  try {
+    const stream = await open(buildSystemPrompt({ edit: true, excerpt: o.excerpt, followUp: true }), `${o.head}CURRENT app program (the parts this change is about; the rest stays as it is):\n${focus}\n\nChange request: ${ask}`, 4000, callAbort.signal);
+    // keepExisting gets no request words: a follow-up never removes or renames anything
+    const fw = forwarder({ base, request: "", edit: true, fixer: o.fixer, emit: o.emit });
+    // A reply that only copies CURRENT back (statement after statement unchanged) is stopped early.
+    const r = await consume(stream, callAbort, (reply) => fw.forward(reply, false), (reply) => fw.unchanged(reply) >= 8);
+    fw.forward(r.reply, r.why === "stop");
+    const adoption = adoptNewItems(splitStatements(base), fw.sent);
+    adoption.parents.forEach(o.emit);
+    return { calls: 1, gaps: o.gaps.length, added: fw.sent.length, ms: Date.now() - t0, adopted: adoption.adopted, why: r.why === "stop" ? "" : r.why };
+  } catch (err) {
+    console.error(`[manual-mode] build call #${o.n} follow-up failed: ${(err as Error).message}`);
+    return { calls: 1, gaps: o.gaps.length, added: 0, ms: Date.now() - t0, adopted: [], why: "failed" };
+  } finally {
+    o.abort.signal.removeEventListener("abort", stop);
+  }
+}
+
+/** root, the Sections, the named owners and the items they list (two levels: a tree's Problems and their Causes). */
+function focusProgram(program: string, owners: string[]): string {
+  const stmts = splitStatements(program);
+  const byName = new Map(stmts.map((st) => [statementNames(st)[0], st] as [string, string]));
+  const keep = new Set<string>(["root"]);
+  for (const st of stmts) if (/^\s*[A-Za-z_]\w*\s*=\s*Section\(/.test(st)) keep.add(statementNames(st)[0]);
+  const add = (name: string, depth: number) => {
+    const st = byName.get(name);
+    if (!st || depth > 2) return;
+    keep.add(name);
+    for (const ref of st.replace(/^[^=]*=/, "").replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/\b[A-Za-z_]\w*\b(?!\s*\()/g) ?? []) if (byName.has(ref) && !keep.has(ref)) add(ref, depth + 1);
+  };
+  for (const o of owners) add(o, 0);
+  return stmts.filter((st) => keep.has(statementNames(st)[0])).join("\n");
 }
 
 /** A statement-name prefix no statement of the current app uses, so an edit's new items can't overwrite old ones. */
-function newPrefix(program: string): string {
+function newPrefix(program: string, letter = "e"): string {
   const names = statementNames(program);
   for (let k = 1; ; k++) {
-    const p = `e${k}_`;
+    const p = `${letter}${k}_`;
     if (!names.some((n) => n.startsWith(p))) return p;
   }
 }
