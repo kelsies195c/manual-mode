@@ -52,6 +52,8 @@ const ctx = await chromium.launchPersistentContext(PROFILE, {
 // The OpenUI Inspect widget mounts itself in development; screenshots show the app only.
 await ctx.addInitScript(() => (globalThis[Symbol.for("openui.devtools.autoMount")] = true));
 const page = ctx.pages()[0] ?? (await ctx.newPage());
+// PDF_SWAP=<file>: serve another PDF as the sample (e.g. a printed copy with no fillable fields)
+if (args.PDF_SWAP) await page.route(`**/samples/${FILE}`, (r) => r.fulfill({ contentType: "application/pdf", body: fs.readFileSync(args.PDF_SWAP) }));
 const log = [];
 page.on("console", (m) => log.push(`[${m.type()}] ${m.text()}`));
 page.on("pageerror", (e) => log.push(`[pageerror] ${e.message}`));
@@ -386,6 +388,16 @@ try {
       else await iv.locator(".mm-interview__opt", { hasText: a }).first().click();
       await wait(300);
     }
+    if (args.PDF_SWAP) {
+      await page.waitForSelector(".mm-interview__answers", { timeout: 10_000 });
+      await wait(1500);
+      console.log("filled-PDF panels:", await page.locator(".mm-filled").count(), "| download buttons:", await page.locator("a[download]").count());
+      await iv.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.locator(".mm-stage").evaluate((el, y) => el.scrollBy(0, -y), 90).catch(() => {});
+      await wait(300);
+      await shot(`done${args.SUFFIX ?? ""}`);
+      throw Object.assign(new Error("done (no fillable fields)"), { quiet: true });
+    }
     await page.waitForSelector(".mm-filled__sheet.is-ready", { timeout: 20_000 });
     await wait(600);
     const filled = page.locator(".mm-filled").first();
@@ -406,8 +418,11 @@ try {
     console.log("downloaded", dl.suggestedFilename(), "->", outPdf);
   }
 } catch (e) {
-  console.error("FAILED:", e.message);
-  await shot(`failure-${flow}-${tag}`).catch(() => {});
+  if (e.quiet) console.log(e.message);
+  else {
+    console.error("FAILED:", e.message);
+    await shot(`failure-${flow}-${tag}`).catch(() => {});
+  }
 } finally {
   fs.mkdirSync(SCRATCH, { recursive: true });
   fs.writeFileSync(path.join(SCRATCH, `console-${flow}-${tag}.log`), log.join("\n"));
