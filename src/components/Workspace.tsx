@@ -60,7 +60,7 @@ interface CiteEntry {
   section: number | null;
 }
 
-export function Workspace({ source, onHome }: { source: WorkSource; onHome: () => void }) {
+export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onHome: () => void; onSaved?: (id: string) => void }) {
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -372,6 +372,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     const id = savedId ?? newId();
     setSavedId(id);
     await persist(id);
+    onSaved?.(id);
     setToast({ text: "Saved to Your apps. It reopens without the model.", action: { label: "Your apps", run: onHome } });
   };
   // Saved apps keep their state and edits: autosave shortly after a change.

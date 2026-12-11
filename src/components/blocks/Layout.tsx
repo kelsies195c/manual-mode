@@ -9,6 +9,7 @@ import { useStateField } from "@openuidev/react-lang";
 import { SectionIndexContext, useDoc } from "@/lib/doc-context";
 import { ppLabel, pageRange, useChrome, useEnter } from "@/lib/app-chrome";
 import { usePersisted } from "@/lib/persist";
+import { readRoute, setRoute, shownApp, slug } from "@/lib/route";
 import { text } from "@/lib/sub";
 import { shapeApp, type Node, type Tab } from "@/lib/structure";
 import { Icon, type IconName } from "../Icon";
@@ -45,6 +46,44 @@ export function ManualAppView({
   const enter = useEnter();
   const stacked = chrome.building || sections.length < 2;
   const pending = chrome.building ? Math.max(0, chrome.partsTotal - sections.length) : 0;
+
+  // The open tab is in the URL: a tab change adds a history entry, Back and Forward and a reload
+  // open the tab the URL names (only when the URL names this app).
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const slugs = sections.map((t, i) => slug(t.title || `part-${i + 1}`));
+  const slugKey = slugs.join("|");
+  useEffect(() => {
+    if (stacked) return;
+    const apply = () => {
+      const r = readRoute();
+      if (!r.app || r.app !== shownApp() || !r.tab) return;
+      const at = slugs.indexOf(r.tab);
+      if (at >= 0 && at !== activeRef.current) setTab(at);
+    };
+    apply();
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stacked, slugKey]);
+  // A tab the reader opens goes into the URL. The first time, the URL only gets the tab when it
+  // names none (a tab it names is being opened by the effect above).
+  const prevActive = useRef<number | null>(null);
+  useEffect(() => {
+    if (stacked) return;
+    const r = readRoute();
+    if (!r.app || r.app !== shownApp()) return;
+    const prev = prevActive.current;
+    prevActive.current = active;
+    const want = slugs[active];
+    if (!want) return;
+    if (prev === null) {
+      if (!r.tab || !slugs.includes(r.tab)) setRoute({ app: r.app, tab: want }, true);
+      return;
+    }
+    if (prev !== active && r.tab !== want) setRoute({ app: r.app, tab: want });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, stacked, slugKey]);
 
   // Tell the workspace what was left out (for its status line), once per change.
   const skippedKey = skipped.join("|");
