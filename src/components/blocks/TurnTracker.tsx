@@ -79,17 +79,21 @@ export function TurnTrackerView({ title, phases, minPlayers, maxPlayers, endCond
           {!started ? ` · add ${Math.max(1, min) - players.length} more to start` : ""}
         </p>
       </div>
-      {started && list.length ? (
+      {list.length ? (
         <div className="mm-turns__now">
-          <p className="mm-turns__who">
-            <strong>{players[t.current] ?? players[0]}</strong>’s turn
-          </p>
+          {started ? (
+            <p className="mm-turns__who">
+              <strong>{players[t.current] ?? players[0]}</strong>’s turn
+            </p>
+          ) : (
+            <p className="mm-muted">A turn, in order:</p>
+          )}
           <ol className="mm-turns__phases">
             {list.map((p, i) => (
-              <PhaseRow key={i} p={p} state={i < t.phase ? "done" : i === t.phase ? "current" : "todo"} onPick={() => setT({ ...t, phase: i })} />
+              <PhaseRow key={i} p={p} state={!started ? "todo" : i < t.phase ? "done" : i === t.phase ? "current" : "todo"} showDetail={!started || i === t.phase} onPick={() => setT({ ...t, phase: i })} />
             ))}
           </ol>
-          {phase ? (
+          {started && phase ? (
             <div className="mm-row">
               <button type="button" className="mm-btn" onClick={next}>
                 {t.phase < list.length - 1 ? `Next: ${text(list[t.phase + 1]?.name)}` : "End turn"}
@@ -110,14 +114,14 @@ export function TurnTrackerView({ title, phases, minPlayers, maxPlayers, endCond
   );
 }
 
-function PhaseRow({ p, state, onPick }: { p: PhaseP; state: "done" | "current" | "todo"; onPick: () => void }) {
+function PhaseRow({ p, state, showDetail, onPick }: { p: PhaseP; state: "done" | "current" | "todo"; showDetail: boolean; onPick: () => void }) {
   const weak = useWeak(p.page, p.quote);
   return (
     <li className={`mm-turns__phase is-${state}${weak ? " is-weak" : ""}`} aria-current={state === "current" ? "step" : undefined}>
       <button type="button" className="mm-turns__phase-name" onClick={onPick}>
         {text(p.name)}
       </button>
-      {state === "current" && text(p.detail) ? <p>{text(p.detail)}</p> : null}
+      {showDetail && text(p.detail) ? <p>{text(p.detail)}</p> : null}
       <Cite page={p.page} quote={p.quote} compact />
     </li>
   );

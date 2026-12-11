@@ -41,9 +41,9 @@ const Callout = defineComponent({
   props: z.object({
     kind: z.enum(["warning", "tip", "note"]),
     title: z.string(),
-    body: z.string().optional(),
     page: page.optional(),
     quote: quote.optional(),
+    body: z.string().optional(),
   }),
   component: ({ props }) => <CalloutView kind={props.kind} title={str(props.title)} body={props.body} page={props.page} quote={props.quote} />,
 });
@@ -98,7 +98,7 @@ const TroubleshootTree = defineComponent({
 const Step = defineComponent({
   name: "Step",
   description: "One step of a procedure: a short imperative title, optional detail, optional caution.",
-  props: z.object({ title: z.string(), detail: z.string().optional(), page, quote, caution: z.string().optional() }),
+  props: z.object({ title: z.string(), page, quote, detail: z.string().optional(), caution: z.string().optional() }),
   component: () => null,
 });
 

@@ -17,7 +17,7 @@ const GUIDE = [
   "For anything else (a story, an article, a paper): docKind \"other\" and a minimal reader app: one Section with a Callout (kind \"note\") saying plainly that this doesn't look like a manual, procedure or rulebook, a one-line Text saying what it is, and DocReader. Don't force tools onto it.",
   "Layout: 2-5 Sections (tabs, never more than 5), each with 1-3 interactive components. Section titles are 1-3 words. One screen, no navigation of your own.",
   "Statement style: root = ManualApp(...) is the first line and lists Section names. Then each Section, then its components, then their items. Every Step, Cause, Problem, CheckItem, Code, Rule, Phase, Field, FormRule, Option and input is its own statement on its own line, so the app fills in while you write.",
-  "Citations (the app checks every one against the PDF and flags failures to the user): every Cause, Step, CheckItem, Code, Rule, Phase, FormRule, Calculator and Callout carries page and quote. page = the N of the [[pN]] marker the text sits under. quote = 5-25 consecutive words copied character for character from that page: no ellipsis, no paraphrase, no dropped words, no joining two passages. Do not shorten a sentence by leaving words out; copy a consecutive run of it instead. Pick the words that carry the fact (the number, the code, the instruction). Labels and titles are yours to write; quotes are not.",
+  "Citations (the app checks every one against the PDF and flags failures to the user): every Cause, Step, CheckItem, Code, Rule, Phase, FormRule, Calculator and Callout carries page and quote. page = the N of the [[pN]] marker the text sits under. quote = 5-25 consecutive words copied character for character from that page: no ellipsis, no paraphrase, no dropped words, no joining two passages. Do not shorten a sentence by leaving words out; copy a consecutive run of it instead. Pick the words that carry the fact (the number, the code, the instruction). Labels, titles and details are yours to write (short); the quote is the document's original words, never your summary of them.",
   "Form fields: give a Field page and quote only when the field carries a rule or limit from the document, and max only for number fields with a limit stated in the document. Facts: use only the document. Every number, code, limit, rate, threshold, contact and step must be in the document text; never invent, round or convert them. If the document doesn't cover something, leave it out. Calculator formulas and FormRule conditions use only constants that appear in their quote.",
   "Wording: the document's language. Short labels: step titles up to 8 words, details at most 2 short sentences, imperative voice. Cover the core tasks completely (every error code, every step of the main procedures), but don't copy the whole document.",
   "Size: about 25-80 statements. Finish the program: every name you reference must be defined.",
@@ -41,10 +41,10 @@ codes = CodeLookup("Error codes", [e1, e2])
 e1 = Code("<code as displayed>", "<meaning>", "<what to do>", 10, "<5-25 words copied from page 10>")
 e2 = Code("<code as displayed>", "<meaning>", "<what to do>", 10, "<5-25 words copied from page 10>")
 care = Section("Maintenance", [warn, wiz, calc])
-warn = Callout("warning", "<short warning>", "<one sentence>", 2, "<5-25 words copied from page 2>")
+warn = Callout("warning", "<short warning>", 2, "<5-25 words copied from page 2>", "<one sentence>")
 wiz = StepWizard("<Procedure name>", [s1, s2], "<done line>")
-s1 = Step("<Do this>", "<detail>", 12, "<5-25 words copied from page 12>")
-s2 = Step("<Then this>", "<detail>", 12, "<5-25 words copied from page 12>", "<caution from the document>")
+s1 = Step("<Do this>", 12, "<5-25 words copied from page 12>", "<detail>")
+s2 = Step("<Then this>", 12, "<5-25 words copied from page 12>", "<detail>", "<caution from the document>")
 calc = Calculator("<What it computes>", [level], "level", "<Result label>", "<unit>", 11, "<5-25 words copied from page 11 containing the numbers>")
 level = SelectInput("level", "<Input label>", [o1, o2])
 o1 = Option("<level name as in the table>", <the table's number for this level>)
@@ -57,6 +57,14 @@ f1 = Field("category", "<Category>", "select", ["<option>", "<option>"], null, n
 f2 = Field("amount", "<Amount>", "number", null, <limit from the document>, "<unit>", 4, "<5-25 words copied from page 4 containing the limit>")
 f3 = Field("date", "<Date>", "date")
 r1 = FormRule("amount > <threshold from the document>", "<who must approve>", 5, "<5-25 words copied from page 5>")`;
+
+const GAME_EXAMPLE = `Shape of a game app (placeholders): the turn tab is a TurnTracker, not a StepWizard.
+root = ManualApp("<Game> at the table", "From the <Game> rulebook", "rulebook", [setup, turn, rules])
+turn = Section("Play", [tracker, faq])
+tracker = TurnTracker("Turn order", [ph1, ph2, ph3], <min players>, <max players>, "<how the game ends>", 14, "<5-25 words copied from page 14>")
+ph1 = Phase("<phase name>", "<what the player does>", 7, "<5-25 words copied from page 7>")
+ph2 = Phase("<phase name>", "<what the player does>", 7, "<5-25 words copied from page 7>")
+ph3 = Phase("<phase name>", "<what the player does>", 8, "<5-25 words copied from page 8>")`;
 
 const TOOL_SPECS: ToolSpec[] = [
   {
@@ -97,7 +105,7 @@ export function buildSystemPrompt(opts: { edit: boolean; excerpt: boolean }) {
       bindings: true,
       builtinFunctions: false,
       editMode: opts.edit,
-      ...(opts.excerpt ? { tools: TOOL_SPECS, toolExamples: [EXAMPLE, FORM_EXAMPLE, SEARCH_EXAMPLE] } : { examples: [EXAMPLE, FORM_EXAMPLE] }),
+      ...(opts.excerpt ? { tools: TOOL_SPECS, toolExamples: [EXAMPLE, FORM_EXAMPLE, GAME_EXAMPLE, SEARCH_EXAMPLE] } : { examples: [EXAMPLE, FORM_EXAMPLE, GAME_EXAMPLE] }),
       additionalRules: [...GUIDE, ...(opts.excerpt ? EXCERPT_RULES : []), ...(opts.edit ? EDIT_GUIDE : [])],
     },
   });

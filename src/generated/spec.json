@@ -26,7 +26,7 @@
       "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished."
     },
     "Step": {
-      "signature": "Step(title: string, detail?: string, page: number, quote: string, caution?: string)",
+      "signature": "Step(title: string, page: number, quote: string, detail?: string, caution?: string)",
       "description": "One step of a procedure: a short imperative title, optional detail, optional caution."
     },
     "Checklist": {
@@ -94,7 +94,7 @@
       "description": "A small reference table copied from the document (limits by category, settings by level). rows are arrays of cell strings; the first cell of each row is its label."
     },
     "Callout": {
-      "signature": "Callout(kind: \"warning\" | \"tip\" | \"note\", title: string, body?: string, page?: number, quote?: string)",
+      "signature": "Callout(kind: \"warning\" | \"tip\" | \"note\", title: string, page?: number, quote?: string, body?: string)",
       "description": "A boxed warning, tip or note from the document (safety warnings, important exceptions)."
     },
     "Text": {
@@ -431,13 +431,13 @@
           "title": {
             "type": "string"
           },
-          "detail": {
-            "type": "string"
-          },
           "page": {
             "type": "number"
           },
           "quote": {
+            "type": "string"
+          },
+          "detail": {
             "type": "string"
           },
           "caution": {
@@ -1012,13 +1012,13 @@
           "title": {
             "type": "string"
           },
-          "body": {
-            "type": "string"
-          },
           "page": {
             "type": "number"
           },
           "quote": {
+            "type": "string"
+          },
+          "body": {
             "type": "string"
           }
         },
