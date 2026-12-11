@@ -69,3 +69,17 @@ export function statementNames(program: string): string[] {
 
 /** Line the server sends when the model fails mid-reply (provider error or timeout). */
 export const STREAM_ERROR = "#manual-mode-error ";
+
+/** Sections the model wrote but forgot to list in root get appended to root's sections. */
+export function adoptSections(program: string): string {
+  const stmts = splitStatements(program);
+  const root = stmts.find((st) => /^root\s*=\s*ManualApp\(/.test(st));
+  if (!root || !/\]\s*\)\s*$/.test(root)) return program;
+  const body = stmts.map((st) => st.replace(/^[^=]*=/, "").replace(/"(?:[^"\\]|\\.)*"/g, '""')).join("\n");
+  const orphans = stmts
+    .map((st) => st.match(/^([A-Za-z_]\w*)\s*=\s*Section\(/)?.[1])
+    .filter((n): n is string => !!n && !new RegExp(`\\b${n}\\b`).test(body));
+  if (!orphans.length) return program;
+  const fixed = root.replace(/\s*\]\s*\)\s*$/, (m) => `${/\[\s*\]\s*\)\s*$/.test(root) ? "" : ", "}${orphans.join(", ")}])`);
+  return program.replace(root, fixed);
+}

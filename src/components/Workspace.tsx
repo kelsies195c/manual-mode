@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildApp } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { library } from "@/lib/library";
+import { adoptSections } from "@/lib/program-text";
 import { ingestPdf, openPdf, type DocData } from "@/lib/pdf";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
@@ -30,6 +31,7 @@ interface Stats {
   firstComponent: number | null;
   total: number | null;
   retried: boolean;
+  edit: boolean;
 }
 
 const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "Untitled app";
@@ -39,9 +41,9 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const bytes = useRef<ArrayBuffer | null>(source.kind === "new" ? source.bytes : null);
-  const [program, setProgram] = useState<string>(source.kind === "saved" ? source.app.program : "");
+  const [program, setProgram] = useState<string>(source.kind === "saved" ? adoptSections(source.app.program) : "");
   const [phase, setPhase] = useState<Phase>(source.kind === "saved" ? { kind: "ready" } : { kind: "reading", done: 0, total: 0 });
-  const [stats, setStats] = useState<Stats>({ firstToken: null, firstComponent: null, total: null, retried: false });
+  const [stats, setStats] = useState<Stats>({ firstToken: null, firstComponent: null, total: null, retried: false, edit: false });
   const [startedAt, setStartedAt] = useState<number>(0);
   const [now, setNow] = useState(0);
   const [drawer, setDrawer] = useState<{ page: number; quote?: string; match?: QuoteMatch } | null>(null);
@@ -107,7 +109,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       buildStart.current = performance.now();
       firstComponentAt.current = edit ? 0 : null;
       setStartedAt(Date.now());
-      setStats({ firstToken: null, firstComponent: null, total: null, retried: false });
+      setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
       setPhase({ kind: "building", edit });
       if (!edit) setProgram("");
       try {
@@ -370,7 +372,11 @@ function StatusLine({
   } else if (phase.kind === "ready")
     text = (
       <>
-        {stats.total != null ? `Built in ${s(stats.total)}${stats.firstComponent != null ? ` · first part after ${s(stats.firstComponent)}` : ""} · ` : "Opened without the model · "}
+        {stats.total != null
+          ? stats.edit
+            ? `Changed in ${s(stats.total)}, state kept · `
+            : `Built in ${s(stats.total)}${stats.firstComponent != null ? ` · first part after ${s(stats.firstComponent)}` : ""}${stats.retried ? " (after one retry)" : ""} · `
+          : "Opened without the model · "}
         <span className={cites.weak ? "mm-status__weak" : "mm-status__ok"}>
           {cites.total} citations, {cites.verified} verified{cites.weak ? `, ${cites.weak} not found in document` : ""}
         </span>

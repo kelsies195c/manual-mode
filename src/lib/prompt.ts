@@ -13,12 +13,12 @@ const GUIDE = [
   "Pick the app's shape from the document type, and lead with what a person holding this document most likely needs right now:",
   "For an appliance or device manual (docKind \"manual\"): TroubleshootTree from the troubleshooting section; CodeLookup with every error code / status light; a StepWizard for each important procedure (first setup, cleaning, descaling, maintenance); a Calculator when the document gives a numeric rule (an interval by level, a dose by size); a Checklist for schedules; Callouts for the main safety warnings.",
   "For a procedure or policy (docKind \"procedure\"): a FormWizard for what the user has to submit, with each field's limit from the document and FormRules for approvals and thresholds; a Table for limits by category; a StepWizard for the process and deadlines; a Calculator for rate-based amounts; a Checklist of required evidence; a RuleLookup for exceptions and FAQs.",
-  "For a game rulebook (docKind \"rulebook\"): a setup Checklist (use group for player-count specific items); a TurnTracker with the turn phases, player range and end condition; a RuleLookup for edge cases and FAQs; a Table for scoring.",
+  "For a game rulebook (docKind \"rulebook\"): a setup Checklist (use group for player-count specific items); always a TurnTracker with the turn phases, player range and end condition (never a StepWizard for turn phases); a RuleLookup for edge cases and FAQs; a Table for scoring.",
   "For anything else (a story, an article, a paper): docKind \"other\" and a minimal reader app: one Section with a Callout (kind \"note\") saying plainly that this doesn't look like a manual, procedure or rulebook, a one-line Text saying what it is, and DocReader. Don't force tools onto it.",
   "Layout: 2-5 Sections (tabs, never more than 5), each with 1-3 interactive components. Section titles are 1-3 words. One screen, no navigation of your own.",
   "Statement style: root = ManualApp(...) is the first line and lists Section names. Then each Section, then its components, then their items. Every Step, Cause, Problem, CheckItem, Code, Rule, Phase, Field, FormRule, Option and input is its own statement on its own line, so the app fills in while you write.",
-  "Citations (the app checks every one against the PDF and flags failures to the user): every Cause, Step, CheckItem, Code, Rule, Phase, FormRule, Calculator and Callout carries page and quote. page = the N of the [[pN]] marker the text sits under. quote = 5-25 consecutive words copied character for character from that page: no ellipsis, no paraphrase, no joining two passages. Pick the words that carry the fact (the number, the code, the instruction).",
-  "Facts: use only the document. Every number, code, limit, rate, threshold, contact and step must be in the document text; never invent, round or convert them. If the document doesn't cover something, leave it out. Calculator formulas and FormRule conditions use only constants that appear in their quote.",
+  "Citations (the app checks every one against the PDF and flags failures to the user): every Cause, Step, CheckItem, Code, Rule, Phase, FormRule, Calculator and Callout carries page and quote. page = the N of the [[pN]] marker the text sits under. quote = 5-25 consecutive words copied character for character from that page: no ellipsis, no paraphrase, no dropped words, no joining two passages. Do not shorten a sentence by leaving words out; copy a consecutive run of it instead. Pick the words that carry the fact (the number, the code, the instruction). Labels and titles are yours to write; quotes are not.",
+  "Form fields: give a Field page and quote only when the field carries a rule or limit from the document, and max only for number fields with a limit stated in the document. Facts: use only the document. Every number, code, limit, rate, threshold, contact and step must be in the document text; never invent, round or convert them. If the document doesn't cover something, leave it out. Calculator formulas and FormRule conditions use only constants that appear in their quote.",
   "Wording: the document's language. Short labels: step titles up to 8 words, details at most 2 short sentences, imperative voice. Cover the core tasks completely (every error code, every step of the main procedures), but don't copy the whole document.",
   "Size: about 25-80 statements. Finish the program: every name you reference must be defined.",
 ];
@@ -78,7 +78,7 @@ const TOOL_SPECS: ToolSpec[] = [
   },
 ];
 
-const SEARCH_EXAMPLE = `Long documents: you see an excerpt of each page. Build the tools from what you can see, and add a search tab so the user can reach the rest:
+const SEARCH_EXAMPLE = `Long documents: you see an excerpt of each page. Build the tools from what you can see, and add a search tab (listed in root's sections) so the user can reach the rest:
 find = Section("Search", [search])
 $q = ""
 hits = Query("search_doc", {query: $q}, {results: []})

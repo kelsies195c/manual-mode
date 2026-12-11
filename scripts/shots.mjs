@@ -70,7 +70,10 @@ try {
     await page.waitForSelector(".mm-card:not([disabled])", { timeout: 15_000 });
     if (args.FOCUS) await page.fill(".mm-drop__focus input", args.FOCUS);
     const t0 = Date.now();
-    await page.locator(".mm-card", { hasText: new RegExp(SAMPLE, "i") }).first().click();
+    if (args.TEST) await page.evaluate((t) => localStorage.setItem("mm-test", t), args.TEST);
+    else await page.evaluate(() => localStorage.removeItem("mm-test"));
+    if (args.FILE) await page.setInputFiles("input[type=file]", args.FILE);
+    else await page.locator(".mm-card", { hasText: new RegExp(SAMPLE, "i") }).first().click();
     await page.waitForSelector(".mm-status--building", { timeout: 60_000 });
     console.log("reading done after", Date.now() - t0, "ms");
     await page.waitForSelector(".mm-app", { timeout: 120_000 });
@@ -108,7 +111,7 @@ try {
   } else if (flow === "reopen" || flow === "edit" || flow === "chat") {
     await page.waitForSelector(".mm-shelf__open", { timeout: 15_000 });
     await shot("home-shelf");
-    await page.locator(".mm-shelf__open").first().click();
+    await page.locator(".mm-shelf__open", args.APP ? { hasText: new RegExp(args.APP, "i") } : {}).first().click();
     await page.waitForSelector(".mm-app", { timeout: 20_000 });
     await page.waitForTimeout(800);
     if (flow === "reopen") {
@@ -122,6 +125,22 @@ try {
         await shot("reopened-drawer");
         await page.keyboard.press("Escape");
       }
+      if (args.SEARCH) {
+        await page.getByRole("tab", { name: "Search" }).click();
+        await page.fill("#mm-doc-search", args.SEARCH);
+        await page.getByRole("button", { name: "Search", exact: true }).click();
+        await page.waitForSelector(".mm-search__hit", { timeout: 10_000 }).catch(() => {});
+        console.log("search hits:", await page.locator(".mm-search__hit").count());
+        await shot("search");
+      }
+      if (args.PAGE) {
+        await page.getByRole("button", { name: "Pages", exact: true }).click();
+        await page.locator(`.mm-pages__page[data-page="${args.PAGE}"] button`).click();
+        await page.waitForTimeout(1200);
+        await shot(`page-${args.PAGE}`);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Pages", exact: true }).click();
+      }
       const tabs = page.locator(".mm-tabs__tab");
       const n = await tabs.count();
       for (let i = 1; i < n; i++) {
@@ -130,12 +149,19 @@ try {
         await shot(`tab-${i + 1}`, true);
       }
     } else if (flow === "edit") {
+      if (args.TAB) await page.getByRole("tab", { name: args.TAB }).click();
+      // Tick the first visible checkbox, to show that state survives the edit.
+      const box = page.locator(".mm-checklist input[type=checkbox]:visible").first();
+      const hasBox = (await box.count()) > 0;
+      if (hasBox) await box.check();
+      await shot("before-edit");
       await page.fill("#mm-change", args.REQUEST ?? "add a checklist for daily cleaning");
       await page.getByRole("button", { name: "Change it" }).click();
       await page.waitForSelector(".mm-status--building", { timeout: 10_000 });
       await waitReady();
       await page.waitForTimeout(600);
-      await shot("edited", true);
+      if (hasBox) console.log("tick kept after edit:", await box.isChecked());
+      await shot("edited");
     } else {
       await page.getByRole("button", { name: "Ask a chatbot instead" }).click();
       await page.fill("#mm-chat-q", args.QUESTION ?? "The descale light is blinking. What do I do?");

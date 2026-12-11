@@ -5,13 +5,18 @@ import { useEffect, useRef } from "react";
 import type { DocData } from "@/lib/pdf";
 
 export function PagesColumn({ doc, perPage, active, onOpen }: { doc: DocData; perPage: Map<number, number>; active: number | null; onOpen: (n: number) => void }) {
+  const nav = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  // Keep the active page in view by scrolling the column itself, never the window.
   useEffect(() => {
-    if (active == null) return;
-    list.current?.querySelector<HTMLElement>(`[data-page="${active}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    const box = nav.current;
+    const el = list.current?.querySelector<HTMLElement>(`[data-page="${active}"]`);
+    if (active == null || !box || !el) return;
+    if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: "smooth" });
+    else box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: "smooth" });
   }, [active]);
   return (
-    <nav className="mm-pages" aria-label="Document pages">
+    <nav ref={nav} className="mm-pages" aria-label="Document pages">
       <ol ref={list}>
         {doc.pages.map((p) => {
           const n = perPage.get(p.n) ?? 0;

@@ -27,22 +27,24 @@ export function searchDoc(doc: DocData, query: string, limit = 8): { page: numbe
       const tf = pt.filter((w) => w === t || (t.length > 3 && w.startsWith(t))).length;
       if (tf) score += (1 + Math.log(tf)) * Math.log(1 + doc.pages.length / (df.get(t) || 1));
     }
+    // The whole phrase on the page counts most.
+    if (q.length > 1 && p.text.toLowerCase().replace(/\s+/g, " ").includes(query.toLowerCase().trim().replace(/\s+/g, " "))) score *= 3;
     return { p, score };
   });
   return scored
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map(({ p, score }) => ({ page: p.n, snippet: snippet(p.text, q), score: Math.round(score * 100) / 100 }));
+    .map(({ p, score }) => ({ page: p.n, snippet: snippet(p.text, q, query), score: Math.round(score * 100) / 100 }));
 }
 
 /** A verbatim sentence window around the first hit (so its PageChip verifies). */
-function snippet(text: string, q: string[]): string {
+function snippet(text: string, q: string[], phrase: string): string {
   const lower = text.toLowerCase();
-  let at = -1;
+  let at = lower.indexOf(phrase.toLowerCase().trim());
   for (const t of q) {
     const i = lower.indexOf(t);
-    if (i >= 0 && (at < 0 || i < at)) at = i;
+    if (i >= 0 && (at < 0 || i < at) && lower.indexOf(phrase.toLowerCase().trim()) < 0) at = i;
   }
   if (at < 0) return text.slice(0, 180).trim();
   const start = Math.max(0, lower.lastIndexOf(".", at) + 1, at - 120);

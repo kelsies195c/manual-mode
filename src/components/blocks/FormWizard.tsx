@@ -6,6 +6,9 @@ import { useId, useState } from "react";
 import { tryEvaluate, type Value } from "@/lib/expr";
 import { keyOf, usePersisted } from "@/lib/persist";
 import { numOr, strings, subs, text } from "@/lib/sub";
+import { useCite, useDoc } from "@/lib/doc-context";
+import type { DocData } from "@/lib/pdf";
+import type { Matcher } from "@/lib/verify";
 import { Cite, useWeak } from "./Cite";
 
 interface FieldP {
@@ -41,8 +44,9 @@ export function FormWizardView({ title, fields, rules, submitLabel }: { title: s
     const raw = values[k] ?? "";
     vars[k] = raw === "" ? null : text(f.kind) === "number" ? Number(raw) : text(f.kind) === "yesno" ? raw === "yes" : raw;
   }
+  const { doc, matcher } = useDoc();
   const overLimit = (f: FieldP) => {
-    const max = numOr(f.max);
+    const max = fieldLimit(f, doc, matcher).max;
     const v = vars[varName(f.name)];
     return max != null && typeof v === "number" && v > max;
   };
@@ -51,7 +55,7 @@ export function FormWizardView({ title, fields, rules, submitLabel }: { title: s
 
   const summary = [
     title,
-    ...list.map((f) => `${text(f.label)}: ${values[varName(f.name)] || "—"}${text(f.unit) ? ` ${text(f.unit)}` : ""}${overLimit(f) ? ` (over the limit of ${text(f.max)})` : ""}`),
+    ...list.map((f) => `${text(f.label)}: ${values[varName(f.name)] || "—"}${text(f.unit) ? ` ${text(f.unit)}` : ""}${overLimit(f) ? ` (over the limit of ${fieldLimit(f, doc, matcher).max})` : ""}`),
     ...triggered.map((r) => `• ${text(r.message)} (p. ${text(r.page)})`),
   ].join("\n");
 
@@ -90,7 +94,7 @@ export function FormWizardView({ title, fields, rules, submitLabel }: { title: s
                 <dd>
                   {values[varName(f.name)] || <span className="mm-muted">not filled</span>}
                   {values[varName(f.name)] && text(f.unit) ? ` ${text(f.unit)}` : ""}
-                  {overLimit(f) ? <span className="mm-form__over"> over the limit of {text(f.max)}{text(f.unit) ? ` ${text(f.unit)}` : ""}</span> : null}
+                  {overLimit(f) ? <span className="mm-form__over"> over the limit of {fieldLimit(f, doc, matcher).max}{text(f.unit) ? ` ${text(f.unit)}` : ""}</span> : null}
                 </dd>
               </div>
             ))}
@@ -130,10 +134,16 @@ export function FormWizardView({ title, fields, rules, submitLabel }: { title: s
 
 function FormField({ f, value, over, onChange }: { f: FieldP; value: string; over: boolean; onChange: (v: string) => void }) {
   const id = useId();
-  const weak = useWeak(f.page, f.quote);
+  // A field is a question, not a claim: it only shows a citation when it quotes the document.
+  const quote = text(f.quote);
+  const page = quote ? f.page : undefined;
+  const cite = useCite(page, quote);
+  const { doc, matcher } = useDoc();
   const kind = text(f.kind) || "text";
   const unit = text(f.unit);
-  const max = numOr(f.max);
+  const { max, raw: rawMax } = fieldLimit(f, doc, matcher);
+  const limitBacked = max != null;
+  const weak = cite.weak || (rawMax != null && !limitBacked);
   const help = text(f.help);
   const opts = strings(f.options);
   return (
@@ -143,7 +153,7 @@ function FormField({ f, value, over, onChange }: { f: FieldP; value: string; ove
           {text(f.label)}
           {unit ? <span className="mm-label__unit"> ({unit})</span> : null}
         </label>
-        <Cite page={f.page} quote={f.quote} compact />
+        <Cite page={page} quote={quote} compact />
       </div>
       {kind === "select" ? (
         <select id={id} className="mm-input" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -169,6 +179,7 @@ function FormField({ f, value, over, onChange }: { f: FieldP; value: string; ove
           {max != null ? `${help ? " · " : ""}Limit: ${max}${unit ? ` ${unit}` : ""}` : ""}
         </p>
       ) : null}
+      {rawMax != null && !limitBacked ? <p className="mm-field__help mm-field__unbacked">The limit {rawMax} wasn’t found on the cited page, so it isn’t applied.</p> : null}
       {over ? (
         <p className="mm-field__error" role="alert">
           Over the limit of {max}
@@ -187,4 +198,14 @@ function RuleRow({ r }: { r: RuleP }) {
       <Cite page={r.page} quote={r.quote} compact />
     </li>
   );
+}
+
+/** A field's limit counts only for number fields whose limit appears on the page its quote was found on. */
+function fieldLimit(f: FieldP, doc: DocData | null, matcher: Matcher): { max: number | null; raw: number | null } {
+  const raw = text(f.kind) === "number" ? numOr(f.max) : null;
+  if (raw == null || !text(f.quote)) return { max: null, raw };
+  const m = matcher.match(numOr(f.page), text(f.quote));
+  const pageText = doc?.pages.find((p) => p.n === (m.page ?? m.cited))?.text.replace(/,(?=\d{3})/g, "") ?? "";
+  const ok = m.status !== "not-found" && new RegExp(`(^|[^\\d.])${String(raw).replace(".", "\\.")}(?![\\d])`).test(pageText);
+  return { max: ok ? raw : null, raw };
 }

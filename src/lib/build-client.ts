@@ -5,7 +5,7 @@
 import { createParser, mergeStatements } from "@openuidev/react-lang";
 import { library } from "./library";
 import type { DocData } from "./pdf";
-import { completeStatements, extractProgram, STREAM_ERROR } from "./program-text";
+import { adoptSections, completeStatements, extractProgram, STREAM_ERROR } from "./program-text";
 
 export class RetryableError extends Error {}
 
@@ -61,7 +61,7 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     const res = await fetch("/api/build", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ doc: docPayload(o.doc), current: base || undefined, request: o.request || undefined, retry }),
+      body: JSON.stringify({ doc: docPayload(o.doc), current: base || undefined, request: o.request || undefined, retry, test: testMode() }),
       signal: o.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Something went wrong.");
@@ -90,7 +90,7 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     if (raw.includes(STREAM_ERROR))
       throw new RetryableError(raw.includes(`${STREAM_ERROR}timeout`) ? "the model took too long to answer" : "the model stopped in the middle of its reply");
     const patch = extractProgram(raw);
-    const program = base ? mergeStatements(base, patch) : patch;
+    const program = adoptSections(base ? mergeStatements(base, patch) : patch);
     if (base && !patch.trim()) return { program: base, warnings: ["the edit changed nothing"] };
     const check = checkProgram(program);
     if (!check.ok) throw new RetryableError(check.why ?? "the app did not parse");
@@ -126,4 +126,13 @@ export async function askChat(doc: DocData, question: string, onText: (t: string
     onText(text);
   }
   return text;
+}
+
+/** Development aid: localStorage "mm-test" = "broken" makes the server send a broken first reply. */
+function testMode(): string | undefined {
+  try {
+    return process.env.NODE_ENV !== "production" ? (localStorage.getItem("mm-test") ?? undefined) : undefined;
+  } catch {
+    return undefined;
+  }
 }

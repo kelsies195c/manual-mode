@@ -13,7 +13,7 @@ const IDLE_MS = 40_000;
 const MAX_PROGRAM = 40_000;
 
 export async function POST(req: Request) {
-  let body: { doc?: unknown; current?: unknown; request?: unknown; retry?: unknown };
+  let body: { doc?: unknown; current?: unknown; request?: unknown; retry?: unknown; test?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -25,6 +25,12 @@ export async function POST(req: Request) {
   const request = typeof body.request === "string" ? body.request.trim().slice(0, 500) : "";
   const retry = typeof body.retry === "string" ? body.retry.slice(0, 600) : "";
   if (current && !request) return Response.json({ error: "Say what to change" }, { status: 400 });
+
+  // Development only: answer with a broken program (no model call) to exercise the client's retry.
+  if (process.env.NODE_ENV !== "production" && body.test === "broken" && !retry && !current) {
+    console.log("[manual-mode] test: sending a broken program, no model call");
+    return new Response('root = ManualApp("Broken", "test", "manual", [a, b, c])\na = Section("A", [x, y, z])\n', { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
 
   const { text, excerpt } = docText(doc, FULL_DOC_CHARS);
   const system = buildSystemPrompt({ edit: Boolean(current), excerpt });

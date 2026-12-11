@@ -69,7 +69,7 @@
   .mm-topbar__actions .mm-btn { min-height: 36px; padding: 6px 10px; font-size: 13px; }
   .mm-status { padding: 6px 12px; font-size: 13px; }
   .mm-work__body { flex-direction: column; }
-  .mm-pages { width: auto; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--mm-line); overflow-x: auto; overflow-y: hidden; }
+  .mm-pages { width: auto; height: auto; position: relative; top: auto; align-self: stretch; border-right: 0; border-bottom: 1px solid var(--mm-line); overflow-x: auto; overflow-y: hidden; }
   .mm-pages ol { display: flex; padding: 8px 12px; gap: 8px; }
   .mm-pages__page { flex: none; width: 64px; }
   .mm-pages__scan { display: none; }
