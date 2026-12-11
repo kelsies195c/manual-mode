@@ -4,6 +4,7 @@
 // can follow them).
 
 import { createContext, useContext, useEffect, useMemo } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { DocData } from "./pdf";
 import type { FormField } from "./form-fields";
 import { createMatcher, type Matcher, type QuoteMatch } from "./verify";
@@ -31,6 +32,8 @@ export interface DocContextValue {
   fields: FormField[];
   /** the original PDF file, for filling in (null until it is loaded) */
   pdfBytes(): ArrayBuffer | null;
+  /** the open PDF, for page renders (pictures next to quotes); null until it is loaded */
+  pdf?: PDFDocumentProxy | null;
 }
 
 const noop: DocContextValue = {

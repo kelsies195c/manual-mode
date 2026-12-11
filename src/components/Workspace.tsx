@@ -6,17 +6,18 @@
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildApp, friendlyWhy, RetryableError } from "@/lib/build-client";
+import { buildApp, friendlyWhy, RetryableError, type BuildPhase } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { library } from "@/lib/library";
 import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
 import { findPart } from "@/lib/search";
+import { askHint, changeHint } from "@/lib/hints";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
-import { newId, saveApp, type SavedApp } from "@/lib/store";
+import { deleteApp, newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
 import { ChatPanel } from "./ChatPanel";
@@ -48,12 +49,6 @@ interface Stats {
 const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "";
 const appKind = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\([^\n]*?"(manual|procedure|form|code|rulebook|other)"/m)?.[1] ?? "other";
 const KIND_WORD: Record<string, string> = { manual: "manual", procedure: "procedure", form: "form", code: "code", rulebook: "rulebook", other: "document" };
-const CHANGE_HINT: Record<string, string> = {
-  manual: "Add a checklist for daily cleaning",
-  procedure: "Add a mileage line for my own car",
-  rulebook: "Make it for 3 players",
-  other: "Add a short summary of each page",
-};
 const secs = (ms: number | null) => (ms == null ? "" : `${(ms / 1000).toFixed(1)} s`);
 
 interface CiteEntry {
@@ -61,18 +56,28 @@ interface CiteEntry {
   section: number | null;
 }
 
-export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onHome: () => void; onSaved?: (id: string) => void }) {
+export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: WorkSource; onHome: () => void; onSaved?: (id: string) => void; onUnsaved?: () => void }) {
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const bytes = useRef<ArrayBuffer | null>(source.kind === "saved" ? null : source.bytes);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [program, setProgram] = useState<string>(source.kind === "saved" ? adoptSections(source.app.program) : source.kind === "prebuilt" ? adoptSections(source.prebuilt.program) : "");
+  const programRef = useRef(program);
+  programRef.current = program;
+  const docRef = useRef(doc);
+  docRef.current = doc;
   const [phase, setPhase] = useState<Phase>(source.kind === "new" ? { kind: "reading", done: 0, total: 0 } : { kind: "ready" });
   const [stats, setStats] = useState<Stats>({ firstToken: null, firstComponent: null, total: null, retried: false, edit: false });
   const [startedAt, setStartedAt] = useState<number>(0);
   const [now, setNow] = useState(0);
   const [drawer, setDrawer] = useState<{ page: number; quote?: string; match?: QuoteMatch; id?: string } | null>(null);
+  // Back or Forward to another tab closes the page sheet, so it never sits over the new tab.
+  useEffect(() => {
+    const close = () => setDrawer(null);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
   const [savedId, setSavedId] = useState<string | null>(source.kind === "saved" ? source.app.id : null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">(source.kind === "saved" ? "saved" : "idle");
   const [chat, setChat] = useState(false);
@@ -104,6 +109,10 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   // (an edit can add one), so before an edit it gets the current state, not the state at open.
   const [initialState, setInitialState] = useState<Record<string, unknown> | undefined>(source.kind === "saved" ? source.app.state : undefined);
   const abort = useRef<AbortController | null>(null);
+  // The end of a new build: what the server says it is doing, and when the app last grew (a long
+  // quiet stretch after the last part is the server checking the app, not a hang).
+  const [tail, setTail] = useState<BuildPhase | null>(null);
+  const grewAt = useRef(0);
   const firstComponentAt = useRef<number | null>(source.kind === "new" ? null : 0);
   const buildStart = useRef(0);
 
@@ -135,9 +144,13 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     let verified = 0;
     let close = 0;
     let weak = 0;
+    // A section's pages are where its items' quotes were found; a quote that wasn't found counts on
+    // its cited page only when that page exists (the model sometimes puts a rule number there: "124").
+    const last = doc?.pageCount ?? Infinity;
+    const real = (n: number | null) => (n != null && n >= 1 && n <= last ? n : null);
     for (const { match: m, section } of citeMap.current.values()) {
-      const p = m.page ?? m.cited;
-      if (m.page) perPage.set(m.page, (perPage.get(m.page) ?? 0) + 1);
+      const p = real(m.status === "verified" || m.status === "moved" ? m.page : m.cited);
+      if (p) perPage.set(p, (perPage.get(p) ?? 0) + 1);
       if (section != null && p) (bySection[section] ??= new Set()).add(p);
       if (m.status === "verified" || m.status === "moved") {
         verified++;
@@ -146,7 +159,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     }
     const sectionPages = Array.from(bySection, (s) => (s ? [...s].sort((a, b) => a - b) : []));
     return { perPage, verified, close, weak, total: verified + weak, sectionPages };
-  }, [citeVersion]);
+  }, [citeVersion, doc?.pageCount]);
 
   const matcher = useMatcher(doc);
   const openSource = useCallback((req: SourceRequest) => {
@@ -168,8 +181,8 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   const fields = useMemo(() => doc?.fields ?? lateFields ?? [], [doc, lateFields]);
   const pdfBytes = useCallback(() => bytes.current, []);
   const ctx: DocContextValue = useMemo(
-    () => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null, fields, pdfBytes }),
-    [doc, matcher, openSource, cites, drawer?.id, fields, pdfBytes],
+    () => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null, fields, pdfBytes, pdf }),
+    [doc, matcher, openSource, cites, drawer?.id, fields, pdfBytes, pdf],
   );
   const toolProvider = useMemo(() => makeToolProvider(doc), [doc]);
 
@@ -185,6 +198,8 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     setStartedAt(Date.now());
     setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
     setPhase({ kind: "building", edit });
+    setTail(null);
+    grewAt.current = Date.now();
     setRevised({ sections: new Set(), parts: new Set() });
     if (!edit) {
       setProgram("");
@@ -196,10 +211,15 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
         base: opts.base,
         request: opts.request,
         signal: ctrl.signal,
-        onPartial: (p) => setProgram(p),
+        onPartial: (p) => {
+          if (p !== programRef.current) grewAt.current = Date.now();
+          setProgram(p);
+        },
+        onPhase: edit ? undefined : setTail,
         onFirstToken: (ms) => setStats((s) => ({ ...s, firstToken: ms })),
         onRetry: (why) => {
           setPhase({ kind: "building", edit, retry: why });
+          setTail(null);
           firstComponentAt.current = edit ? 0 : null;
           if (!edit) setProgram("");
         },
@@ -264,13 +284,43 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
           setPhase({ kind: "error", message: "It looks like a scan. Manual Mode reads text PDFs only. Export it again with selectable text, or choose another file.", edit: false, why: "notext" });
           return;
         }
-        void run(d, { request: source.request }).then((r) => {
-          if (r && alive)
-            setToast(
-              r.dropped
-                ? { text: `Your app is ready. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true }
-                : { text: `Your app is ready, built in ${secs(r.ms)}.`, ready: true },
-            );
+        void run(d, { request: source.request }).then(async (r) => {
+          if (!r || !alive) return;
+          // A finished build is saved at once (a reload or Back never loses it); the toast can undo that.
+          const id = newId();
+          setSavedId(id);
+          savedIdRef.current = id;
+          try {
+            await persist(id, { program: r.program, doc: d });
+          } catch {
+            setSavedId(null);
+            setSaving("idle");
+            setToast({ text: `Your app is ready, built in ${secs(r.ms)}. It couldn’t be saved: use Save app to try again.`, info: true, long: true });
+            return;
+          }
+          if (!alive) return;
+          onSaved?.(id);
+          // Save again once the quotes are checked, so the shelf shows them.
+          setTimeout(() => savedIdRef.current === id && void persist(id), 1500);
+          const unsave = {
+            label: "Unsave",
+            run: () => {
+              if (autosave.current) clearTimeout(autosave.current);
+              autosave.current = null;
+              flush.current = null;
+              savedIdRef.current = null;
+              setSavedId(null);
+              setSaving("idle");
+              void deleteApp(id);
+              onUnsaved?.();
+              setToast({ text: "Removed from Your apps. Save app keeps it again.", info: true });
+            },
+          };
+          setToast(
+            r.dropped
+              ? { text: `Your app is ready and saved to Your apps. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true, long: true, action: unsave }
+              : { text: `Your app is ready, built in ${secs(r.ms)}, and saved to Your apps.`, ready: true, long: true, action: unsave },
+          );
         });
       } catch {
         if (alive) setPhase({ kind: "error", message: "Is it password-protected or damaged? Try another copy of the file.", edit: false, why: "open" });
@@ -341,14 +391,12 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
 
   // Compare: open the part of the app that answers the same question (most shared words over
   // section titles, part titles, item labels and quotes) and point at it.
-  const programRef = useRef(program);
-  programRef.current = program;
   const showRelevantPart = useCallback((question: string) => {
     const hit = findPart(programRef.current, question);
     if (!hit) return;
     const nonce = Date.now();
     setFocus({ section: hit.section, part: hit.part, nonce });
-    setSpot({ part: hit.part, item: hit.item?.type === "Code" ? hit.item.label : undefined, nonce });
+    setSpot({ part: hit.part, item: hit.item?.label, type: hit.item?.type, closest: hit.strength === "closest", nonce });
   }, []);
 
   // Bring a focused part into view once its tab is open.
@@ -373,8 +421,12 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   // The trust numbers are read when the save happens (an edit re-registers every citation).
   const trustRef = useRef<{ found: number; total: number } | undefined>(source.kind === "saved" ? source.app.trust : undefined);
   if (citeStats.total) trustRef.current = { found: citeStats.verified, total: citeStats.total };
+  const savedIdRef = useRef(savedId);
+  savedIdRef.current = savedId;
   const persist = useCallback(
-    async (id: string) => {
+    async (id: string, now?: { program: string; doc: DocData }) => {
+      const doc = now?.doc ?? docRef.current;
+      const program = now?.program ?? programRef.current;
       if (!doc || !bytes.current || !program) return;
       setSaving("saving");
       const t = Date.now();
@@ -394,7 +446,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
       });
       setSaving("saved");
     },
-    [doc, program, source],
+    [source],
   );
   const onSave = async () => {
     if (saving === "saved" && savedId) return;
@@ -502,11 +554,19 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   const writtenCount = listed.filter((n) => written.has(n)).length;
   const title = appTitle(program);
   const kind = appKind(program);
+  // Example requests that fit this app (its kind, its tools, what its document talks about).
+  const docText = useMemo(() => doc?.pages.map((p) => p.text).join("\n") ?? "", [doc]);
+  const hints = useMemo(() => (program ? { change: changeHint(program, kind, docText), ask: askHint(program, kind) } : null), [program, kind, docText]);
+  // Every listed part is written and nothing has arrived for a few seconds: the server is checking
+  // the finished app against the document (and may be adding what it missed).
+  const allWritten = streamingNew && listed.length > 0 && writtenCount >= listed.length;
+  const quiet = allWritten && !tail && now - grewAt.current > 3000;
+  const tailNote = streamingNew ? tailText(tail, quiet, citeStats) : null;
   const chrome: AppChrome = useMemo(
     () => ({
       building: streamingNew,
       partsTotal: listed.length,
-      streamingSection: streamingNew ? Math.max(0, writtenCount - 1) : null,
+      streamingSection: streamingNew && !tailNote ? Math.max(0, writtenCount - 1) : null,
       sectionPages: citeStats.sectionPages,
       revisedSections: revised.sections,
       revisedParts: revised.parts,
@@ -521,7 +581,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
       goHome: onHome,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [streamingNew, listed.length, writtenCount, citeStats.sectionPages, revised, focus, spot, onShape, kind, railEl, tabsEl, title, onHome],
+    [streamingNew, !tailNote, listed.length, writtenCount, citeStats.sectionPages, revised, focus, spot, onShape, kind, railEl, tabsEl, title, onHome],
   );
 
   const elapsed = startedAt ? Math.max(0, (building ? now : Date.now()) - startedAt) / 1000 : 0;
@@ -535,7 +595,21 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   const pagesForColumn = doc?.pages ?? readPages;
   const total = doc?.pageCount ?? (phase.kind === "reading" ? phase.total : 0);
   const progress =
-    phase.kind === "reading" ? (phase.total ? (phase.done / phase.total) * 15 : 2) : streamingNew ? 15 + (80 * Math.max(0, writtenCount - 0.5)) / Math.max(1, listed.length || 4) : 100;
+    phase.kind === "reading"
+      ? phase.total
+        ? (phase.done / phase.total) * 15
+        : 2
+      : streamingNew
+        ? tail
+          ? tail.step === "checking"
+            ? 86
+            : tail.step === "adding"
+              ? Math.min(95, 88 + (tail.added ?? 0))
+              : 97
+          : quiet
+            ? Math.min(92, 86 + (now - grewAt.current) / 4000)
+            : 15 + (70 * Math.max(0, writtenCount - 0.5)) / Math.max(1, listed.length || 4)
+        : 100;
 
   // The lit page's band: where the quote sits, in % of the page.
   const band = useMemo(() => {
@@ -564,7 +638,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
                 <span className="mm-bar__sep mm-hide-sm" aria-hidden="true">
                   /
                 </span>
-                <BuildStatus phase={phase} docName={docName} elapsed={elapsed} part={writtenCount} parts={listed.length} citing={lit?.page ?? null} waiting={stats.firstToken == null && elapsed > 12} />
+                <BuildStatus phase={phase} docName={docName} elapsed={elapsed} part={writtenCount} parts={listed.length} citing={lit?.page ?? null} waiting={stats.firstToken == null && elapsed > 12} tail={tailNote} />
               </>
             ) : (
               <nav className="mm-bar__crumbs" aria-label="Breadcrumb">
@@ -668,7 +742,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
                 <Trust verified={citeStats.verified} close={citeStats.close} weak={citeStats.weak} />
               </aside>
             ) : null}
-            {view === "compare" && doc ? <ChatPanel doc={doc} kind={kind} onAsk={showRelevantPart} /> : null}
+            {view === "compare" && doc ? <ChatPanel doc={doc} hint={hints?.ask} onAsk={showRelevantPart} /> : null}
 
             <main key="stage" ref={mainRef} className={view === "build" ? "mm-build__main" : "mm-stage"} aria-busy={streamingNew || undefined}>
               {view === "compare" ? (
@@ -724,6 +798,11 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
               ) : (phase.kind === "reading" || streamingNew) ? (
                 <SkeletonApp reading={phase.kind === "reading"} />
               ) : null}
+              {program && tailNote ? (
+                <p className="mm-streamline mm-build__tail" role="status">
+                  {tailNote}
+                </p>
+              ) : null}
               {view === "app" && program && (phase.kind === "ready" || phase.kind === "building" || (phase.kind === "error" && phase.edit)) ? (
                 <form className={`mm-change${editing ? " is-applying" : ""}${phase.kind === "error" && phase.edit ? " is-error" : ""}${live === false ? " is-locked" : ""}`} onSubmit={onChange}>
                   <div className="mm-change__box">
@@ -735,7 +814,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
                       className="mm-change__input"
                       value={change}
                       onChange={(e) => setChange(e.target.value)}
-                      placeholder={live === false ? "Changing the app needs a model key" : (CHANGE_HINT[kind] ?? CHANGE_HINT.other)}
+                      placeholder={live === false ? "Changing the app needs a model key" : (hints?.change ?? "")}
                       disabled={building || live === false}
                       aria-describedby={live === false ? "mm-change-locked" : undefined}
                       autoComplete="off"
@@ -786,7 +865,20 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
   );
 }
 
-function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: { phase: Phase; docName: string; elapsed: number; part: number; parts: number; citing: number | null; waiting: boolean }) {
+/** The status line's words for the end of a build (null while parts are still being written). */
+function tailText(tail: BuildPhase | null, quiet: boolean, cites: { verified: number; total: number }): string | null {
+  const found = cites.total ? `, ${cites.verified} of ${cites.total} quotes found` : "";
+  if (tail?.step === "checking") return `Checking the app against the document${found}`;
+  if (tail?.step === "adding") {
+    const what = tail.gaps ? `Filling ${tail.gaps === 1 ? "1 gap" : `${tail.gaps} gaps`} the first pass left` : "Adding rows the first pass missed";
+    return tail.added ? `${what}, ${tail.added} ${tail.added === 1 ? "row" : "rows"} written` : what;
+  }
+  if (tail?.step === "finishing") return "Final checks";
+  if (quiet) return `Checking the app against the document${found}`;
+  return null;
+}
+
+function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, tail }: { phase: Phase; docName: string; elapsed: number; part: number; parts: number; citing: number | null; waiting: boolean; tail?: string | null }) {
   let head: string;
   let rest: React.ReactNode = null;
   let count: React.ReactNode = null;
@@ -797,7 +889,11 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: 
   } else if (phase.kind === "building") {
     head = phase.retry ? "Trying once more" : "Building your app";
     rest = <span className="mm-hide-sm"> from {docName}</span>;
-    count = parts ? (
+    count = tail ? (
+      <span className="mm-status__count mm-status__count--tail" key={tail.split(",")[0]}>
+        {tail}
+      </span>
+    ) : parts ? (
       <span className="mm-status__count">
         Part {Math.max(1, part)} of {parts}
         {citing ? <span className="mm-hide-sm">, citing page {citing}</span> : null}
@@ -814,7 +910,7 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: 
     head = "Your app is ready";
   }
   return (
-    <div className={`mm-status${cls}`} role="status" aria-live="polite">
+    <div className={`mm-status${cls}${tail && phase.kind === "building" ? " has-tail" : ""}`} role="status" aria-live="polite">
       <span className="mm-status__beat" aria-hidden="true" />
       <span className="mm-status__text">
         <strong>{head}</strong>

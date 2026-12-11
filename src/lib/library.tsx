@@ -165,7 +165,7 @@ const RuleLookup = defineComponent({
   name: "RuleLookup",
   description: "Searchable rules Q&A (game rules, policy rules, FAQs, edge cases).",
   props: z.object({ title: z.string(), rules: z.array(Rule.ref), placeholder: z.string().optional() }),
-  component: ({ props }) => <RuleLookupView title={str(props.title)} rules={props.rules} placeholder={props.placeholder} />,
+  component: ({ props, statementId }) => <RuleLookupView title={str(props.title)} rules={props.rules} placeholder={props.placeholder} sid={statementId} />,
 });
 
 // ── Calculators and forms ──

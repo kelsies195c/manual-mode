@@ -678,3 +678,22 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
 @media (max-width: 700px) {
   [data-openui-devtools-auto-mount] { display: none; }
 }
+/* Phones: the app view is padded by space-3, so the fade under Change it bleeds that far and no
+   further (wider, it made every app screen 4 px wider than the phone). */
+@media (max-width: 760px) {
+  .mm-change::before { left: calc(var(--mm-space-3) * -1); right: calc(var(--mm-space-3) * -1); }
+}
+
+/* Compare view: a part that only comes close to the question says so, in a quieter mark. */
+.mm-part__mark--spot.is-closest { background: var(--mm-sheet-2); color: var(--mm-ink-2); box-shadow: inset 0 0 0 1px var(--mm-rule-2); }
+.mm-part.is-spot:has(.is-closest)::before { opacity: 0.45; }
+.mm-rules__pinned { margin: calc(var(--mm-space-2) * -1) 0 var(--mm-space-1); }
+
+/* The end of a build: what the server is doing once every part is written. */
+.mm-status__count--tail { overflow: hidden; min-width: 0; text-overflow: ellipsis; animation: mm-step-in var(--mm-dur-enter) var(--mm-ease-print) both; }
+.mm-build__tail { margin: var(--mm-space-5) 0 0; }
+@media (max-width: 760px) {
+  /* Phones: the end-of-build step replaces "Building your app" and may take two short lines. */
+  .mm-status.has-tail .mm-status__text { display: none; }
+  .mm-status.has-tail .mm-status__count--tail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: var(--mm-text-xs); line-height: 1.25; }
+}

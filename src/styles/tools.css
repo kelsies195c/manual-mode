@@ -234,6 +234,8 @@
   background: var(--mm-sheet);
 }
 .mm-interview__lines.is-final { box-shadow: var(--mm-shadow-lift); }
+/* The folded bar is for phones only (see below). */
+.mm-interview__linesbar { display: none; }
 .mm-interview__lines-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
 .mm-interview__line-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .mm-interview__line {
@@ -433,7 +435,60 @@
   .mm-quiz__hint { display: none; }
   .mm-quiz__nav .mm-btn { flex: 1; }
   .mm-interview__grid { grid-template-columns: minmax(0, 1fr); }
-  .mm-interview__lines { position: static; }
+  /* Phones: the lines ride above the question as a bar pinned under the tab strip; tap to open. */
+  .mm-interview__lines {
+    order: -1;
+    position: sticky;
+    top: calc(var(--mm-bar-h) + var(--mm-tap) + var(--mm-space-2) * 2 + 1px);
+    z-index: 2;
+    gap: 0;
+    padding: 0;
+    box-shadow: var(--mm-shadow-lift);
+  }
+  .mm-interview__lines.is-final { position: static; order: 0; padding: var(--mm-space-4); gap: var(--mm-space-2); box-shadow: none; }
+  .mm-interview__lines:not(.is-final):not(.is-open) > .mm-interview__lines-head,
+  .mm-interview__lines:not(.is-final):not(.is-open) > .mm-interview__line-list { display: none; }
+  .mm-interview__lines.is-open:not(.is-final) > .mm-interview__lines-head { display: none; }
+  .mm-interview__lines.is-open:not(.is-final) > .mm-interview__line-list {
+    max-height: 52vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--mm-space-4) var(--mm-space-2);
+    border-top: 1px solid var(--mm-rule);
+  }
+  .mm-interview__lines:not(.is-final) > .mm-interview__linesbar {
+    display: flex;
+    align-items: center;
+    gap: var(--mm-space-3);
+    width: 100%;
+    min-height: var(--mm-tap);
+    padding: var(--mm-space-2) var(--mm-space-4);
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--mm-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .mm-interview__linesbar:focus-visible { outline: none; box-shadow: var(--mm-focus-ring); }
+  .mm-interview__linesbar-count { display: grid; flex: none; line-height: 1.15; }
+  .mm-interview__linesbar-count .mm-num { color: var(--mm-ink-2); font-size: var(--mm-text-sm); font-weight: var(--mm-weight-semibold); }
+  .mm-interview__linesbar-last {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: var(--mm-space-2);
+    min-width: 0;
+    color: var(--mm-ink-2);
+    font-size: var(--mm-text-sm);
+    animation: mm-step-in var(--mm-dur-enter) var(--mm-ease-print) both;
+  }
+  .mm-interview__linesbar-last > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mm-interview__linesbar-last strong { flex: none; color: var(--mm-ink); font-family: var(--mm-font-mono); font-size: var(--mm-text-md); }
+  .mm-interview__linesbar-icon { flex: none; transform: rotate(90deg); transition: transform var(--mm-dur-hover); }
+  .mm-interview__linesbar[aria-expanded="true"] .mm-interview__linesbar-icon { transform: rotate(-90deg); }
   .mm-interview__card { grid-template-columns: 34px minmax(0, 1fr); padding: var(--mm-space-5) var(--mm-space-4) var(--mm-space-4) var(--mm-space-3); }
   .mm-interview__card--done { grid-template-columns: minmax(0, 1fr); padding-left: var(--mm-space-4); }
   .mm-interview__num { font-size: var(--mm-text-2xl); }
@@ -443,4 +498,14 @@
   .mm-bet__seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mm-bet__who { font-size: var(--mm-text-lg); }
   .mm-bet__end .mm-row .mm-btn { flex: 1 1 100%; }
+}
+
+/* A lookup entry whose quote captions a picture on its page (a sign above its name): the picture,
+   cropped from the page, sits beside the entry. */
+.mm-rule.has-pic { grid-template-columns: 76px minmax(0, 1fr); column-gap: var(--mm-space-4); align-items: start; }
+.mm-rule.has-pic > :not(.mm-rule__pic) { grid-column: 2; }
+.mm-rule__pic { grid-row: 1 / span 3; width: 76px; max-height: 110px; object-fit: contain; object-position: top center; border-radius: 4px; background: #fff; }
+@media (max-width: 760px) {
+  .mm-rule.has-pic { grid-template-columns: 60px minmax(0, 1fr); column-gap: var(--mm-space-3); }
+  .mm-rule__pic { width: 60px; max-height: 88px; }
 }
