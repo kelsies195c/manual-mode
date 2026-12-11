@@ -678,3 +678,8 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
 @media (max-width: 700px) {
   [data-openui-devtools-auto-mount] { display: none; }
 }
+
+/* Compare view: a part that only comes close to the question says so, in a quieter mark. */
+.mm-part__mark--spot.is-closest { background: var(--mm-sheet-2); color: var(--mm-ink-2); box-shadow: inset 0 0 0 1px var(--mm-rule-2); }
+.mm-part.is-spot:has(.is-closest)::before { opacity: 0.45; }
+.mm-rules__pinned { margin: calc(var(--mm-space-2) * -1) 0 var(--mm-space-1); }

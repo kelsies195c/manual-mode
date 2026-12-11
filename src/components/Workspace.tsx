@@ -352,7 +352,7 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     if (!hit) return;
     const nonce = Date.now();
     setFocus({ section: hit.section, part: hit.part, nonce });
-    setSpot({ part: hit.part, item: hit.item?.type === "Code" ? hit.item.label : undefined, nonce });
+    setSpot({ part: hit.part, item: hit.item?.label, type: hit.item?.type, closest: hit.strength === "closest", nonce });
   }, []);
 
   // Bring a focused part into view once its tab is open.

@@ -170,7 +170,7 @@ export function SectionParts({ parts, render }: { parts: unknown[]; render: (nod
         const spotted = !!sid && spot?.part === sid;
         return (
           <div key={sid ?? i} className={`mm-part${revised ? " is-revised" : ""}${spotted ? " is-spot" : ""}`} data-mm-part={sid} data-spot={spotted ? spot?.nonce : undefined}>
-            {revised ? <span className="mm-part__mark">Changed</span> : spotted ? <span className="mm-part__mark mm-part__mark--spot">Answers your question</span> : null}
+            {revised ? <span className="mm-part__mark">Changed</span> : spotted ? <span className={`mm-part__mark mm-part__mark--spot${spot?.closest ? " is-closest" : ""}`}>{spot?.closest ? "Closest part" : "Answers your question"}</span> : null}
             {render(p)}
           </div>
         );
