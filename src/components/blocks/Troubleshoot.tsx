@@ -29,10 +29,12 @@ export function TroubleshootTreeView({ title, problems, fallback, fallbackPage, 
   const enter = useEnter();
   const [walk, setWalk] = usePersisted<Walk>(keysOf("tree", title, sid), undefined, { problem: null, cause: 0, solved: false });
   const head = useRef<HTMLHeadingElement>(null);
-  const moved = useRef(false);
+  // Focus follows the reader's own moves only (a click or key in this tree), never a mount or a
+  // state restored after a build, so no heading sits focused on its own.
+  const acted = useRef(false);
   useEffect(() => {
-    if (moved.current) head.current?.focus({ preventScroll: true });
-    moved.current = true;
+    if (acted.current) head.current?.focus({ preventScroll: true });
+    acted.current = false;
   }, [walk.problem, walk.cause, walk.solved]);
 
   const problem = walk.problem != null ? list[walk.problem] : null;
@@ -42,7 +44,7 @@ export function TroubleshootTreeView({ title, problems, fallback, fallbackPage, 
   const stuck = !!problem && !walk.solved && walk.cause >= causes.length;
 
   return (
-    <div className={`mm-tree${enter}`}>
+    <div className={`mm-tree${enter}`} onClickCapture={() => (acted.current = true)} onKeyDownCapture={() => (acted.current = true)}>
       <RegisterCites cites={all} />
       <div className="mm-blockhead">
         <h3 className="mm-h3">{title}</h3>

@@ -28,18 +28,20 @@ export function StepWizardView({ title, steps, doneText, current, sid }: { title
   const phone = useMedia(PHONE);
   const enter = useEnter();
   const head = useRef<HTMLHeadingElement>(null);
-  const mounted = useRef(false);
+  // Focus follows the reader's own moves (Back, Done, arrow keys), never a mount or a restored state.
+  const acted = useRef(false);
   const total = list.length;
   const i = Math.min(at, total);
   const done = total > 0 && i >= total;
   const step = list[i];
   const go = (to: number) => {
+    acted.current = true;
     setDir(to < i ? -1 : 1);
     setAt(Math.max(0, Math.min(total, to)));
   };
   useEffect(() => {
-    if (mounted.current && !focusMode) head.current?.focus({ preventScroll: true });
-    mounted.current = true;
+    if (acted.current && !focusMode) head.current?.focus({ preventScroll: true });
+    acted.current = false;
   }, [at, focusMode]);
 
   return (

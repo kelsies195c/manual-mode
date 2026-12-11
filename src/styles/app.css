@@ -649,3 +649,32 @@
 .mm-totals tfoot th, .mm-totals tfoot td { border-top: 1px solid var(--mm-ink); color: var(--mm-ink); font-weight: var(--mm-weight-bold); }
 .mm-totals__note { display: flex; gap: var(--mm-space-2); margin-top: var(--mm-space-3); color: var(--mm-ink-2); font-size: var(--mm-text-sm); }
 .mm-totals__note .mm-icon { margin-top: 3px; flex: none; }
+
+/* Headings that take focus for screen readers (tabindex=-1) never show a ring: they aren't controls. */
+:where(.mm-root) [tabindex="-1"]:focus,
+:where(.mm-root) [tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
+
+/* The form's Fill in / Review strip: never a scrollbar of its own. */
+.mm-form__steps { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.mm-form__steps::-webkit-scrollbar { display: none; }
+
+/* The sticky Change it bar: a field that takes focus scrolls clear of it, the page ends with room
+   for it, and what scrolls under it fades out instead of showing through around it. */
+html:has(.mm-change) { scroll-padding-bottom: 128px; }
+.mm-work--app .mm-stage { padding-bottom: var(--mm-space-6); }
+.mm-change::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--mm-space-6) * -1) calc(var(--mm-space-4) * -1) calc(var(--mm-space-6) * -1);
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent, var(--mm-paper) 45%);
+  pointer-events: none;
+}
+.mm-change.is-locked .mm-change__box { border-color: var(--mm-rule-2); box-shadow: none; background: var(--mm-sheet); }
+.mm-change.is-locked .mm-change__label { color: var(--mm-ink-3); }
+.mm-change.is-locked .mm-change__box .mm-btn { opacity: 0.35; cursor: default; }
+.mm-change__note--locked { color: var(--mm-ink-3); }
+/* The OpenUI Inspect bubble (development only) would sit on the phone's Change it button. */
+@media (max-width: 700px) {
+  [data-openui-devtools-auto-mount] { display: none; }
+}
