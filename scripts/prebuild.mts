@@ -68,9 +68,11 @@ const SAMPLES: Sample[] = [
         "Steps 3–4(b) on only ONE W-4: asked, cited, and those lines filled only on that form": (() => {
           const one = asks.find((a) => a.props.kind === "yesno" && /only one/i.test(String(a.props.quote ?? "")));
           if (!one) return false;
-          const n = vn(one.props.name);
-          const gated = (re: RegExp) => outs.filter((o) => re.test(String(o.props.label))).every((o) => new RegExp(`\\b${n}\\b`).test(String(o.props.showIf ?? "")));
-          return gated(/\b3\s*\(?[ab]\)?|step\s*3\b/i) && gated(/4\s*\(?[ab]\)?/i);
+          const ref = new RegExp(`\\b(${[vn(one.props.name), one.statementId].filter(Boolean).join("|")})\\b`);
+          const lines = (re: RegExp) => outs.filter((o) => re.test(String(o.props.label)));
+          const gated = (re: RegExp) => lines(re).length > 0 && lines(re).every((o) => ref.test(String(o.props.showIf ?? "")));
+          // 3(a), 3(b), 3, 4(a), 4(b) only on that form; 4(c) on every form
+          return gated(/\b3\s*\(?[ab]\)?|step\s*3\b|^3\b/i) && gated(/4\s*\(?[ab]\)/i) && !lines(/4\s*\(?c\)/i).some((o) => ref.test(String(o.props.showIf ?? "")));
         })(),
         "no wrong Multiple Jobs math (2480/26, 1850/12)": of(nodes, "Calculator").filter((c) => /multiple jobs|pay period/i.test(text(c))).every((c) => [[2480, 26], [1850, 12]].every(([a, p]) => near(jobsWorksheet(c, a, p), a / p))),
       };
@@ -124,7 +126,7 @@ function shownAlways(ask: ElementNode, asks: ElementNode[], holds: ElementNode[]
 }
 /** Asks that cite a condition the W-4 prints next to its lines (the income limit, "only ONE" form). */
 let W4_CONDITIONS: string[] = [];
-const conditionAsks = (asks: ElementNode[]) => asks.filter((a) => a.props.kind === "yesno" && W4_CONDITIONS.some((c) => { const q = String(a.props.quote ?? "").replace(/\s+/g, " ").toLowerCase(); return q.length > 10 && c.replace(/\s+/g, " ").toLowerCase().includes(q.slice(0, 30)); }));
+const conditionAsks = (asks: ElementNode[]) => asks.filter((a) => a.props.kind === "yesno" && (/only one/i.test(String(a.props.quote ?? "")) || W4_CONDITIONS.some((c) => { const q = String(a.props.quote ?? "").replace(/\s+/g, " ").toLowerCase(); return q.length > 10 && c.replace(/\s+/g, " ").toLowerCase().includes(q.slice(0, 30)); })));
 const near = (v: Value | null, want: number) => typeof v === "number" && Math.abs(v - want) < 0.01;
 
 /** A Multiple Jobs calculator worked out for one household: the table amount on line 1 (two jobs), the pay periods on line 3, every other number 0. */

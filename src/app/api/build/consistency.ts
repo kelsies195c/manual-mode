@@ -25,7 +25,7 @@
 import type { DocPayload } from "@/lib/llm";
 import { printedOn } from "@/lib/expr";
 import { contentWords, createMatcher, normalizeQuote, stem, type Matcher } from "@/lib/verify";
-import { docLines, type Gap } from "./coverage";
+import { docConditions, docLines, type Gap } from "./coverage";
 import { CALL, HEAD, listRefs, paramIndex as at, splitArgs } from "./tidy";
 
 const strOf = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? (JSON.parse(a.trim()) as string) : null);
@@ -237,7 +237,9 @@ function requote(ctx: Ctx, pages: (number | null)[], ok: (s: string) => boolean,
       if (s.split(/\s+/).length > 45 || !ok(s)) continue;
       // the old quote spoke about something else: the evidence is another sentence, not one around it
       if (old && (normalizeQuote(s).includes(old.slice(0, 40)) || old.includes(normalizeQuote(s).slice(0, 40)))) continue;
-      const q = quoteFrom(s, need);
+      let q = quoteFrom(s, need);
+      // words before the sentence's own start (a page header run into it) are cut while it still says it
+      for (let w = q.split(" "); w.length > 4 && ok(w.slice(1).join(" ")); w = w.slice(1)) q = w.slice(1).join(" ");
       const m = ctx.matcher.match(p, q);
       if ((m.status === "verified" || m.status === "moved") && ok(q)) return { page: m.page ?? p, quote: q };
     }
@@ -297,6 +299,8 @@ function asQuestion(clause: string): string {
     if (/^(have|has)$/i.test(verb)) return `Do${/^(it|your spouse)$/i.test(who) ? "es" : ""} ${who.toLowerCase()} ${verb.toLowerCase() === "has" ? "have" : "have"} ${rest}?`;
     return `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase()} ${who.toLowerCase()} ${rest}?`;
   }
+  const y = c.match(/^(your\s+[a-z ]+?)\s+(will|is|are)\s+(.*)$/i);
+  if (y) return y[2].toLowerCase() === "will" ? `Will ${y[1].toLowerCase()} ${y[3]}?` : `${y[2][0].toUpperCase()}${y[2].slice(1).toLowerCase()} ${y[1].toLowerCase()} ${y[3]}?`;
   const v = c.match(/^you\s+(\w+)\s+(.*)$/i);
   if (v) return `Do you ${v[1]} ${v[2]}?`;
   return `Does this apply to you: ${c}?`;
@@ -338,11 +342,33 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
   for (const { owner, item } of p.listed("Quiz", "questions")) {
     if (p.types.get(item) !== "Question") continue;
     const question = p.str(item, "question") ?? "";
-    const choices = p.strList(item, "choices");
-    const answer = p.str(item, "answer") ?? "";
+    let choices = p.strList(item, "choices");
+    let answer = p.str(item, "answer") ?? "";
     const quote = p.str(item, "quote") ?? "";
     const where = pageOf(ctx, p.num(item, "page"), quote);
     if (!where.found) continue; // a quote that isn't in the document is already shown and counted as such
+    // the answer written as its choice with other punctuation: the choice as written
+    const twin = choices.find((c) => c !== answer && same(c, answer));
+    if (twin && !choices.includes(answer) && !opts.dry) {
+      p.set(item, { answer: lit(twin) });
+      answer = twin;
+    }
+    // the answer is what the quote says, and one choice says it in other words ("Slow down and pull over
+    // when safe" for "Pull over and stop as soon as it is safe to do so"): that choice becomes the answer
+    if (!choices.some((c) => same(c, answer)) && !opts.dry) {
+      const a = stems(answer);
+      const scored = choices.map((c, i) => ({ i, hits: [...stems(c)].filter((w) => a.has(w)).length }));
+      const best = Math.max(0, ...scored.map((x) => x.hits));
+      const top = scored.filter((x) => x.hits === best);
+      const swapped = choices.map((c, i) => (i === top[0]?.i ? answer : c));
+      if (best >= 2 && top.length === 1 && !questionFault(question, swapped, answer, quote)) {
+        const was = choices[top[0].i];
+        choices = swapped;
+        p.set(item, { choices: `[${choices.map(lit).join(", ")}]` });
+        fixed(item, `its answer "${answer}" said in other words by the choice "${was}"; that choice is now the answer's words`);
+        continue;
+      }
+    }
     const why = questionFault(question, choices, answer, quote);
     if (!why) continue;
     // a quote about something else, or one cut before the answer: the page's sentence that does say it
@@ -438,6 +464,101 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
     }
   }
 
+  // Interview conditions the form prints next to its lines ("If your total income will be $200,000 or
+  // less ...:", "Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs."): asked as a question, and
+  // the lines they govern are filled only when they hold. A condition asked only in some case (the
+  // only-one-form rule, asked when there is more than one job) holds in the other cases.
+  if (!opts.dry) conditionAsks(p, doc, fixed);
+
   res.statements = opts.dry ? [] : p.statements();
   return res;
+}
+
+const flatText = (s: string) => s.toLowerCase().replace(/[^a-z0-9$]+/g, " ").trim();
+
+function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const conds = docConditions(doc);
+  if (!conds.length) return;
+  const lines = docLines(doc);
+  const refOf = (x: string) => new RegExp(`\\b(${[p.str(x, "name") ?? x, x].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
+  const onLine = (label: string, line: string) => new RegExp(`(^|[^0-9(])${line.replace(/[()]/g, "\\$&")}(?![a-z0-9(])`).test(label.toLowerCase().replace(/\s+/g, ""));
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const asks = p.list(iv, "questions");
+    const outs = p.list(iv, "results");
+    for (const a of asks) {
+      if (p.str(a, "kind") !== "yesno") continue;
+      const said = flatText(`${p.str(a, "question") ?? ""} ${p.str(a, "quote") ?? ""}`);
+      const cond = conds.find((c) => {
+        const t = flatText(c.text);
+        return (/\bonly one\b/.test(t) && /\bonly one\b/.test(said)) || said.includes(t.slice(0, 30)) || t.includes(flatText(p.str(a, "quote") ?? "").slice(0, 30) || "\u0000");
+      });
+      if (!cond) continue;
+      const one = /\bonly one\b/i.test(cond.text);
+      // the condition copied as a statement ("If your total income will be ...:"): asked as a question
+      const q = (p.str(a, "question") ?? "").trim();
+      if (!/\?\s*$/.test(q)) {
+        const steps = cond.text.match(/\bComplete\s+(.+?)\s+on\b/i)?.[1];
+        const ifc = cond.text.match(/^If\s+(.+?):?\s*$/i)?.[1];
+        const ask = one && steps ? `Is this the form you complete ${steps} on? (The form: complete them on only one form.)` : ifc ? asQuestion(ifc) : null;
+        if (ask) {
+          p.set(a, { question: lit(ask) });
+          fixed(a, `condition written as a statement; asked as a question`);
+        }
+      }
+      const name = p.str(a, "name") ?? a;
+      const ref = new RegExp(`\\b(${[name, a].map((x) => x.replace(/\W/g, "\\$&")).join("|")})\\b(\\s*==\\s*true)?`, "g");
+      const when = (p.str(a, "showIf") ?? "").trim();
+      // asked only in some case: the lines it governs are filled in the other cases too
+      if (when)
+        for (const x of [...outs, ...asks.filter((y) => y !== a)]) {
+          const cond2 = p.str(x, "showIf") ?? "";
+          if (!ref.test(cond2) || cond2.includes(`!(${when})`)) continue;
+          ref.lastIndex = 0;
+          p.set(x, { showIf: lit(cond2.replace(ref, (_m, tok) => `(${tok} == true || !(${when}))`)) });
+          fixed(x, `filled when "${name}" holds or isn't asked (${when} doesn't hold)`);
+        }
+      ref.lastIndex = 0;
+      // the steps an only-one-form rule names ("Steps 3–4(b)") are filled only on that form
+      const range = one ? cond.text.match(/Steps?\s+(\d+(?:\([a-z]\))?)\s*(?:–|-|through|to)\s*(\d+(?:\([a-z]\))?)/i) : null;
+      if (!range) continue;
+      const from = lines.findIndex((l) => l.label.startsWith(range[1]));
+      const to = lines.findIndex((l) => l.label === range[2]);
+      if (from < 0 || to < from) continue;
+      const governed = lines.slice(from, to + 1).map((l) => l.label);
+      const gate = when ? `(${name} == true || !(${when}))` : name;
+      for (const o of outs) {
+        const c = (p.str(o, "showIf") ?? "").trim();
+        if (!governed.some((l) => onLine(p.str(o, "label") ?? "", l))) {
+          // a line the rule doesn't name (4(c) after "Steps 3–4(b)") goes on every form
+          if (c && (when ? c.split(`!(${when})`).join("") : c).replace(ref, "").replace(/[\s()|]/g, "") === "") {
+            p.set(o, { showIf: "null" });
+            fixed(o, `not one of ${range[0]}: filled on every form`);
+          }
+          ref.lastIndex = 0;
+          continue;
+        }
+        ref.lastIndex = 0;
+        if (ref.test(c)) continue;
+        p.set(o, { showIf: lit(c ? `(${c}) && ${gate}` : gate) });
+        fixed(o, `a line of ${range[0]}: filled only on the one form`);
+      }
+    }
+    // each condition is asked before the questions of the lines it governs, after the answer it depends on
+    for (const a of p.list(iv, "questions")) {
+      if (p.str(a, "kind") !== "yesno") continue;
+      const said = flatText(`${p.str(a, "question") ?? ""} ${p.str(a, "quote") ?? ""}`);
+      if (!conds.some((c) => (/\bonly one\b/i.test(c.text) && /\bonly one\b/.test(said)) || said.includes(flatText(c.text).slice(0, 30)))) continue;
+      const order = p.list(iv, "questions");
+      const me = refOf(a);
+      const reads = new Set(outs.filter((o) => me.test(p.str(o, "showIf") ?? "")).flatMap((o) => order.filter((q) => q !== a && refOf(q).test(p.str(o, "formula") ?? ""))));
+      const first = order.findIndex((q) => reads.has(q));
+      const parent = Math.max(-1, ...order.map((q, i) => (q !== a && refOf(q).test(p.str(a, "showIf") ?? "") ? i : -1)));
+      const here = order.indexOf(a);
+      if (first < 0 || here < first || first <= parent) continue;
+      const moved = order.filter((q) => q !== a);
+      moved.splice(first, 0, a);
+      p.set(iv, { questions: `[${moved.join(", ")}]` });
+      fixed(a, `asked before the questions of the lines it governs`);
+    }
+  }
 }

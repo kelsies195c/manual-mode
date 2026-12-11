@@ -532,7 +532,22 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
           if (type !== owner) continue;
           const a = argsOf(name)!;
           const items = listRefs(a.args[at]);
-          const drop = items.filter((x) => types.get(x) === item && re.test((strArg(argsOf(x)?.args[0]) ?? "").toLowerCase().replace(/[’'`-]/g, "")));
+          // the question names the other game, or the rule's answer is about it ("a game with two betting
+          // rounds (such as lowball or draw) allows ...")
+          const about = new RegExp(`\\((?:such as|e\\.g\\.,?|like)\\s+(?:[^)]*\\b)?(${other.join("|")})\\b`, "i");
+          const flat = (v: string | undefined) => (strArg(v) ?? "").toLowerCase().replace(/[’'`-]/g, "");
+          const drop = items.filter((x) => types.get(x) === item && (re.test(flat(argsOf(x)?.args[0])) || (item === "Rule" && about.test(flat(argsOf(x)?.args[1])))));
+          // a list item of an answer for the other game ("(c) In stud, you pick up your upcards ...") is cut
+          if (item === "Rule")
+            for (const x of items.filter((y) => !drop.includes(y) && types.get(y) === "Rule")) {
+              const r = argsOf(x)!;
+              const ans = strArg(r.args[1]) ?? "";
+              const cut = ans.replace(new RegExp(`\\s*\\([a-z]\\)\\s+(?:In|At)\\s+(?:${other.join("|")})\\b[^.]*\\.`, "gi"), "");
+              if (cut === ans || cut.trim().length < 20) continue;
+              r.args[1] = JSON.stringify(cut.trim());
+              put(x, write(r.m, x, "Rule", r.args));
+              notes.push(`answer part for another game cut: ${x}`);
+            }
           if (!drop.length || drop.length === items.length) continue;
           a.args[at] = `[${items.filter((x) => !drop.includes(x)).join(", ")}]`;
           put(name, write(a.m, name, owner, a.args));
