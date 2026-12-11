@@ -159,6 +159,26 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     }
   }
 
+  // 2b. Category caps: a capped field checked for some categories of the form's select needs a rule for each.
+  for (const f of shown.filter((x) => x.type === "FormWizard")) {
+    const rules = listRefs(args(f.name)[2]);
+    const byField = new Map<string, Set<string>>();
+    let cat = "";
+    for (const r of rules) {
+      const m = (strArg(args(r)[0]) ?? "").match(/(\w+)\s*==\s*"([^"]+)"\s*&&\s*(\w+)\s*>/);
+      if (!m) continue;
+      cat = m[1];
+      byField.set(m[3], (byField.get(m[3]) ?? new Set()).add(m[2]));
+    }
+    const sel = listRefs(args(f.name)[1]).find((x) => strArg(args(x)[0]) === cat);
+    const options = sel ? (args(sel)[3]?.match(/"([^"]+)"/g) ?? []).map((o) => o.slice(1, -1)) : [];
+    for (const [field, have] of byField) {
+      const lack = options.filter((o) => !have.has(o));
+      if (lack.length && have.size >= 1)
+        gaps.push({ owner: f.name, kind: "plan", item: "FormRule", have: have.size, want: options.length, detail: `FormRules for ${field} in ${lack.map((o) => `${cat} == "${o}"`).join(", ")}: the same cap rule as the other ${cat} values (when = ${cat} == "<value>" && ${field} > <that row's cap>, capOf = "${field}"), each quoting its own row` });
+    }
+  }
+
   // 3. Variants: each group ("3 players") carries the numbers of its table row; else, as many items as the others.
   for (const s of shown.filter((x) => x.type === "Checklist")) {
     const items = listRefs(args(s.name)[1]);
@@ -167,7 +187,26 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
       const g = strArg(args(x)[3]);
       if (g && /\d/.test(g)) groups.set(g, [...(groups.get(g) ?? []), x]);
     }
-    if (groups.size < 2) continue;
+    if (groups.size < 2) {
+      // A player-count checklist whose items carry no group: the variant rows were flattened (or cut
+      // to one column). The follow-up rewrites it with one group per row of the page's table.
+      const a = args(s.name);
+      const pick = strArg(a[3]) ?? "";
+      if (groups.size || !/player/i.test(`${strArg(a[0]) ?? ""} ${pick}`)) continue;
+      const pages = [...new Set(items.map((x) => Number(args(x)[1])).filter((n) => n > 0))];
+      const rows = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, variantRow(doc, pages, `${n} players`)] as const).filter(([, r]) => r);
+      if (rows.length < 2) continue;
+      const header = variantHeader(doc, pages);
+      gaps.push({
+        owner: s.name,
+        kind: "variant",
+        item: "CheckItem",
+        have: 0,
+        want: rows.length,
+        detail: `one group per player count (its items have none). Write it again as ${s.name} = Checklist(<same title>, [<only the new items>], null, "How many players?") and, for each row below${header ? ` (columns: ${header})` : ""}, one CheckItem per number with the number and what it counts in the label ("Reveal 4 contracts face up"), group = "<N> players": ${rows.map(([n, r]) => `"${n} players" (page ${r!.page} row: "${r!.text}")`).join("; ")}`,
+      });
+      continue;
+    }
     const labels = (xs: string[]) => xs.map((x) => strArg(args(x)[0]) ?? "").join("\n");
     // a checklist of caps is turned into a table by the guards: not a setup variant
     if (items.filter((x) => isCapLabel(strArg(args(x)[0]) ?? "")).length >= items.length * 0.67) continue;
@@ -242,7 +281,7 @@ export function followUpRequest(gaps: Gap[], prefix: string): string {
   });
   return (
     `Complete the app: it is missing items the document lists.\n${lines.join("\n")}\n` +
-    `Add only items the document really has, each with its page and a quote copied from that page; keep every existing statement as it is. ` +
+    `Add only items the document really has, each with its page and a quote copied from that page; keep every existing statement as it is unless a line above says to write it again. ` +
     `New statements get names starting with ${prefix} (${prefix}1, ${prefix}2, ...), except the never-written names above, which keep their names.`
   );
 }

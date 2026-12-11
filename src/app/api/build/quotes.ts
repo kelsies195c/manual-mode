@@ -79,6 +79,21 @@ export class QuoteFixer {
       }
       return st;
     }
+    if (type === "Calculator" || type === "Field") {
+      // a lookup's header row: the first data row under it (each Option quotes its own row)
+      const at = args.findIndex((a, i) => i > 0 && /^\d+$/.test(a.trim()) && str(args[i + 1]) != null);
+      const q = at > 0 ? str(args[at + 1]) : null;
+      const text = at > 0 ? this.pages.get(Number(args[at])) : undefined;
+      if (q == null || !text || !isHeaderQuote(q)) return st;
+      const lines = text.split("\n");
+      const head = q.split(/\s+/).slice(0, 3).join(" ").toLowerCase();
+      const i = lines.findIndex((l) => l.replace(/\s+/g, " ").toLowerCase().includes(head));
+      const row = i >= 0 ? lines.slice(i + 1).find((l) => /\d/.test(l) && !isHeaderQuote(l)) : undefined;
+      if (!row) return st;
+      args[at + 1] = lit(wordsFrom(row, 0));
+      this.fixed.push(`${name} header row -> the first row under it`);
+      return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+    }
     if (HEADER_FIX.has(type)) {
       // a header-row quote on an item that states a number: the line of the page that holds it
       const at = args.findIndex((a, i) => /^\d+$/.test(a.trim()) && str(args[i + 1]) != null && i > 0);
