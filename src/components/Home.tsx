@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { deleteApp, listApps, loadApp, type SavedSummary } from "@/lib/store";
 import { renderCover } from "@/lib/pdf";
+import { fetchLive, fetchPrebuilt } from "@/lib/prebuilt";
 import { PHONE, useMedia } from "@/lib/use-media";
 import { Icon } from "./Icon";
 import type { WorkSource } from "./Workspace";
@@ -16,9 +17,12 @@ interface Sample {
   blurb: string;
   moment?: string;
   becomes?: string[];
+  /** file in public/prebuilt/: the app Manual Mode built earlier from this sample */
+  prebuilt?: string;
 }
 
 const MAX_BYTES = 40 * 1024 * 1024;
+const NO_KEY_NOTE = "Live building needs a model key — see the README. The samples below open as ready-made apps.";
 // Kept for the session: going back home doesn't fetch or render the covers again.
 const sampleBytes = new Map<string, Promise<ArrayBuffer | null>>();
 const coverCache = new Map<string, { url: string | null; pages: number }>();
@@ -53,6 +57,8 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
   const [focus, setFocus] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  // Does the server have a model key? null until known: live-only actions wait for the answer.
+  const [live, setLive] = useState<boolean | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const phone = useMedia(PHONE);
 
@@ -77,6 +83,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
         })();
       })
       .catch(() => alive && setSamples([]));
+    void fetchLive().then((l) => alive && setLive(l));
     listApps()
       .then((a) => alive && setApps(a))
       .catch(() => alive && setApps([]));
@@ -101,6 +108,19 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
     if (!bytes) return setError({ title: "Couldn’t load that sample", text: "Check that the dev server is running, then try again." });
     onOpen({ kind: "new", name: s.file, bytes: bytes.slice(0), request: focus.trim() || undefined });
   };
+
+  // The ready-made app: no model call, the PDF is only read to check quotes and show pages.
+  const openPrebuilt = async (s: Sample) => {
+    if (!s.prebuilt) return;
+    setError(null);
+    setOpening(s.file);
+    const [bytes, prebuilt] = await Promise.all([fetchSample(s.file), fetchPrebuilt(s.prebuilt)]);
+    setOpening(null);
+    if (!bytes || !prebuilt) return setError({ title: "Couldn’t load that sample", text: "Check that the dev server is running, then try again." });
+    onOpen({ kind: "prebuilt", name: s.file, bytes: bytes.slice(0), prebuilt });
+  };
+  const canBuild = live === true;
+  const primary = (s: Sample) => (s.prebuilt ? openPrebuilt(s) : openSample(s));
 
   const openSaved = async (a: SavedSummary) => {
     const app = await loadApp(a.id);
@@ -215,6 +235,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
             <div className="mm-stack mm-stack--sm">
               <h2 className="mm-drop__title">{error ? error.title : "Turn another PDF into an app"}</h2>
               {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a procedure or a rulebook, as a text PDF.</p>}
+              {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
             </div>
             <button type="button" className="mm-btn mm-btn--ink mm-btn--lg" onClick={() => input.current?.click()}>
               <Icon name="upload" />
@@ -227,11 +248,19 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
           </div>
           <div className="mm-rail">
             {(samples ?? []).map((s) => (
-              <button key={s.file} type="button" className="mm-rail__item" onClick={() => void openSample(s)} aria-busy={opening === s.file}>
-                <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt="" /> : null}</span>
-                <span className="mm-label">{s.kind}</span>
-                <span className="mm-meta">{(s.becomes ?? []).slice(0, 2).join(", ")}</span>
-              </button>
+              <div key={s.file} className="mm-rail__cell">
+                <button type="button" className="mm-rail__item" onClick={() => void primary(s)} aria-busy={opening === s.file} aria-label={s.prebuilt ? `Open the ready-made app: ${s.title}` : `Build the app: ${s.title}`}>
+                  <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt="" /> : null}</span>
+                  <span className="mm-label">{s.kind}</span>
+                  <span className="mm-meta">{(s.becomes ?? []).slice(0, 2).join(", ")}</span>
+                  {s.prebuilt ? <span className="mm-rail__cta">Open the ready-made app</span> : null}
+                </button>
+                {s.prebuilt && canBuild ? (
+                  <button type="button" className="mm-linkbtn mm-rail__live" onClick={() => void openSample(s)}>
+                    Build it live
+                  </button>
+                ) : null}
+              </div>
             ))}
           </div>
         </main>
@@ -285,6 +314,12 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
             ) : (
               <p className="mm-drop__hint">PDF with selectable text. It stays in your browser; only the text is sent to build the app.</p>
             )}
+            {live === false && !error && !drag ? (
+              <p className="mm-drop__nokey">
+                <Icon name="info" className="mm-icon--sm" />
+                {NO_KEY_NOTE}
+              </p>
+            ) : null}
             <div className="mm-drop__actions">
               <button type="button" className="mm-btn mm-btn--primary mm-btn--lg" onClick={() => input.current?.click()}>
                 <Icon name="upload" />
@@ -303,8 +338,10 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
         </div>
         <div className="mm-samples">
           {(samples ?? []).map((s) => (
-            <button key={s.file} type="button" className="mm-sample" onClick={() => void openSample(s)} aria-busy={opening === s.file}>
-              <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt={`${s.title} cover`} /> : null}</span>
+            <div key={s.file} className="mm-sample mm-sample--card" aria-busy={opening === s.file}>
+              <button type="button" className="mm-sample__open" onClick={() => void primary(s)} aria-label={s.prebuilt ? `Open the ready-made app: ${s.title}` : `Build the app: ${s.title}`}>
+                <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt={`${s.title} cover`} /> : null}</span>
+              </button>
               <span className="mm-sample__body">
                 <span className="mm-sample__title">{s.title}</span>
                 <span className="mm-sample__moment">
@@ -318,9 +355,24 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
                     ))}
                   </ul>
                 ) : null}
-                <span className="mm-sample__cta">{opening === s.file ? "Opening…" : "Build this app"}</span>
+                {s.prebuilt ? (
+                  <span className="mm-sample__actions">
+                    <button type="button" className="mm-btn mm-btn--primary mm-btn--sm" onClick={() => void openPrebuilt(s)} disabled={opening === s.file}>
+                      {opening === s.file ? "Opening…" : "Open the ready-made app"}
+                    </button>
+                    {canBuild ? (
+                      <button type="button" className="mm-linkbtn mm-sample__live" onClick={() => void openSample(s)} disabled={opening === s.file}>
+                        Build it live
+                      </button>
+                    ) : null}
+                  </span>
+                ) : (
+                  <button type="button" className="mm-linkbtn mm-sample__cta" onClick={() => void openSample(s)}>
+                    {opening === s.file ? "Opening…" : "Build this app"}
+                  </button>
+                )}
               </span>
-            </button>
+            </div>
           ))}
           {samples && !samples.length ? <p className="mm-meta">No samples found.</p> : null}
         </div>

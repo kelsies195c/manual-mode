@@ -61,6 +61,8 @@ export async function ingestPdf(
   bytes: ArrayBuffer,
   name: string,
   onProgress?: (done: number, total: number, page: PageInfo) => void,
+  /** pages that get a thumbnail (the build view shows them all; an app that is already built needs only the cover) */
+  thumbs = MAX_THUMBS,
 ): Promise<{ doc: DocData; pdf: PDFDocumentProxy }> {
   const m = await pdfjs();
   const pdf = await openPdf(bytes);
@@ -92,7 +94,7 @@ export async function ingestPdf(
     text = text.trimEnd();
     const scanned = text.replace(/[^A-Za-z0-9]/g, "").length < 12;
     let thumb: string | null = null;
-    if (n <= MAX_THUMBS) thumb = await renderToDataUrl(page, THUMB_W);
+    if (n <= thumbs) thumb = await renderToDataUrl(page, THUMB_W);
     const info: PageInfo = { n, text, items, width: vp.width, height: vp.height, thumb, scanned };
     pages.push(info);
     page.cleanup();

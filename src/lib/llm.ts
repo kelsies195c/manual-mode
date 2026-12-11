@@ -13,6 +13,12 @@ export function getClient() {
   return client;
 }
 
+/** Is a model key configured? Without one, only ready-made and saved apps work. */
+export const hasKey = () => !!process.env.OPENUI_LLM_API_KEY?.trim();
+
+/** What the routes answer when there is no key. */
+export const NO_KEY = "Live building needs a model key — see the README.";
+
 export const model = () => process.env.OPENUI_LLM_MODEL || "gpt-4o-mini";
 
 let calls = 0;

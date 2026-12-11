@@ -5,7 +5,7 @@
 
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "@/lib/program-text";
 import { buildSystemPrompt, FULL_DOC_CHARS } from "@/lib/prompt";
-import { getClient, model, nextCall, readDoc } from "@/lib/llm";
+import { getClient, hasKey, model, NO_KEY, nextCall, readDoc } from "@/lib/llm";
 import { modelText } from "../doc-text";
 import { enforceStructure } from "./structure";
 import { adoptNewItems, dropDangling, keepExisting, NameGuard, NEW_APP_ADOPT, splitPlan, tidyStatement } from "./tidy";
@@ -36,6 +36,8 @@ export async function POST(req: Request) {
     console.log("[manual-mode] test: sending a broken program, no model call");
     return new Response('root = ManualApp("Broken", "test", "manual", [a, b, c])\na = Section("A", [x, y, z])\n', { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
+
+  if (!hasKey()) return Response.json({ error: NO_KEY }, { status: 503 });
 
   const { text, excerpt } = modelText(doc, FULL_DOC_CHARS);
   const system = buildSystemPrompt({ edit: Boolean(current), excerpt });

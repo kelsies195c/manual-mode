@@ -14,6 +14,7 @@ import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
 import { findPart } from "@/lib/search";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
+import { builtLabel, builtOn, type Prebuilt } from "@/lib/prebuilt";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
@@ -22,7 +23,11 @@ import { Icon } from "./Icon";
 import { PagesColumn } from "./PagesColumn";
 import { SourceDrawer } from "./SourceDrawer";
 
-export type WorkSource = { kind: "new"; name: string; bytes: ArrayBuffer; request?: string } | { kind: "saved"; app: SavedApp };
+export type WorkSource =
+  | { kind: "new"; name: string; bytes: ArrayBuffer; request?: string }
+  | { kind: "saved"; app: SavedApp }
+  /** a sample app Manual Mode built earlier: opens with no model call */
+  | { kind: "prebuilt"; name: string; bytes: ArrayBuffer; prebuilt: Prebuilt };
 
 type ErrorKind = "notext" | "open" | "build" | "stopped";
 type Phase =
@@ -59,10 +64,10 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  const bytes = useRef<ArrayBuffer | null>(source.kind === "new" ? source.bytes : null);
+  const bytes = useRef<ArrayBuffer | null>(source.kind === "saved" ? null : source.bytes);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [program, setProgram] = useState<string>(source.kind === "saved" ? adoptSections(source.app.program) : "");
-  const [phase, setPhase] = useState<Phase>(source.kind === "saved" ? { kind: "ready" } : { kind: "reading", done: 0, total: 0 });
+  const [program, setProgram] = useState<string>(source.kind === "saved" ? adoptSections(source.app.program) : source.kind === "prebuilt" ? adoptSections(source.prebuilt.program) : "");
+  const [phase, setPhase] = useState<Phase>(source.kind === "new" ? { kind: "reading", done: 0, total: 0 } : { kind: "ready" });
   const [stats, setStats] = useState<Stats>({ firstToken: null, firstComponent: null, total: null, retried: false, edit: false });
   const [startedAt, setStartedAt] = useState<number>(0);
   const [now, setNow] = useState(0);
@@ -85,7 +90,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   // (an edit can add one), so before an edit it gets the current state, not the state at open.
   const [initialState, setInitialState] = useState<Record<string, unknown> | undefined>(source.kind === "saved" ? source.app.state : undefined);
   const abort = useRef<AbortController | null>(null);
-  const firstComponentAt = useRef<number | null>(source.kind === "saved" ? 0 : null);
+  const firstComponentAt = useRef<number | null>(source.kind === "new" ? null : 0);
   const buildStart = useRef(0);
 
   // ── citations registry (pages column, contents rail, trust meter) ──
@@ -195,6 +200,18 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
         bytes.current = buf;
         const p = await openPdf(buf);
         if (alive) setPdf(p);
+        return;
+      }
+      if (source.kind === "prebuilt") {
+        // The program is ready; the PDF is read only to check its quotes and show its pages.
+        try {
+          const { doc: d, pdf: p } = await ingestPdf(source.bytes, source.name, undefined, 1);
+          if (!alive) return;
+          setDoc(d);
+          setPdf(p);
+        } catch {
+          if (alive) setPhase({ kind: "error", message: "Is it password-protected or damaged? Try another copy of the file.", edit: false, why: "open" });
+        }
         return;
       }
       try {
@@ -518,7 +535,17 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                 <span className="mm-bar__sep mm-hide-sm" aria-hidden="true">
                   /
                 </span>
-                <strong title={docName}>{title || docName}</strong>
+                {source.kind === "prebuilt" ? (
+                  <span className="mm-bar__titled">
+                    <strong title={docName}>{title || docName}</strong>
+                    <span className="mm-builtby" title={builtLabel(source.prebuilt)}>
+                      <span className="mm-hide-sm">{builtLabel(source.prebuilt)}</span>
+                      <span className="mm-show-sm">{`Built earlier · ${builtOn(source.prebuilt)}`}</span>
+                    </span>
+                  </span>
+                ) : (
+                  <strong title={docName}>{title || docName}</strong>
+                )}
               </nav>
             )}
             <span className="mm-bar__spacer" />
@@ -605,7 +632,9 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                   </div>
                 </div>
               ) : null}
-              {program ? (
+              {program && source.kind === "prebuilt" && !doc ? (
+                <SkeletonApp note="Opening the ready-made app" />
+              ) : program ? (
                 <div className={`mm-renderer${streamingNew ? " is-building" : ""}`}>
                   <Renderer
                     library={library}
@@ -770,15 +799,15 @@ function Trust({ verified, close, weak }: { verified: number; close: number; wea
   );
 }
 
-function SkeletonApp({ reading }: { reading: boolean }) {
+function SkeletonApp({ reading, note }: { reading?: boolean; note?: string }) {
   return (
-    <article className="mm-app mm-app--skel" aria-busy="true" aria-label={reading ? "Reading the PDF" : "Building your app"}>
+    <article className="mm-app mm-app--skel" aria-busy="true" aria-label={note ?? (reading ? "Reading the PDF" : "Building your app")}>
       <header className="mm-app__head">
         <span className="mm-skel" style={{ width: 120 }} />
         <span className="mm-skel mm-skel--title" style={{ width: "62%", height: 34 }} />
       </header>
       <section className="mm-section">
-        {reading ? <span className="mm-streamline">Reading the pages. Only their text is sent to build the app.</span> : <span className="mm-streamline">Waiting for the first part</span>}
+        {note ? <span className="mm-streamline">{note}</span> : reading ? <span className="mm-streamline">Reading the pages. Only their text is sent to build the app.</span> : <span className="mm-streamline">Waiting for the first part</span>}
         <span className="mm-skel mm-skel--title" />
         <div>
           <span className="mm-skel" style={{ width: "86%" }} />
