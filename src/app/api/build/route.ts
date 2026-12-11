@@ -134,7 +134,9 @@ export async function POST(req: Request) {
           controller.enqueue(encoder.encode(st + "\n"));
         }
         // New app: at most 5 tabs, no tool shown twice, no part that can't work (see structure.ts).
-        const shape = current || finish === "length" ? { statements: [], notes: [] } : enforceStructure(sent, { excerpt });
+        // Also after a token-limit stop: the provider can report "length" for a program that is complete
+        // (the likely cause of a live 6-tab app left uncapped); a really unfinished app is retried by the client anyway.
+        const shape = current ? { statements: [], notes: [] } : enforceStructure(sent, { excerpt });
         for (const st of shape.statements) {
           sent.push(st);
           controller.enqueue(encoder.encode(st + "\n"));
@@ -144,6 +146,7 @@ export async function POST(req: Request) {
         if (plan.length) console.log(`[manual-mode] build call #${n} plan: ${plan.join(" / ")}`);
         console.log(
           `[manual-mode] build call #${n} done in ${Date.now() - t0} ms (first token ${first} ms): ${names.length} statements` +
+            (finish && finish !== "stop" ? `, finish ${finish}` : "") +
             (current ? `, sent ${sent.length} changed: ${sent.map((x) => statementNames(x)[0]).join(", ")}` : "") +
             (uncited ? `, dropped ${uncited} citation(s) from plain fields` : "") +
             (uncitedMax ? `, dropped ${uncitedMax} uncited Field max` : "") +

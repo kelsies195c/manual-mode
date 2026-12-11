@@ -47,7 +47,15 @@ const isNull = (a: string | undefined) => a == null || a === "null" || a === '""
 /** Field(name, label, kind, options?, max?, unit?, page?, quote?, help?) */
 const FIELD = /^(\s*[A-Za-z_]\w*\s*=\s*Field\()([\s\S]*)\)\s*$/;
 
+const CHECK_ITEM = /^(\s*[A-Za-z_]\w*\s*=\s*CheckItem\()([\s\S]*)\)\s*$/;
+
 export function tidyStatement(st: string): { statement: string; uncited: boolean; uncitedMax: boolean } {
+  // CheckItem(label, page, detail, page, quote): the page written twice pushes the quote out of place and
+  // a number into the group; keep label, page and the quote (the item has no detail slot).
+  const c = st.match(CHECK_ITEM);
+  const ca = c ? splitArgs(c[2]) : [];
+  if (c && ca.length === 5 && /^\d+$/.test(ca[1]) && ca[3] === ca[1] && ca[4].startsWith('"'))
+    return { statement: `${c[1]}${[ca[0], ca[1], ca[4]].join(", ")})`, uncited: false, uncitedMax: false };
   const m = st.match(FIELD);
   if (!m) return { statement: st, uncited: false, uncitedMax: false };
   const args = splitArgs(m[2]);
