@@ -2,11 +2,12 @@
 // CodeLookup (error/status codes as keys, like the panel on the machine) and RuleLookup (rules Q&A):
 // searchable, every answer cited.
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { normalizeQuote } from "@/lib/verify";
-import { keyOf, usePersisted } from "@/lib/persist";
+import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
-import { useEnter } from "@/lib/app-chrome";
+import { useChrome, useEnter } from "@/lib/app-chrome";
+import { rank } from "@/lib/search";
 import { Icon } from "../Icon";
 import { CiteLine, RegisterCites, useWeak } from "./Cite";
 
@@ -25,16 +26,28 @@ interface RuleP {
   topic?: unknown;
 }
 
+/**
+ * Every typed word found (substring, so "E" finds E1–E9); when that finds nothing, the items that
+ * share the most words with what was typed, best first, so a question finds its rule.
+ */
 function useFilter<T>(items: T[], fields: (t: T) => string[]) {
   const [q, setQ] = useState("");
   const shown = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return items;
-    return items.filter((it) => {
+    const all = items.filter((it) => {
       const hay = fields(it).join(" ").toLowerCase();
       const flat = normalizeQuote(hay);
       return words.every((w) => hay.includes(w) || flat.includes(normalizeQuote(w)));
     });
+    if (all.length) return all;
+    return rank(
+      items.map((it) => {
+        const [head, ...rest] = fields(it);
+        return { item: it, head: head ?? "", body: rest.join(" ") };
+      }),
+      q,
+    ).map((r) => r.item);
   }, [items, q, fields]);
   return { q, setQ, shown };
 }
@@ -56,13 +69,22 @@ function SearchBox({ id, label, q, setQ, placeholder, count }: { id: string; lab
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function CodeLookupView({ title, codes, placeholder }: { title: string; codes: unknown; placeholder?: string }) {
+export function CodeLookupView({ title, codes, placeholder, sid }: { title: string; codes: unknown; placeholder?: string; sid?: string }) {
   const list = subs<CodeP>(codes);
   const id = useId();
   const enter = useEnter();
-  const fields = useMemo(() => (c: CodeP) => [text(c.code), text(c.meaning), text(c.action)], []);
+  const fields = useMemo(() => (c: CodeP) => [`${text(c.code)} ${text(c.meaning)}`, text(c.action), text(c.quote)], []);
   const { q, setQ, shown } = useFilter(list, fields);
-  const [sel, setSel] = usePersisted<string>(keyOf("code", title), undefined, "");
+  const [sel, setSel] = usePersisted<string>(keysOf("code", title, sid), undefined, "");
+  // The compare view points at a code: select it.
+  const { spot } = useChrome();
+  useEffect(() => {
+    if (spot?.item && spot.part === sid && list.some((c) => text(c.code) === spot.item)) {
+      setQ("");
+      setSel(spot.item);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot?.nonce]);
   // Short codes (E1, F07) are keys; long ones (a light pattern, a symbol name) are a list.
   const keys = list.length > 0 && list.every((c) => text(c.code).length <= 6);
   const shownSet = new Set(shown);
@@ -170,7 +192,9 @@ export function RuleLookupView({ title, rules, placeholder }: { title: string; r
   const list = subs<RuleP>(rules);
   const id = useId();
   const enter = useEnter();
-  const fields = useMemo(() => (r: RuleP) => [text(r.question), text(r.answer), text(r.topic)], []);
+  const fields = useMemo(() => (r: RuleP) => [`${text(r.question)} ${text(r.topic)}`, text(r.answer), text(r.quote)], []);
+  const { docKind } = useChrome();
+  const example = docKind === "rulebook" ? "the name of an action or a card" : docKind === "procedure" ? "an expense, an amount or a form" : "a part, a light or a task";
   const { q, setQ, shown } = useFilter(list, fields);
   const suggestions = list.slice(0, 3).map((r) => text(r.question)).filter(Boolean);
   return (
@@ -189,7 +213,7 @@ export function RuleLookupView({ title, rules, placeholder }: { title: string; r
       ) : null}
       {!shown.length ? (
         <p className="mm-codes__empty">
-          Nothing in the document matches “{q}”. Try one word, like the name of an action or a card.{" "}
+          No rule here answers “{q}”. Try one word, like {example}.{" "}
           <button type="button" className="mm-linkbtn" onClick={() => setQ("")}>
             Clear the search
           </button>
