@@ -173,8 +173,18 @@ export function questionFault(question: string, choices: string[], answer: strin
   if (ansNums.length) {
     const missing = ansNums.filter((n) => !inText(n, quote));
     if (missing.length) return `its quote doesn't print the answer's ${missing.join(", ")}`;
-  } else if (coverage(answer, quote) < 0.5) return `its quote doesn't say the answer "${answer}"`;
-  const cov = ansNums.length ? 1 : coverage(answer, quote);
+  }
+  // a yes/no answer: the quote says yes or no ("is permitted" / "never", "not allowed"); what follows
+  // "Yes, if ..." is checked like any answer
+  const yn = answer.match(/^\s*(yes|no)\b[\s,.;:–-]*(.*)$/i);
+  const rest = yn ? yn[2] : answer;
+  if (yn) {
+    const negated = /\b(not|never|no|cannot|can't|mustn't|prohibited|forbidden|illegal)\b|n[’']t\b/i.test(quote);
+    const askedNegated = /\b(not|never)\b|n[’']t\b/i.test(question);
+    if (!rest.trim() && (yn[1].toLowerCase() === "yes") === (negated !== askedNegated)) return `its quote says the opposite of "${answer}"`;
+  }
+  if (!ansNums.length && stems(rest).size && coverage(rest, quote) < 0.5) return `its quote doesn't say the answer "${answer}"`;
+  const cov = ansNums.length ? 1 : coverage(rest, quote);
   for (const c of choices) {
     if (same(c, answer)) continue;
     const cNums = numbersOf(c).filter((n) => !asked.has(n));
@@ -239,7 +249,12 @@ function requote(ctx: Ctx, pages: (number | null)[], ok: (s: string) => boolean,
       if (old && (normalizeQuote(s).includes(old.slice(0, 40)) || old.includes(normalizeQuote(s).slice(0, 40)))) continue;
       let q = quoteFrom(s, need);
       // words before the sentence's own start (a page header run into it) are cut while it still says it
-      for (let w = q.split(" "); w.length > 4 && ok(w.slice(1).join(" ")); w = w.slice(1)) q = w.slice(1).join(" ");
+      // (only at a word that starts a sentence: the shortest such ending that still says it)
+      const words = q.split(" ");
+      for (let i = 1; words.length - i >= 4; i++) {
+        const rest = words.slice(i).join(" ");
+        if (/^[A-Z‘“"']/.test(words[i]) && ok(rest)) q = rest;
+      }
       const m = ctx.matcher.match(p, q);
       if ((m.status === "verified" || m.status === "moved") && ok(q)) return { page: m.page ?? p, quote: q };
     }
@@ -509,6 +524,29 @@ function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: str
   const refOf = (x: string) => new RegExp(`\\b(${[p.str(x, "name") ?? x, x].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
   const onLine = (label: string, line: string) => new RegExp(`(^|[^0-9(])${line.replace(/[()]/g, "\\$&")}(?![a-z0-9(])`).test(label.toLowerCase().replace(/\s+/g, ""));
   for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    // an only-one-form rule no question asks: asked by the server, after the box question printed just
+    // before it (on the W-4, the Step 2(c) box), in the form's words
+    const one = conds.find((c) => /\bonly one\b/i.test(c.text));
+    if (one && !p.list(iv, "questions").some((a) => p.str(a, "kind") === "yesno" && /\bonly one\b/i.test(`${p.str(a, "question")} ${p.str(a, "quote")}`))) {
+      const text = (doc.pages.find((x) => x.n === one.page)?.text ?? "").replace(/\s+/g, " ").toLowerCase();
+      const at = text.indexOf(one.text.replace(/\s+/g, " ").toLowerCase().slice(0, 30));
+      const boxes = lines.filter((l) => l.box && l.page === one.page).map((l) => ({ l, pos: text.indexOf(l.text.replace(/\s+/g, " ").toLowerCase().slice(0, 30)) })).filter((b) => b.pos >= 0 && b.pos < at).sort((x, y) => y.pos - x.pos);
+      const parent = boxes
+        .flatMap((b) => p.list(iv, "results").filter((o) => onLine(p.str(o, "label") ?? "", b.l.label)))
+        .map((o) => (p.str(o, "formula") ?? "").trim())
+        .map((f) => p.list(iv, "questions").find((q) => p.str(q, "kind") === "yesno" && refOf(q).test(f) && f.replace(refOf(q), "").trim() === ""))
+        .find(Boolean);
+      const steps = one.text.match(/\bComplete\s+(.+?)\s+on\b/i)?.[1];
+      if (at >= 0 && parent && steps) {
+        let name = "oneForm";
+        while (p.types.has(name)) name += "_";
+        p.put(name, `${name} = Ask("oneForm", ${lit(`Is this the one form you complete ${steps} on?`)}, "yesno", null, ${lit(`${p.str(parent, "name") ?? parent} == true`)}, ${lit(`The form: “${one.text}”`)}, null, ${one.page}, ${lit(one.text.split(/(?<=\.)\s/)[0])})`);
+        const order = p.list(iv, "questions");
+        order.splice(order.indexOf(parent) + 1, 0, name);
+        p.set(iv, { questions: `[${order.join(", ")}]` });
+        fixed(name, `the form's only-one-form rule asked after ${parent}`);
+      }
+    }
     const asks = p.list(iv, "questions");
     const outs = p.list(iv, "results");
     for (const a of asks) {
@@ -525,7 +563,7 @@ function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: str
       if (!/\?\s*$/.test(q)) {
         const steps = cond.text.match(/\bComplete\s+(.+?)\s+on\b/i)?.[1];
         const ifc = cond.text.match(/^If\s+(.+?):?\s*$/i)?.[1];
-        const ask = one && steps ? `Is this the form you complete ${steps} on? (The form: complete them on only one form.)` : ifc ? asQuestion(ifc) : null;
+        const ask = one && steps ? `Is this the one form you complete ${steps} on?` : ifc ? asQuestion(ifc) : null;
         if (ask) {
           p.set(a, { question: lit(ask) });
           fixed(a, `condition written as a statement; asked as a question`);
