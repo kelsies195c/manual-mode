@@ -553,6 +553,7 @@
   flex: none;
   background: var(--mm-accent);
 }
+.mm-sample__credit { color: var(--mm-ink-3); font-size: var(--mm-text-xs); line-height: var(--mm-leading-snug); }
 .mm-sample__cta {
   justify-self: start;
   margin-top: var(--mm-space-3);

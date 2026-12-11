@@ -1,0 +1,75 @@
+{
+ "date": "2026-12-11T17:18:23.189Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "w4",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 2094,
+   "buildMs": 49849,
+   "builtAt": "2026-12-11T17:17:33.317Z",
+   "program": "root = ManualApp(\"Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [fill, worksheet, rules])\nfill = Section(\"Fill it in\", [interview])\ninterview = Interview(\"Complete Form W-4\", [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10], [out1, out2, out3, out4, out5, out6, out7, out8, out9, x1_1, x1_2], \"Sign and give to your employer\")\na1 = Ask(\"firstName\", \"First name and middle initial\", \"text\", null, null, null, null, 1, \"First name and middle initial\")\na2 = Ask(\"lastName\", \"Last name\", \"text\", null, null, null, null, 1, \"Last name\")\na3 = Ask(\"address\", \"Address (City or town, state, and ZIP code)\", \"text\", null, null, null, null, 1, \"Address\")\na4 = Ask(\"ssn\", \"Social security number\", \"text\", null, null, null, null, 1, \"Social security number\")\na5 = Ask(\"nameMatch\", \"Does your name match the name on your social security card?\", \"yesno\", null, null, \"If not, contact SSA at 800-772-1213 or go to www.ssa.gov\", null, 1, \"Does your name match the name on your social security card?\")\na6 = Ask(\"status\", \"Filing status\", \"select\", [\"Single or Married filing separately\", \"Married filing jointly or Qualifying surviving spouse\", \"Head of household\"], null, null, null, 1, \"Single or Married filing separately\\nMarried filing jointly or Qualifying surviving spouse\\nHead of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)\")\na7 = Ask(\"multipleJobs\", \"Do you hold more than one job at a time, or are you married filing jointly and your spouse also works?\", \"yesno\", null, null, \"Complete Step 2 only if this applies\", null, 1, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\")\na8 = Ask(\"dependents\", \"Do you have qualifying children under age 17 or other dependents?\", \"yesno\", null, null, \"If yes, complete Step 3\", null, 1, \"If your total income will be $200,000 or less ($400,000 or less if married filing jointly):\")\na9 = Ask(\"otherIncome\", \"Do you expect other income this year (interest, dividends, retirement) not from jobs?\", \"yesno\", null, null, \"If yes, enter amount in Step 4(a)\", null, 1, \"Other income (not from jobs). If you want tax withheld for other income you expect this year that won’t have withholding, enter the amount of other income here.\")\na10 = Ask(\"deductions\", \"Do you expect to claim itemized deductions or other adjustments (student loan interest, IRA, etc.)?\", \"yesno\", null, null, \"If yes, complete Step 4(b)\", null, 1, \"Deductions. Use the Deductions Worksheet on page 4 to determine the amount of deductions you may claim...\")\nout1 = Outcome(\"Exempt from withholding\", \"false\", 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")\nout2 = Outcome(\"Child tax credit amount\", \"a8 == true ? (a11 * 2200) : 0\", 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\nout3 = Outcome(\"Other dependents credit\", \"a8 == true ? (a12 * 500) : 0\", 1, \"Multiply the number of other dependents by $500\")\nout4 = Outcome(\"Total credits\", \"out2 + out3 + a13\", 1, \"Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here\")\nout5 = Outcome(\"Other income amount\", \"a9 == true ? a14 : 0\", 1, \"Enter the amount of other income here\")\nout6 = Outcome(\"Deductions amount\", \"a10 == true ? a15 : 0\", 1, \"Enter the result here\")\nout7 = Outcome(\"Extra withholding\", \"a16\", 1, \"Enter any additional tax you want withheld each pay period\")\nout8 = Outcome(\"Total withholding adjustment\", \"out5 + out6 + out7\", 1, \"Total additional withholding\")\nout9 = Outcome(\"Sign here\", \"true\", 1, \"Under penalties of perjury, I declare that this certificate, to the best of my knowledge and belief, is true, correct, and complete.\")\nworksheet = Section(\"Worksheet\", [calcJobs, calcDeductions])\ncalcJobs = Calculator(\"Multiple jobs adjustment\", [i1, i2, i3], \"result\", \"Extra tax to withhold per pay period\", \"$\", 3, \"Divide the annual amount on line 1 or line 2c by the number of pay periods on line 3. Enter this amount here and in Step 4(c) of Form W-4 for the highest paying job\")\ni1 = SelectInput(\"status\", \"Filing status\", [o1, o2, o3])\no1 = Option(\"Married filing jointly or Qualifying surviving spouse\", 1, 5, \"Married Filing Jointly or Qualifying Surviving Spouse\")\no2 = Option(\"Single or Married Filing Separately\", 2, 5, \"Single or Married Filing Separately\")\no3 = Option(\"Head of Household\", 3, 5, \"Head of Household\")\ni2 = SelectInput(\"higher\", \"Higher paying job annual wage\", [o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15])\no4 = Option(\"$0 - 9,999\", 0, 5, \"$0 - 9,999\")\no5 = Option(\"$10,000 - 19,999\", 10000, 5, \"$10,000 - 19,999\")\no6 = Option(\"$20,000 - 29,999\", 20000, 5, \"$20,000 - 29,999\")\no7 = Option(\"$30,000 - 39,999\", 30000, 5, \"$30,000 - 39,999\")\no8 = Option(\"$40,000 - 49,999\", 40000, 5, \"$40,000 - 49,999\")\no9 = Option(\"$50,000 - 59,999\", 50000, 5, \"$50,000 - 59,999\")\no10 = Option(\"$60,000 - 69,999\", 60000, 5, \"$60,000 - 69,999\")\no11 = Option(\"$70,000 - 79,999\", 70000, 5, \"$70,000 - 79,999\")\no12 = Option(\"$80,000 - 89,999\", 80000, 5, \"$80,000 - 89,999\")\no13 = Option(\"$90,000 - 99,999\", 90000, 5, \"$90,000 - 99,999\")\no14 = Option(\"$100,000 - 109,999\", 100000, 5, \"$100,000 - 109,999\")\no15 = Option(\"$110,000 - 120,000+\", 110000, 5, \"$110,000 - 120,000\")\ni3 = SelectInput(\"lower\", \"Lower paying job annual wage\", [o16, o17, o18, o19, o20, o21, o22, o23, o24, o25, o26, o27])\no16 = Option(\"$0 - 9,999\", 0, 5, \"$0 - 9,999\")\no17 = Option(\"$10,000 - 19,999\", 10000, 5, \"$10,000 - 19,999\")\no18 = Option(\"$20,000 - 29,999\", 20000, 5, \"$20,000 - 29,999\")\no19 = Option(\"$30,000 - 39,999\", 30000, 5, \"$30,000 - 39,999\")\no20 = Option(\"$40,000 - 49,999\", 40000, 5, \"$40,000 - 49,999\")\no21 = Option(\"$50,000 - 59,999\", 50000, 5, \"$50,000 - 59,999\")\no22 = Option(\"$60,000 - 69,999\", 60000, 5, \"$60,000 - 69,999\")\no23 = Option(\"$70,000 - 79,999\", 70000, 5, \"$70,000 - 79,999\")\no24 = Option(\"$80,000 - 89,999\", 80000, 5, \"$80,000 - 89,999\")\no25 = Option(\"$90,000 - 99,999\", 90000, 5, \"$90,000 - 99,999\")\no26 = Option(\"$100,000 - 109,999\", 100000, 5, \"$100,000 - 109,999\")\no27 = Option(\"$110,000 - 120,000+\", 110000, 5, \"$110,000 - 120,000\")\nx1_1 = Outcome(\"Does your name match the name on your social security card?\", \"a5\", 1, \"Does your name match the name on your social security card?\")\nx1_2 = Outcome(\"Do you hold more than one job at a time, or are you married filing jointly and your spouse also works?\", \"a7\", 1, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\")\ncalcDeductions = Calculator(\"Deductions adjustment\", [i4, i5, i6, i7, i8, i9, i10, i11, i12, i13], \"result\", \"Total deductions to reduce withholding\", \"$\", 4, \"Add lines 2, 4, 5, and 14. Enter the result here and in Step 4(b) of Form W-4\")\ni4 = NumberInput(\"tips\", \"Qualified tips (up to $25,000)\", \"$\", 0, 25000)\ni5 = NumberInput(\"overtime\", \"Qualified overtime compensation (up to $12,500)\", \"$\", 0, 12500)\ni6 = NumberInput(\"vehicleLoan\", \"Qualified passenger vehicle loan interest (up to $10,000)\", \"$\", 0, 10000)\ni7 = NumberInput(\"seniorSelf\", \"Age 65 or older (enter $6,000 if applicable)\", \"$\", 0, 6000)\ni8 = NumberInput(\"seniorSpouse\", \"Spouse age 65 or older (enter $6,000 if applicable)\", \"$\", 0, 6000)\ni9 = NumberInput(\"studentLoan\", \"Student loan interest, IRA, educator expenses, etc.\", \"$\", 0, 100000)\ni10 = NumberInput(\"medDental\", \"Medical and dental expenses (excess of 7.5% of income)\", \"$\", 0, 100000)\ni11 = NumberInput(\"stateLocalTaxes\", \"State and local taxes (up to $40,400)\", \"$\", 0, 40400)\ni12 = NumberInput(\"mortgageInterest\", \"Home mortgage interest (up to $750,000 debt)\", \"$\", 0, 100000)\ni13 = NumberInput(\"charity\", \"Charitable contributions (excess of 0.5% of income)\", \"$\", 0, 100000)\nrules = Section(\"Rules\", [tableJobs, tableDeductions, ruleExempt, ruleIncome, ruleDeductions, ruleFiling])",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [
+     "field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\"",
+     "field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\"",
+     "field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\"",
+     "field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\""
+    ],
+    "unresolved": [
+     "tableJobs",
+     "tableDeductions",
+     "ruleExempt",
+     "ruleIncome",
+     "ruleDeductions",
+     "ruleFiling"
+    ],
+    "skipped": [
+     "rules (Section \"Rules\")"
+    ],
+    "tabs": 2,
+    "tabTitles": [
+     "Fill it in",
+     "Worksheet"
+    ],
+    "quotes": {
+     "total": 46,
+     "found": 45,
+     "exact": 45,
+     "close": 0,
+     "notFound": [
+      {
+       "page": 1,
+       "quote": "Total additional withholding"
+      }
+     ]
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": true,
+     "Step 2(c) checkbox line (a yes/no formula)": false,
+     "Step 3 from children ($2,200) and other dependents ($500)": false,
+     "Step 4(a), 4(b) and 4(c) lines": false,
+     "a worksheet calculator": true
+    },
+    "firstPart": "Interview",
+    "badCalculators": [
+     "Calculator \"Multiple jobs adjustment\" reads result, which no input defines",
+     "Calculator \"Deductions adjustment\" reads result, which no input defines"
+    ],
+    "missing": [
+     "renders cleanly (field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\"; field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\"; field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\"; field \"/kind\" expects one of [\"yesno\", \"number\", \"select\"] but got \"text\")",
+     "Step 2(c) checkbox line (a yes/no formula)",
+     "Step 3 from children ($2,200) and other dependents ($500)",
+     "Step 4(a), 4(b) and 4(c) lines",
+     "Calculator \"Multiple jobs adjustment\" reads result, which no input defines",
+     "Calculator \"Deductions adjustment\" reads result, which no input defines"
+    ]
+   }
+  }
+ ]
+}

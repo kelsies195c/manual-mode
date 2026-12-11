@@ -1,0 +1,54 @@
+{
+ "date": "2026-12-11T17:37:09.503Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "w4",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 2075,
+   "buildMs": 40407,
+   "builtAt": "2026-12-11T17:36:29.012Z",
+   "program": "root = ManualApp(\"IRS Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [fill, worksheet, rules])\nfill = Section(\"Fill it in\", [interview])\ninterview = Interview(\"Complete Form W-4\", [a1, a2, a3, a4, a5, a6, a7], [out1, out2, out3, out4, out5, out6, out7], \"Sign and give to your employer\")\na1 = Ask(\"twoJobs\", \"Do you have exactly two jobs total (including your spouse’s job if married filing jointly)?\", \"yesno\", null, null, \"Check only if there are only two jobs total\", null, 1, \"If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.\")\na2 = Ask(\"numChildren\", \"How many qualifying children under age 17 do you have?\", \"number\", null, null, \"Each must be your dependent and have a valid SSN\", null, 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\na3 = Ask(\"numOtherDependents\", \"How many other dependents do you have (not qualifying children)?\", \"number\", null, null, \"Such as older children or qualifying relatives\", null, 1, \"Multiply the number of other dependents by $500\")\na4 = Ask(\"otherIncome\", \"What is your estimated other income this year (interest, dividends, retirement)?\", \"number\", null, null, \"Not from jobs or self-employment\", \"$\", 1, \"Enter the amount of other income here\")\na5 = Ask(\"deductions\", \"What is your estimated total deductions from the Deductions Worksheet (line 15)?\", \"number\", null, null, \"Includes qualified tips, overtime, vehicle interest, seniors, student loans, itemized deductions\", \"$\", 4, \"Enter the result here and in Step 4(b) of Form W-4\")\na6 = Ask(\"extraWithholding\", \"Do you want any additional tax withheld each pay period?\", \"number\", null, null, \"Includes amount from Multiple Jobs Worksheet\", \"$\", 1, \"Enter any additional tax you want withheld each pay period\")\na7 = Ask(\"filingStatus\", \"What is your filing status?\", \"select\", [\"Single or Married filing separately\", \"Married filing jointly or Qualifying surviving spouse\", \"Head of household\"], null, null, null, 1, \"Check your anticipated filing status. This will determine the standard deduction and tax rates used to compute your withholding.\")\nout1 = Outcome(\"Step 2(c): Check this box\", \"twoJobs\", 1, \"If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.\")\nout2 = Outcome(\"Step 3(a): Child tax credit\", \"numChildren * 2200\", 1, \"Multiply the number of qualifying children under age 17 by $2,200\", \"$\")\nout3 = Outcome(\"Step 3(b): Other dependent credit\", \"numOtherDependents * 500\", 1, \"Multiply the number of other dependents by $500\", \"$\")\nout4 = Outcome(\"Step 3: Total credits\", \"out2 + out3\", 1, \"Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here\", \"$\")\nout5 = Outcome(\"Step 4(a): Other income\", \"otherIncome\", 1, \"Enter the amount of other income here\", \"$\")\nout6 = Outcome(\"Step 4(b): Deductions\", \"deductions\", 4, \"Enter the result here and in Step 4(b) of Form W-4\", \"$\")\nout7 = Outcome(\"Step 4(c): Extra withholding\", \"extraWithholding\", 1, \"Enter any additional tax you want withheld each pay period\", \"$\")\nworksheet = Section(\"Worksheet\", [jobsCalc, dedCalc])\nrules = Section(\"Rules\", [exemptRule, incomeRule, dedRule, tipRule, vehicleRule, seniorRule])\nexemptRule = Rule(\"Can I claim exemption from withholding?\", \"You may claim exemption if you had no federal income tax liability in 2025 and expect to have none in 2026.\", 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")\nincomeRule = Rule(\"What income counts for Step 4(a)?\", \"Enter other income not from jobs, such as interest, dividends, and retirement income.\", 2, \"Step 4(a). Other income (not from jobs). If you want tax withheld for other income you expect this year that won’t have withholding, enter the amount of other income here. This may include interest, dividends, and retirement income.\")\ndedRule = Rule(\"What deductions can I claim in Step 4(b)?\", \"You may claim itemized deductions and other deductions like student loan interest, IRA contributions, and educator expenses.\", 2, \"Step 4(b). Deductions. Use the Deductions Worksheet on page 4 to determine the amount of deductions you may claim, which will reduce your withholding. This includes both itemized deductions and other deductions such as for qualified tips, overtime compensation, and passenger vehicle loan interest; student loan interest; IRAs; and seniors.\")\ntipRule = Rule(\"What is the cap on qualified tips for Step 4(b)?\", \"Enter up to $25,000 if your total income is under $150,000 ($300,000 if married filing jointly).\", 4, \"a Qualified tips. If your total income is less than $150,000 ($300,000 if married filing jointly), enter an estimate of your qualified tips up to $25,000 . . . . . . . . . . . . . . . . . 1a $\")\nvehicleRule = Rule(\"What is the cap on passenger vehicle loan interest for Step 4(b)?\", \"Enter up to $10,000 if your total income is under $100,000 ($200,000 if married filing jointly).\", 4, \"c Qualified passenger vehicle loan interest. If your total income is less than $100,000 ($200,000 if married filing jointly), enter an estimate of your qualified passenger vehicle loan interest up to $10,000 1c $\")\nseniorRule = Rule(\"How much can seniors claim for age 65+ in Step 4(b)?\", \"Enter $6,000 if you or your spouse is age 65 or older before year-end.\", 4, \"a Enter $6,000 if you are age 65 or older before the end of the year . . . . . . . . . . . 3a $\")",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [],
+    "unresolved": [
+     "jobsCalc",
+     "dedCalc"
+    ],
+    "skipped": [
+     "worksheet (Section \"Worksheet\")"
+    ],
+    "tabs": 2,
+    "tabTitles": [
+     "Fill it in",
+     "Rules"
+    ],
+    "quotes": {
+     "total": 20,
+     "found": 20,
+     "exact": 18,
+     "close": 2,
+     "notFound": []
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": true,
+     "Step 2(c) checkbox line (a yes/no formula)": true,
+     "Step 3 from children ($2,200) and other dependents ($500)": true,
+     "Step 4(a), 4(b) and 4(c) lines": true,
+     "a worksheet calculator": false
+    },
+    "firstPart": "Interview",
+    "badCalculators": [],
+    "missing": [
+     "renders cleanly (undefined jobsCalc; undefined dedCalc; skipped worksheet (Section \"Worksheet\"))",
+     "a worksheet calculator"
+    ]
+   }
+  }
+ ]
+}

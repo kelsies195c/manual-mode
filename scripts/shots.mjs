@@ -2,7 +2,7 @@
 // Usage: node scripts/shots.mjs <flow> [KEY=VALUE ...]
 //   BASE=http://127.0.0.1:3433  CHROME=/path/to/chrome  OUT=docs/shots  W=1440 H=900  PREFIX=polish
 //   PROFILE=/tmp/mm-shots/profile  PROGRAMS=/tmp/mm-shots/programs
-// Flows (SAMPLE = brewline | northwind | lantern):
+// Flows (SAMPLE = w4 | highway | poker):
 //   home      home screen (no model call)
 //   build     build SAMPLE live (one model call): mid-stream, app, save; writes the program to PROGRAMS
 //   replay    build SAMPLE from the recorded program in PROGRAMS (no model call): mid-stream + app
@@ -24,15 +24,16 @@ const OUT = args.OUT ?? "docs/shots";
 const W = Number(args.W ?? 1440);
 const H = Number(args.H ?? 900);
 const PREFIX = args.PREFIX ?? "polish";
-const SAMPLE = args.SAMPLE ?? "brewline";
+const SAMPLE = args.SAMPLE ?? "w4";
 const SCRATCH = args.SCRATCH ?? "/tmp/mm-shots";
 const PROGRAMS = args.PROGRAMS ?? path.join(SCRATCH, "programs");
 const CHROME =
   args.CHROME ??
   path.join(process.env.HOME ?? "", ".cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell");
 const PROFILE = args.PROFILE ?? path.join(SCRATCH, "profile");
-const FILES = { brewline: "brewline-c3-manual.pdf", northwind: "northwind-expense-procedure.pdf", lantern: "lantern-harbor-rules.pdf" };
+const FILES = { w4: "irs-form-w4-2026.pdf", highway: "highway-code-extract.pdf", poker: "roberts-rules-of-poker-holdem.pdf" };
 const FILE = FILES[SAMPLE] ?? SAMPLE;
+const CARD = { w4: /w-4|tax form/i, highway: /highway/i, poker: /poker/i };
 const phone = W < 700;
 const tag = `${SAMPLE}${phone ? "-390" : "-1440"}`;
 
@@ -64,7 +65,7 @@ const status = () => page.locator(".mm-status").first().innerText().catch(() => 
 
 async function openSaved() {
   await page.waitForSelector(".mm-shelf__item", { timeout: 15_000 });
-  const title = { brewline: /brewline/i, northwind: /northwind|expense/i, lantern: /lantern/i }[SAMPLE] ?? new RegExp(SAMPLE, "i");
+  const title = { w4: /w-4/i, highway: /highway/i, poker: /poker|hold/i }[SAMPLE] ?? new RegExp(SAMPLE, "i");
   await page.locator(".mm-shelf__item", { hasText: title }).first().click();
   await page.waitForSelector(".mm-app", { timeout: 20_000 });
   await wait(900);
@@ -72,7 +73,7 @@ async function openSaved() {
 
 async function startSample() {
   await page.waitForSelector(".mm-sample, .mm-rail__item", { timeout: 15_000 });
-  await page.locator(".mm-sample, .mm-rail__item", { hasText: { brewline: /espresso|appliance/i, northwind: /expense|procedure/i, lantern: /lantern|board/i }[SAMPLE] }).first().click();
+  await page.locator(".mm-sample, .mm-rail__item", { hasText: CARD[SAMPLE] }).first().click();
 }
 
 async function midstream(minParts = 2) {
@@ -229,7 +230,7 @@ try {
   } else if (flow === "ready") {
     await page.waitForSelector(".mm-sample, .mm-rail__item", { timeout: 15_000 });
     const t0 = Date.now();
-    const card = page.locator(".mm-sample, .mm-rail__cell", { hasText: { brewline: /espresso|appliance/i, northwind: /expense|procedure/i, lantern: /lantern|board/i }[SAMPLE] }).first();
+    const card = page.locator(".mm-sample, .mm-rail__cell", { hasText: CARD[SAMPLE] }).first();
     await card.getByRole("button", { name: /ready-made/i }).first().click();
     await page.waitForSelector(".mm-work--app .mm-app:not(.mm-app--skel)", { timeout: 20_000 });
     console.log(`ready-made app on screen in ${Date.now() - t0} ms`);
@@ -251,77 +252,95 @@ try {
       await wait(400);
       await shot(name);
     };
-    if (SAMPLE === "brewline") {
-      await openTab(/fix/i);
-      const search = page.locator(".mm-codes input, input[type=search]").first();
-      await search.fill("descale light");
-      await wait(500);
-      const hit = page.locator(".mm-codes__item, .mm-codes li").filter({ hasText: /descale/i }).first();
-      if (await hit.count()) await hit.click().catch(() => {});
-      await wait(500);
-      await show(search, `ready-${tag}-descale-light`);
-      await openTab(/care/i);
-      const calc = page.locator(".mm-calc", { hasText: /descal|hard/i }).filter({ hasText: /brews/i }).first();
-      const hard = calc.getByRole("radio", { name: /^Hard/ }).first();
-      if (await hard.count()) await hard.click();
-      else await calc.locator("select").first().selectOption({ index: 2 }).catch(() => {});
-      await wait(400);
-      console.log("calculator:", (await calc.locator(".mm-calc__result").innerText()).replace(/\s+/g, " "));
-      await show(calc, `ready-${tag}-hardness`);
-    } else if (SAMPLE === "northwind") {
-      const form = page.locator(".mm-form").first();
-      const fill = async (re, v) => {
-        const f = form.getByLabel(re).first();
-        if (await f.count()) await f.fill(v);
-      };
-      await fill(/name/i, "Ana Ruiz");
-      const tier = form.getByLabel(/tier/i).first();
-      if (await tier.count()) {
-        if ((await tier.evaluate((el) => el.tagName)) === "SELECT") await tier.selectOption({ label: "Tier 2" });
-        else await form.getByRole("radio", { name: "Tier 2" }).first().click();
-      } else await form.getByRole("radio", { name: "Tier 2" }).first().click().catch(() => {});
-      await fill(/night/i, "2");
-      await fill(/per night|room|lodging/i, "210");
-      await fill(/per day|meal/i, "112");
-      await fill(/total/i, "720");
-      await fill(/days since/i, "5");
-      await wait(400);
-      await show(form, `ready-${tag}-meal-form`, 70);
-      const review = form.getByRole("button", { name: /review|next|check/i }).last();
-      if (await review.count()) {
-        await review.click();
-        await wait(600);
-        await show(form.getByText(/what applies/i).first(), `ready-${tag}-meal-review`, phone ? 60 : 420);
+    if (SAMPLE === "w4") {
+      // Answer the interview: yes to the first yes/no, 2 children, 1 other dependent, then skip the rest.
+      const iv = page.locator(".mm-interview").first();
+      await show(iv, `ready-${tag}-hero`, 70);
+      const answers = ["Yes", "2", "1", "1200", "", "50"];
+      for (const a of answers) {
+        const yes = iv.locator(".mm-interview__opt", { hasText: /^Yes$/ });
+        const num = iv.locator(".mm-interview__num-in input, input[type=number], input[inputmode]").first();
+        if (await num.count()) {
+          if (a && /^\d+$/.test(a)) await num.fill(a);
+          await num.press("Enter");
+        } else if (await yes.count()) await yes.first().click();
+        else await iv.locator(".mm-interview__opt").first().click().catch(() => {});
+        await wait(350);
       }
-    } else if (SAMPLE === "lantern") {
-      await openTab(/setup/i);
-      // The player-count setup: a picker over a table by player count, or a Checklist grouped by count.
-      const pick = page.locator(".mm-playerpick").first();
-      if (await pick.count()) {
-        await pick.getByRole("radio", { name: "3" }).click();
+      await show(iv, `ready-${tag}-lines`, 70);
+      for (let i = 0; i < 6 && !(await iv.locator(".mm-interview__answers").count()); i++) {
+        const num = iv.locator("input").first();
+        if (await num.count()) await num.press("Enter");
+        else await iv.locator(".mm-interview__opt").first().click().catch(() => {});
+        await wait(300);
+      }
+      await show(iv, `ready-${tag}-done`, 70);
+      await openTab(/worksheet/i);
+      const calc = page.locator(".mm-calc").first();
+      if (await calc.count()) await show(calc, `ready-${tag}-worksheet`);
+    } else if (SAMPLE === "highway") {
+      const quiz = page.locator(".mm-quiz").first();
+      // Tap B on the first question, then answer the rest with the keyboard (A, B, C in turn, Enter for next).
+      await quiz.locator(".mm-quiz__choice").nth(1).click();
+      await wait(500);
+      await show(quiz, `ready-${tag}-verdict`, 70);
+      for (let i = 0; i < 40 && !(await quiz.locator(".mm-quiz__big").count()); i++) {
+        await page.keyboard.press("Enter");
+        await wait(160);
+        await page.keyboard.press("abc"[i % 3]);
+        await wait(160);
+      }
+      await wait(400);
+      await show(quiz, `ready-${tag}-finish`, 70);
+      await openTab(/number/i);
+      const speed = page.locator(".mm-calc", { hasText: /speed limit/i }).first();
+      if (await speed.count()) {
+        const selects = speed.locator("select");
+        if ((await selects.count()) >= 2) {
+          await selects.nth(0).selectOption({ index: 1 });
+          await selects.nth(1).selectOption({ index: 3 });
+        } else {
+          await speed.getByRole("radio").nth(1).click().catch(() => {});
+          await speed.getByRole("radio", { name: /dual/i }).first().click().catch(() => {});
+        }
+        await wait(400);
+        console.log("speed limit:", (await speed.locator(".mm-calc__result").innerText().catch(() => "")).replace(/\s+/g, " "));
+        await show(speed, `ready-${tag}-speed`);
+      }
+      const stop = page.locator(".mm-calc", { hasText: /stopping/i }).first();
+      if (await stop.count()) {
+        await stop.getByRole("radio", { name: /50/ }).first().click().catch(() => stop.locator("select").first().selectOption({ index: 3 }).catch(() => {}));
+        await wait(400);
+        await show(stop, `ready-${tag}-stopping`);
+      }
+    } else if (SAMPLE === "poker") {
+      const bet = page.locator(".mm-bet").first();
+      for (const n of ["Ana", "Ben", "Cy", "Dee"]) {
+        await bet.locator("input").first().fill(n);
+        await bet.locator("input").first().press("Enter");
+      }
+      await bet.getByRole("button", { name: /deal/i }).first().click();
+      await wait(400);
+      await show(bet, `ready-${tag}-hero`, 70);
+      // Preflop: call, call, raise, call ... then check through the flop
+      const acts = ["call", "call", "raise", "call", "call", "call"];
+      for (const a of acts) {
+        const b = bet.locator(".mm-bet__acts button", { hasText: new RegExp(`^${a}`, "i") }).first();
+        if (await b.count()) await b.click();
+        else await bet.locator(".mm-bet__acts button").nth(1).click().catch(() => {});
+        await wait(200);
+      }
+      await show(bet, `ready-${tag}-flop`, 70);
+      await openTab(/rules/i);
+      const search = page.locator(".mm-rules input, input[type=search]").first();
+      if (await search.count()) {
+        await search.fill("string");
         await wait(500);
-        await show(pick, `ready-${tag}-players`);
-      } else {
-        const head = page.getByText(/for your player count|by player count/i).first();
-        if (await head.count()) await show(head, `ready-${tag}-players`, 110);
+        const hit = page.getByRole("button", { name: /string/i }).first();
+        if (await hit.count()) await hit.click().catch(() => {});
+        await wait(400);
+        await show(search, `ready-${tag}-legal`);
       }
-      await openTab(/play|turn/i);
-      const tracker = page.locator(".mm-turns").first();
-      for (const n of ["Ana", "Ben", "Cy"]) {
-        await tracker.locator("input").first().fill(n);
-        await tracker.locator("input").first().press("Enter");
-      }
-      await wait(300);
-      for (let i = 0; i < 80; i++) {
-        if (await page.locator(".mm-turns.is-over, .mm-turns__over").count()) break;
-        const next = tracker.locator(".mm-turns__foot .mm-btn--primary").first();
-        if (!(await next.count()) || !(await next.isEnabled())) break;
-        await next.click();
-        await wait(60);
-      }
-      await wait(500);
-      if (phone) await show(tracker.locator(".mm-turns__foot"), `ready-${tag}-game-end`, 420);
-      else await show(tracker, `ready-${tag}-game-end`, 70);
     }
   } else if (flow === "edit") {
     await openSaved();

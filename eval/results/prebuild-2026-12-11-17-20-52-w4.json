@@ -1,0 +1,116 @@
+{
+ "date": "2026-12-11T17:20:52.806Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 4,
+ "attempts": [
+  {
+   "sample": "w4",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 1890,
+   "buildMs": 42598,
+   "builtAt": "2026-12-11T17:19:57.740Z",
+   "program": "root = ManualApp(\"IRS Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [fill, worksheet, rules])\nfill = Section(\"Fill it in\", [interview], \"Complete this form to ensure correct federal income tax withholding. Use the worksheets below for complex situations.\")\ninterview = Interview(\"Form W-4 Step by Step\", [a1, a2, a3, a4, x1_a5, x1_worksheet1], [out1, out2, out3, out4, out5, x1_out2], \"Sign and give this form to your employer.\")\na1 = Ask(\"status\", \"What is your filing status?\", \"select\", [\"Single or Married filing separately\", \"Married filing jointly or Qualifying surviving spouse\", \"Head of household\"], null, null, null, 1, \"Single or Married filing separately\\nMarried filing jointly or Qualifying surviving spouse\\nHead of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)\")\na2 = Ask(\"multipleJobs\", \"Do you have more than one job at the same time, or are you married filing jointly and your spouse also works?\", \"yesno\", null, null, \"Complete Step 2 if you have multiple jobs or your spouse works.\", null, 1, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\")\na3 = Ask(\"children\", \"How many qualifying children under age 17 do you have?\", \"number\", null, \"a1 == \\\"Married filing jointly or Qualifying surviving spouse\\\" || a1 == \\\"Head of household\\\" || a1 == \\\"Single or Married filing separately\\\"\", \"Multiply by $2,200 for Step 3(a).\", null, 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\na4 = Ask(\"otherDependents\", \"How many other dependents do you have?\", \"number\", null, \"a1 == \\\"Married filing jointly or Qualifying surviving spouse\\\" || a1 == \\\"Head of household\\\" || a1 == \\\"Single or Married filing separately\\\"\", \"Multiply by $500 for Step 3(b).\", null, 1, \"Multiply the number of other dependents by $500\")\nout1 = Outcome(\"Step 3(a): Child tax credit\", \"a3 * 2200\", 1, \"Multiply the number of qualifying children under age 17 by $2,200\", \"$\")\nout2 = Outcome(\"Step 3(b): Credit for other dependents\", \"a4 * 500\", 1, \"Multiply the number of other dependents by $500\", \"$\")\nout3 = Outcome(\"Step 3: Total credits\", \"out1 + out2\", 1, \"Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here\", \"$\")\nout4 = Outcome(\"Exempt from withholding\", \"x1_a5\", 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\", null)\na5 = Ask(\"exempt\", \"Do you claim exemption from withholding for 2026?\", \"yesno\", null, null, \"You must meet both conditions: no tax liability in 2025 and expect none in 2026.\", null, 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")\nout5 = Outcome(\"Step 4(c): Extra withholding\", \"x1_worksheet1\", 3, \"Enter the amount from the Multiple Jobs Worksheet, line 4, here and in Step 4(c) of Form W-4\", \"$\")\nworksheet = Section(\"Worksheet\", [jobs, deductions])\njobs = Calculator(\"Multiple Jobs Worksheet\", [i1, i2, i3], \"i1 == 1 ? (i2 == 1 ? 0 : i2 == 2 ? 480 : i2 == 3 ? 850 : i2 == 4 ? 850 : i2 == 5 ? 1020 : i2 == 6 ? 1020 : i2 == 7 ? 1020 : i2 == 8 ? 1020 : i2 == 9 ? 1020 : i2 == 10 ? 1020 : i2 == 11 ? 1020 : 1020) : i1 == 2 ? (i2 == 1 ? 480 : i2 == 2 ? 1480 : i2 == 3 ? 1850 : i2 == 4 ? 2050 : i2 == 5 ? 2220 : i2 == 6 ? 2220 : i2 == 7 ? 2220 : i2 == 8 ? 2220 : i2 == 9 ? 2220 : i2 == 10 ? 2220 : 2620) : i1 == 3 ? (i2 == 1 ? 1480 : i2 == 2 ? 2480 : i2 == 3 ? 3050 : i2 == 4 ? 3250 : i2 == 5 ? 3420 : i2 == 6 ? 3420 : i2 == 7 ? 3420 : i2 == 8 ? 3420 : i2 == 9 ? 3420 : 3820 : 4820) : i1 == 4 ? (i2 == 1 ? 850 : i2 == 2 ? 1850 : i2 == 3 ? 3050 : i2 == 4 ? 3620 : i2 == 5 ? 3820 : i2 == 6 ? 3990 : i2 == 7 ? 3990 : i2 == 8 ? 3990 : i2 == 9 ? 3990 : 4390 : 5390 : 6390) : i1 == 5 ? (i2 == 1 ? 850 : i2 == 2 ? 2050 : i2 == 3 ? 3250 : i2 == 4 ? 3820 : i2 == 5 ? 4020 : i2 == 6 ? 4190 : i2 == 7 ? 4190 : i2 == 8 ? 4190 : i2 == 9 ? 4590 : 5590 : 6590 : 7590) : i1 == 6 ? (i2 == 1 ? 1020 : i2 == 2 ? 2220 : i2 == 3 ? 3420 : i2 == 4 ? 3990 : i2 == 5 ? 4190 : i2 == 6 ? 4360 : i2 == 7 ? 4360 : i2 == 8 ? 4760 : i2 == 9 ? 5760 : 6760 : 7760 : 8760) : i1 == 7 ? (i2 == 1 ? 1020 : i2 == 2 ? 2220 : i2 == 3 ? 3420 : i2 == 4 ? 3990 : i2 == 5 ? 4190 : i2 == 6 ? 4360 : i2 == 7 ? 4760 : i2 == 8 ? 5760 : i2 == 9 ? 6760 : 7760 : 8760 : 9760) : i1 == 8 ? (i2 == 1 ? 1020 : i2 == 2 ? 2220 : i2 == 3 ? 3420 : i2 == 4 ? 3990 : i2 == 5 ? 4190 : i2 == 6 ? 4760 : i2 == 7 ? 5760 : i2 == 8 ? 6760 : i2 == 9 ? 7760 : 8760 : 9760 : 10760) : i1 == 9 ? (i2 == 1 ? 1020 : i2 == 2 ? 2220 : i2 == 3 ? 3420 : i2 == 4 ? 4240 : i2 == 5 ? 5440 : i2 == 6 ? 6610 : i2 == 7 ? 7610 : i2 == 8 ? 8610 : i2 == 9 ? 9610 : 10610 : 11610 : 12610) : i1 == 10 ? (i2 == 1 ? 1870 : i2 == 2 ? 4070 : i2 == 3 ? 6270 : i2 == 4 ? 7840 : i2 == 5 ? 9040 : i2 == 6 ? 10210 : i2 == 7 ? 11210 : i2 == 8 ? 12210 : i2 == 9 ? 13210 : 14210 : 15360 : 16560) : i1 == 11 ? (i2 == 1 ? 1870 : i2 == 2 ? 4100 : i2 == 3 ? 6500 : i2 == 4 ? 8270 : i2 == 5 ? 9670 : i2 == 6 ? 11040 : i2 == 7 ? 12240 : i2 == 8 ? 13440 : i2 == 9 ? 14640 : 15840 : 17040 : 18240) : i1 == 12 ? (i2 == 1 ? 2040 : i2 == 2 ? 4440 : i2 == 3 ? 6840 : i2 == 4 ? 8610 : i2 == 5 ? 10010 : i2 == 6 ? 11380 : i2 == 7 ? 12580 : i2 == 8 ? 13780 : i2 == 9 ? 14980 : 16180 : 17380 : 18580) : i1 == 13 ? (i2 == 1 ? 2040 : i2 == 2 ? 4440 : i2 == 3 ? 6840 : i2 == 4 ? 8610 : i2 == 5 ? 10010 : i2 == 6 ? 11380 : i2 == 7 ? 12580 : i2 == 8 ? 13860 : i2 == 9 ? 15860 : 17860 : 19860 : 21860) : i1 == 14 ? (i2 == 1 ? 2720 : i2 == 2 ? 5920 : i2 == 3 ? 9390 : i2 == 4 ? 12260 : i2 == 5 ? 14760 : i2 == 6 ? 17230 : i2 == 7 ? 19530 : i2 == 8 ? 21830 : i2 == 9 ? 24130 : 26430 : 28730 : 31030) : (i2 == 1 ? 3140 : i2 == 2 ? 6840 : i2 == 3 ? 10540 : i2 == 4 ? 13610 : i2 == 5 ? 16310 : i2 == 6 ? 18980 : i2 == 7 ? 21480 : i2 == 8 ? 23980 : i2 == 9 ? 26480 : 28980 : 31480 : 33990)\", \"Additional withholding amount\", \"$\", 5, \"Married Filing Jointly or Qualifying Surviving Spouse\\nHigher Paying Job\\nAnnual Taxable\\nWage & Salary\\nLower Paying Job Annual Taxable Wage & Salary\\n$0 - 9,999\\n$10,000 - 19,999\\n$20,000 - 29,999\\n$30,000 - 39,999\\n$40,000 - 49,999\\n$50,000 - 59,999\\n$60,000 - 69,999\\n$70,000 - 79,999\\n$80,000 - 89,999\\n$90,000 - 99,999\\n$100,000 - 109,999\\n$110,000 - 120,000\\n$0 - 9,999 $0 $0 $480 $850 $850 $1,020 $1,020 $1,020 $1,020 $1,020 $1,020 $1,020\")\ni1 = SelectInput(\"i1\", \"Higher paying job annual wage range\", [o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12, o13, o14, o15])\no1 = Option(\"$0 - $9,999\", 1, 5, \"$0 - 9,999\")\no2 = Option(\"$10,000 - $19,999\", 2, 5, \"$10,000 - 19,999\")\no3 = Option(\"$20,000 - $29,999\", 3, 5, \"$20,000 - 29,999\")\no4 = Option(\"$30,000 - $39,999\", 4, 5, \"$30,000 - 39,999\")\no5 = Option(\"$40,000 - $49,999\", 5, 5, \"$40,000 - 49,999\")\no6 = Option(\"$50,000 - $59,999\", 6, 5, \"$50,000 - 59,999\")\no7 = Option(\"$60,000 - $69,999\", 7, 5, \"$60,000 - 69,999\")\no8 = Option(\"$70,000 - $79,999\", 8, 5, \"$70,000 - 79,999\")\no9 = Option(\"$80,000 - $89,999\", 9, 5, \"$80,000 - 89,999\")\no10 = Option(\"$90,000 - $99,999\", 10, 5, \"$90,000 - 99,999\")\no11 = Option(\"$100,000 - $109,999\", 11, 5, \"$100,000 - 109,999\")\no12 = Option(\"$110,000 - $120,000\", 12, 5, \"$110,000 - 120,000\")\no13 = Option(\"$120,000 - $149,999\", 13, 5, \"$100,000 - 149,999\")\no14 = Option(\"$150,000 - $239,999\", 14, 5, \"$150,000 - 239,999\")\no15 = Option(\"$240,000 and over\", 15, 5, \"$240,000 - 319,999\\n$320,000 - 364,999\\n$365,000 - 524,999\\n$525,000 and over\")\ni2 = SelectInput(\"i2\", \"Lower paying job annual wage range\", [o16, o17, o18, o19, o20, o21, o22, o23, o24, o25, o26, o27])\no16 = Option(\"$0 - $9,999\", 1, 5, \"$0 - 9,999\")\no17 = Option(\"$10,000 - $19,999\", 2, 5, \"$10,000 - 19,999\")\no18 = Option(\"$20,000 - $29,999\", 3, 5, \"$20,000 - 29,999\")\no19 = Option(\"$30,000 - $39,999\", 4, 5, \"$30,000 - 39,999\")\no20 = Option(\"$40,000 - $49,999\", 5, 5, \"$40,000 - 49,999\")\no21 = Option(\"$50,000 - $59,999\", 6, 5, \"$50,000 - 59,999\")\no22 = Option(\"$60,000 - $69,999\", 7, 5, \"$60,000 - 69,999\")\no23 = Option(\"$70,000 - $79,999\", 8, 5, \"$70,000 - 79,999\")\no24 = Option(\"$80,000 - $89,999\", 9, 5, \"$80,000 - 89,999\")\no25 = Option(\"$90,000 - $99,999\", 10, 5, \"$90,000 - 99,999\")\no26 = Option(\"$100,000 - $109,999\", 11, 5, \"$100,000 - 109,999\")\no27 = Option(\"$110,000 - $120,000\", 12, 5, \"$110,000 - 120,000\")\ni3 = SelectInput(\"i3\", \"Number of pay periods per year\", [o28, o29, o30, o31, o32])\no28 = Option(\"Weekly (52)\", 52, 3, \"Enter the number of pay periods per year for the highest paying job. For example, if that job pays weekly, enter 52\")\no29 = Option(\"Biweekly (26)\", 26, 3, \"Enter the number of pay periods per year for the highest paying job. For example, if that job pays every other week, enter 26\")\no30 = Option(\"Semimonthly (24)\", 24, 3, \"Enter the number of pay periods per year for the highest paying job. For example, if that job pays semimonthly, enter 24\")\no31 = Option(\"Monthly (12)\", 12, 3, \"Enter the number of pay periods per year for the highest paying job. For example, if that job pays monthly, enter 12\")\no32 = Option(\"Other\", 1, 3, \"Enter the number of pay periods per year for the highest paying job.\")\ndeductions = Calculator(\"Deductions Worksheet\", [i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, i15, i16, i17, i18], \"i4 + i5 + i6 + i7 + i8 + i9 + i10 + i11 + i12 + i13 + i14 + i15 + i16 + i17 + i18\", \"Total deductions\", \"$\", 4, \"Add lines 2, 4, 5, and 14. Enter the result here and in Step 4(b) of Form W-4\")\ni4 = NumberInput(\"i4\", \"Qualified tips (up to $25,000)\", \"$\", 0, 25000, 0)\ni5 = NumberInput(\"i5\", \"Qualified overtime compensation (up to $12,500)\", \"$\", 0, 12500, 0)\ni6 = NumberInput(\"i6\", \"Qualified passenger vehicle loan interest (up to $10,000)\", \"$\", 0, 10000, 0)\ni7 = NumberInput(\"i7\", \"Seniors: your age 65+ deduction ($6,000)\", \"$\", 0, 6000, 0)\ni8 = NumberInput(\"i8\", \"Seniors: spouse age 65+ deduction ($6,000)\", \"$\", 0, 6000, 0)\ni9 = NumberInput(\"i9\", \"Student loan interest, IRA, educator expenses, etc.\", \"$\", 0, 100000, 0)\ni10 = NumberInput(\"i10\", \"Medical and dental expenses (excess of 7.5% of income)\", \"$\", 0, 50000, 0)\ni11 = NumberInput(\"i11\", \"State and local taxes (up to $40,400)\", \"$\", 0, 40400, 0)\ni12 = NumberInput(\"i12\", \"Home mortgage interest (up to $750,000 debt)\", \"$\", 0, 100000, 0)\ni13 = NumberInput(\"i13\", \"Charitable gifts (excess of 0.5% of income)\", \"$\", 0, 50000, 0)\ni14 = NumberInput(\"i14\", \"Other itemized deductions\", \"$\", 0, 50000, 0)\ni15 = NumberInput(\"i15\", \"Total income\", \"$\", 0, 1000000, 0)\ni16 = NumberInput(\"i16\", \"Standard deduction\", \"$\", 0, 32200, 0)\ni17 = NumberInput(\"i17\", \"Cash gifts to charities (up to $1,000)\", \"$\", 0, 1000, 0)\ni18 = NumberInput(\"i18\", \"Itemized deduction limit multiplier (0.94)\", \"number\", 0, 1, 0.94)\nrules = Section(\"Rules\", [faq])\nfaq = RuleLookup(\"Form W-4 Rules and Exceptions\", [r1, r2, r3, r4, r5, r6])\nr1 = Rule(\"Can I claim exemption from withholding?\", \"You may claim exemption if you had no federal income tax liability in 2025 and expect none in 2026. You must submit a new Form W-4 by February 16, 2027.\", 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026. You will need to submit a new Form W-4 by February 16, 2027.\")\nr2 = Rule(\"What is the limit for qualified tips?\", \"You may enter up to $25,000 in qualified tips if your total income is less than $150,000 ($300,000 if married filing jointly).\", 4, \"If your total income is less than $150,000 ($300,000 if married filing jointly), enter an estimate of your qualified tips up to $25,000\")\nr3 = Rule(\"What is the limit for qualified overtime compensation?\", \"You may enter up to $12,500 in qualified overtime compensation if your total income is less than $150,000 ($25,000 if married filing jointly).\", 4, \"If your total income is less than $150,000 ($300,000 if married filing jointly), enter an estimate of your qualified overtime compensation up to $12,500 ($25,000 if married filing jointly)\")\nr4 = Rule(\"What is the limit for home mortgage interest deduction?\", \"You may deduct home mortgage interest if your home acquisition debt is less than $750,000 ($375,000 if married filing separately).\", 4, \"If your home acquisition debt is less than $750,000 ($375,000 if married filing separately), enter your home mortgage interest expense\")\nr5 = Rule(\"What is the standard deduction for head of household?\", \"The standard deduction for head of household is $24,150.\", 4, \"Enter: { • $32,200 if you’re married filing jointly or a qualifying surviving spouse\\n• $24,150 if you’re head of household\\n• $16,100 if you’re single or married filing separately }\")\nr6 = Rule(\"What happens if I don't complete Step 4(b)?\", \"If you skip Step 4(b), your withholding will be based on the standard deduction only.\", 4, \"Enter the amount from the Deductions Worksheet, line 15, if you expect to claim deductions other than the basic standard deduction on your 2026 tax return and want to reduce your withholding to account for these deductions. (If you skip this line, your withholding will be based on the standard deduction.)\")\nx1_a5 = Ask(\"exempt\", \"Do you claim exemption from withholding for 2026?\", \"yesno\", null, null, \"Certify that you meet both conditions for exemption.\", null, 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")\nx1_worksheet1 = Ask(\"worksheet1\", \"Enter the amount from the Multiple Jobs Worksheet, line 4\", \"number\", null, \"a2 == true\", \"This amount goes in Step 4(c).\", \"$\", 3, \"Divide the annual amount on line 1 or line 2c by the number of pay periods on line 3. Enter this amount here and in Step 4(c) of Form W-4 for the highest paying job (plus any other additional amount you want withheld)\")\nx1_out2 = Outcome(\"Step 2: Multiple jobs or spouse works\", \"a2\", 1, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\", null)",
+   "check": {
+    "qualifies": false,
+    "renders": true,
+    "errors": [],
+    "unresolved": [],
+    "skipped": [],
+    "tabs": 3,
+    "tabTitles": [
+     "Fill it in",
+     "Worksheet",
+     "Rules"
+    ],
+    "quotes": {
+     "total": 52,
+     "found": 50,
+     "exact": 46,
+     "close": 4,
+     "notFound": [
+      {
+       "page": 5,
+       "quote": "$240,000 - 319,999\n$320,000 - 364,999\n$365,000 - 524,999\n$525,000 and over"
+      },
+      {
+       "page": 4,
+       "quote": "Enter the amount from the Deductions Worksheet, line 15, if you expect to claim deductions other than the basic standard deduction on your 2026 tax return and want to reduce your withholding to account for these deductions. (If you skip this line, your withholding will be based on the standard deduction.)"
+      }
+     ]
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": true,
+     "Step 2(c) checkbox line (a yes/no formula)": false,
+     "Step 3 from children ($2,200) and other dependents ($500)": true,
+     "Step 4(a), 4(b) and 4(c) lines": false,
+     "a worksheet calculator": true
+    },
+    "firstPart": "Interview",
+    "badCalculators": [],
+    "missing": [
+     "Step 2(c) checkbox line (a yes/no formula)",
+     "Step 4(a), 4(b) and 4(c) lines",
+     "every calculator choice has a verified quote (1 of 32 without: $240,000 and over)"
+    ]
+   }
+  },
+  {
+   "sample": "w4",
+   "try": 2,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 962,
+   "buildMs": 12312,
+   "builtAt": "2026-12-11T17:20:40.460Z",
+   "program": "$exempt = \"\"\n$multipleJobs = \"\"\n$dependents = 0\n$otherDependents = 0\n$otherIncome = 0\n$deductions = 0\n$extraWithholding = 0\n$payPeriods = 12\n$joint = false\n$headOfHousehold = false\n$single = false\nroot = ManualApp(\"IRS Form W-4 2026 Helper\", \"From IRS Form W-4 (2026)\", \"form\", [fill, worksheet1])\nfill = Section(\"Fill it in\", [interview], \"Complete this form to ensure your employer withholds the correct federal income tax.\")\ninterview = Interview(\"Form W-4 Step by Step\", [a1, a2, a3, a4], [out1, out2, out3, out4, out5], \"Sign and give this form to your employer.\")\na1 = Ask(\"filingStatus\", \"What is your filing status?\", \"select\", [\"Single or Married filing separately\", \"Married filing jointly or Qualifying surviving spouse\", \"Head of household\"], null, null, null, 1, \"Single or Married filing separately\\nMarried filing jointly or Qualifying surviving spouse\\nHead of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)\")\na2 = Ask(\"exempt\", \"Do you claim exemption from withholding for 2026?\", \"yesno\", null, null, \"You may claim exemption if you had no federal income tax liability in 2025 and expect none in 2026.\", null, 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")\na3 = Ask(\"multipleJobs\", \"Do you have more than one job or is your spouse employed?\", \"yesno\", null, null, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\", null, 1, \"Complete this step if you (1) hold more than one job at a time, or (2) are married filing jointly and your spouse also works.\")\na4 = Ask(\"numChildren\", \"How many qualifying children under age 17 do you have?\", \"number\", null, \"multipleJobs == false && filingStatus != \\\"Single or Married filing separately\\\"\", null, null, 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\nout1 = Outcome(\"Exempt from withholding\", \"exempt\", 2, \"You may claim exemption from withholding for 2026 if you meet both of the following conditions: you had no federal income tax liability in 2025 and you expect to have no federal income tax liability in 2026.\")\nout2 = Outcome(\"Step 3(a): Child tax credit\", \"numChildren * 2200\", 1, \"Multiply the number of qualifying children under age 17 by $2,200\")\nout3 = Outcome(\"Step 3(b): Other dependents credit\", \"otherDependents * 500\", 1, \"Multiply the number of other dependents by $500\")\nout4 = Outcome(\"Step 4(c): Extra withholding\", \"extraWithholding\", 3, \"Divide the annual amount on line 1 or line 2c by the number of pay periods on line 3. Enter this amount here and in Step 4(c) of Form W-4 for the highest paying job\")\nout5 = Outcome(\"Step 4(b): Deductions\", \"deductions\", 4, \"Add lines 2, 4, 5, and 14. Enter the result here and in Step 4(b) of Form W-4\")\nworksheet1 = Section(\"Worksheet\", [calc1], \"Calculate extra withholding for multiple jobs\")\ncalc1 = Calculator(\"Extra withholding per pay period\", [i1], \"annualExtra / payPeriods\", \"Extra withholding per pay period\", \"$\", 3, \"Divide the annual amount on line 1 or line 2c by the number of pay periods on line 3. Enter this amount here and in Step 4(c) of Form W-4 for the highest paying job\")\ni1 = SelectInput(\"payPeriods\", \"Pay periods per year for highest paying job\", [o1, o2, o3, o4])\no1 = Option(\"Weekly (52)\", 52, 3, \"For example, if that job pays weekly, enter 52\")\no2 = Option(\"Biweekly (26)\", 26, 3, \"For example, if that job pays every other week, enter 26\")\no3 = Option(\"Semimonthly (24)\", 24, 3, \"For example, if that job pays twice a month, enter 24\")\no4 = Option(\"Monthly (12)\", 12, 3, \"For example, if that job pays monthly, enter 12\")\nworksheet2 = Section(\"Worksheet\", [calc2], \"Calculate itemized and other deductions for Step 4(b)\")\ncalc2 = Calculator(\"Total deductions for Step 4(b)\", [i2], \"deductions\", \"Total deductions\", \"$\", 4, \"Add lines 2, 4, 5, and 14. Enter the result here and in Step 4(b) of Form W-4\")",
+   "check": {
+    "qualifies": false,
+    "renders": true,
+    "errors": [],
+    "unresolved": [],
+    "skipped": [],
+    "tabs": 2,
+    "tabTitles": [
+     "Fill it in",
+     "Worksheet"
+    ],
+    "quotes": {
+     "total": 14,
+     "found": 12,
+     "exact": 11,
+     "close": 1,
+     "notFound": [
+      {
+       "page": 3,
+       "quote": "For example, if that job pays twice a month, enter 24"
+      },
+      {
+       "page": 3,
+       "quote": "For example, if that job pays monthly, enter 12"
+      }
+     ]
+    },
+    "story": {
+     "Interview with a question about multiple jobs or a working spouse": true,
+     "Step 2(c) checkbox line (a yes/no formula)": false,
+     "Step 3 from children ($2,200) and other dependents ($500)": true,
+     "Step 4(a), 4(b) and 4(c) lines": false,
+     "a worksheet calculator": true
+    },
+    "firstPart": "Interview",
+    "badCalculators": [
+     "Calculator \"Extra withholding per pay period\" reads annualExtra, which no input defines"
+    ],
+    "missing": [
+     "90% of quotes found (12 of 14)",
+     "Step 2(c) checkbox line (a yes/no formula)",
+     "Step 4(a), 4(b) and 4(c) lines",
+     "Calculator \"Extra withholding per pay period\" reads annualExtra, which no input defines",
+     "every calculator choice has a verified quote (2 of 4 without: Semimonthly (24), Monthly (12))"
+    ]
+   }
+  }
+ ]
+}

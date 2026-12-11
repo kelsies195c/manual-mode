@@ -3,13 +3,14 @@
 // Each sample is built live through the real POST handler of /api/build (same prompt, streaming,
 // tidying and structure repairs as the app), then checked with the OpenUI parser, the app's own
 // tab shaping and the app's quote matcher. A run is kept only if it renders with no skipped part,
-// has at most 5 tabs, at least 90% of its quotes are found, it has the sample's story parts, and
-// no Calculator the app would flag (or that only repeats its input).
+// has at most 5 tabs, opens on the sample's hero task (its first tab's first part), at least 90% of
+// its quotes are found and every practice Question's quote is found, it has the sample's story
+// parts, and no Calculator or form line the app would flag (or a Calculator that only repeats its input).
 // Up to --tries builds per sample; when none qualifies, the best one is kept and what it misses is
 // written into its file. The model's program is never edited: only exact repeats of a statement
 // name are merged (the later statement wins, as in the parser).
 //
-// Run: scripts/prebuild.sh [--only brewline,lantern] [--tries 4]
+// Run: scripts/prebuild.sh [--only w4,highway,poker] [--tries 4]
 //      scripts/prebuild.sh --from eval/results/prebuild-<a>.json,prebuild-<b>.json
 //        (re-check the saved attempts of one or more runs and write the files again, no model call; --dry: check only)
 // Every attempt (programs and checks, no key, no prompt) goes to eval/results/prebuild-<date>.json.
@@ -20,10 +21,9 @@ import { createParser, type ElementNode, type LibraryJSONSchema } from "@openuid
 import { POST } from "../src/app/api/build/route";
 import spec from "../src/generated/spec.json";
 import { createMatcher } from "../src/lib/verify";
-import { formulaNumbers, formulaVars, tryEvaluate, type Value } from "../src/lib/expr";
+import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
 import { adoptSections, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "../src/lib/program-text";
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
-import { countsOf, playerAxis } from "../src/components/blocks/Players";
 import { readPages, type EvalPage } from "./eval-pdf.mts";
 
 const parser = createParser((spec as unknown as { schema: LibraryJSONSchema }).schema, "ManualApp");
@@ -34,88 +34,84 @@ const MIN_FOUND = 0.9;
 interface Sample {
   id: string;
   file: string;
+  /** the tool the first tab must open on (the hero task) */
+  hero: string;
   story: (nodes: ElementNode[]) => Record<string, boolean>;
 }
 
 const SAMPLES: Sample[] = [
   {
-    id: "brewline",
-    file: "brewline-c3-manual.pdf",
-    story: (nodes) => ({
-      "CodeLookup with the descale status light": of(nodes, "CodeLookup").some((l) => kids(l.props.codes).some((c) => /descal/i.test(text(c)) && /light|lamp|led|amber/i.test(text(c)))),
-      // the placeholder's own example ("e.g. E3") must be there: every E-code of pages 15-16
-      "CodeLookup with E1-E9": [1, 2, 3, 4, 5, 6, 7, 8, 9].every((i) => of(nodes, "Code").some((c) => new RegExp(`\\bE-?${i}(?!\\d)`).test(String(c.props.code)))),
-      "descaling StepWizard": of(nodes, "StepWizard").some((w) => /descal/i.test(text(w))),
-      "hardness Calculator with two thresholds": of(nodes, "Calculator").some((c) => /hard/i.test(text(c)) && twoThresholds(c)),
-    }),
-  },
-  {
-    id: "northwind",
-    file: "northwind-expense-procedure.pdf",
+    id: "w4",
+    file: "irs-form-w4-2026.pdf",
+    hero: "Interview",
     story: (nodes) => {
-      const forms = of(nodes, "FormWizard");
-      const fieldsOf = (f: ElementNode) => kids(f.props.fields).filter((x) => x.typeName === "Field");
-      const rulesOf = (f: ElementNode) => kids(f.props.rules).filter((x) => x.typeName === "FormRule");
-      const tierField = (f: ElementNode) => fieldsOf(f).find((x) => x.props.kind === "select" && /tier/i.test(text(x)));
-      // a per-day amount as the user reads it (the caps are daily), not a trip total
-      const mealField = (f: ElementNode) =>
-        fieldsOf(f).filter((x) => x.props.kind === "number" && /meal|per.?diem|incidental/i.test(String(x.props.label)) && /\bday\b|daily|per.?diem/i.test(String(x.props.label)) && !/\btotal\b/i.test(String(x.props.label)));
+      const outs = of(nodes, "Outcome");
+      const line = (re: RegExp) => outs.filter((o) => re.test(String(o.props.label)));
+      const nums = outs.flatMap((o) => formulaNumbers(String(o.props.formula ?? "")));
+      const asks = of(nodes, "Ask");
       return {
-        "FormWizard with a city tier": forms.some((f) => !!tierField(f)),
-        "meals per day checked against the city-tier caps": forms.some((f) => {
-          const tier = tierField(f);
-          const meals = mealField(f).map((x) => vn(x.props.name));
-          if (!tier || !meals.length) return false;
-          // cap rules that read the tier and the per-day meal amount and compare it with a number
-          return rulesOf(f).some((r) => {
-            const v = formulaVars(String(r.props.when ?? ""));
-            return v.includes(vn(tier.props.name)) && v.some((x) => meals.includes(x)) && />/.test(String(r.props.when));
-          });
-        }),
-        "approval routing": forms.some((f) => rulesOf(f).some((r) => /approv/i.test(`${r.props.message}`))),
+        "Interview with a question about multiple jobs or a working spouse": asks.some((a) => /job|spouse/i.test(String(a.props.question))),
+        "Step 2(c) checkbox line (a yes/no formula)": line(/2\s*\(?c\)?/i).some((o) => typeof outcomeValue(o, asks) === "boolean"),
+        "Step 3 from children ($2,200) and other dependents ($500)": nums.includes(2200) && nums.includes(500) && line(/step\s*3|\b3\s*\(?[ab]?\)?/i).length > 0,
+        "Step 4(a), 4(b) and 4(c) lines": ["a", "b", "c"].every((x) => line(new RegExp(`4\\s*\\(?${x}\\)?`, "i")).length > 0),
+        "a worksheet calculator": [...of(nodes, "Calculator"), ...of(nodes, "Interview").slice(1)].some((c) => /worksheet|pay period|deduction/i.test(text(c))),
       };
     },
   },
   {
-    id: "lantern",
-    file: "lantern-harbor-rules.pdf",
+    id: "highway",
+    file: "highway-code-extract.pdf",
+    hero: "Quiz",
     story: (nodes) => ({
-      "setup by player count": (() => {
-        const groups = new Set(of(nodes, "CheckItem").map((c) => String(c.props.group ?? "")).filter((g) => countsOf(g.replace(/\s*players?.*$/i, "")) || /\d\s*players?/i.test(g)));
-        if (groups.size >= 2) return true;
-        if (of(nodes, "Table").some((t) => /setup|player/i.test(text(t)) && playerAxis((t.props.headers as string[]) ?? [], (t.props.rows as string[][]) ?? []))) return true;
-        return of(nodes, "Calculator").some((c) => kids(c.props.inputs).some((x) => x.typeName === "SelectInput" && /player/i.test(`${x.props.name} ${x.props.label}`)));
-      })(),
-      // p6: coastal offer, market tiles and starting coins for each player count (in the setup groups or a player-count calculator)
-      "setup numbers for every player count": lanternNumbers(nodes).length === 0,
-      "TurnTracker with maxRounds 6": of(nodes, "TurnTracker").some((t) => t.props.maxRounds === 6),
-      RuleLookup: of(nodes, "RuleLookup").length > 0,
+      "Quiz with 10+ questions": of(nodes, "Quiz").some((q) => kids(q.props.questions).length >= 10),
+      "stopping distance by speed (6 speeds)": of(nodes, "Calculator").some((c) => /stopping/i.test(text(c)) && kids(c.props.inputs).some((i) => kids(i.props.options).filter((o) => /mph/i.test(String(o.props.label))).length >= 6)),
+      "speed limit by vehicle and road (cars on a motorway = 70)": of(nodes, "Calculator").some((c) => speedCell(c, /^cars?\b.*motorcycles/i, /motorway/i) === 70),
+      "sign or rule lookup (8+ entries)": [...of(nodes, "RuleLookup").map((r) => kids(r.props.rules)), ...of(nodes, "CodeLookup").map((r) => kids(r.props.codes))].some((l) => l.length >= 8),
     }),
+  },
+  {
+    id: "poker",
+    file: "roberts-rules-of-poker-holdem.pdf",
+    hero: "BettingTracker",
+    story: (nodes) => {
+      const rules = of(nodes, "Rule").map((r) => text(r));
+      return {
+        "BettingTracker with 4 rounds (first left of the blinds, then left of the button)": of(nodes, "BettingTracker").some((t) => {
+          const r = kids(t.props.rounds);
+          return r.length >= 4 && r[0].props.firstToAct === "blinds" && r.slice(1).every((x) => x.props.firstToAct === "button");
+        }),
+        "who shows first, cited": of(nodes, "BettingTracker").some((t) => typeof t.props.showQuote === "string" && !!t.props.showQuote),
+        "rules on string bets, misdeals and the showdown": [/string/i, /misdeal/i, /show/i].every((re) => rules.some((r) => re.test(r))),
+      };
+    },
   },
 ];
 
 const text = (n: unknown) => JSON.stringify(n);
 
-/** The p6 numbers (per player count) the Lantern app doesn't carry. */
-function lanternNumbers(nodes: ElementNode[]): string[] {
-  const rows: Record<number, [string, RegExp, number][]> = {
-    2: [["coastal offer", /coastal|contract|offer/i, 3], ["market tiles", /market|tile/i, 4], ["coins", /coin/i, 6]],
-    3: [["coastal offer", /coastal|contract|offer/i, 4], ["market tiles", /market|tile/i, 5], ["coins", /coin/i, 5]],
-    4: [["coastal offer", /coastal|contract|offer/i, 5], ["market tiles", /market|tile/i, 6], ["coins", /coin/i, 5]],
-    5: [["coastal offer", /coastal|contract|offer/i, 6], ["market tiles", /market|tile/i, 7], ["coins", /coin/i, 4]],
-  };
-  const has = (re: RegExp, s: string) => re.test(s);
-  const num = (n: number | string) => new RegExp(`(^|\\D)${n}(\\D|$)`);
-  const out: string[] = [];
-  for (const [count, facts] of Object.entries(rows)) {
-    const labels = of(nodes, "CheckItem").filter((i) => num(count).test(String(i.props.group ?? ""))).map((i) => String(i.props.label));
-    for (const [what, re, n] of facts) {
-      const inGroup = labels.some((l) => has(re, l) && num(n).test(l));
-      const inCalc = of(nodes, "Calculator").some((c) => re.test(text(c)) && kids(c.props.inputs).some((i) => kids(i.props.options).some((o) => num(count).test(String(o.props.label)) && String(o.props.value) === String(n))));
-      if (!inGroup && !inCalc) out.push(`${count}p ${what} ${n}`);
-    }
+/** An Outcome evaluated with every yes/no answer true and every number 1 (a checkbox line gives a boolean). */
+function outcomeValue(o: ElementNode, asks: ElementNode[]): Value | null {
+  const vars: Record<string, Value> = {};
+  for (const a of asks) {
+    vars[vn(a.props.name)] = a.props.kind === "yesno" ? true : a.props.kind === "number" ? 1 : String(((a.props.options as string[]) ?? [])[0] ?? "");
+    // the app also reads an answer by its statement name (a formula that says "a3")
+    if (a.statementId && !(a.statementId in vars)) vars[a.statementId] = vars[vn(a.props.name)];
   }
-  return out;
+  return tryEvaluate(String(o.props.formula ?? ""), vars).value;
+}
+
+/** The value a two-input lookup gives for the row and column whose labels match (null when it has no such inputs). */
+function speedCell(c: ElementNode, row: RegExp, col: RegExp): Value | null {
+  const inputs = kids(c.props.inputs).filter((i) => i.typeName === "SelectInput");
+  const vars: Record<string, Value> = {};
+  let hits = 0;
+  for (const i of inputs) {
+    const opts = kids(i.props.options);
+    const pick = opts.find((o) => row.test(String(o.props.label))) ?? opts.find((o) => col.test(String(o.props.label)));
+    if (pick) hits++;
+    vars[vn(i.props.name)] = (pick ?? opts[0])?.props.value as Value;
+  }
+  return hits >= 2 ? tryEvaluate(String(c.props.formula ?? ""), vars).value : null;
 }
 const vn = (v: unknown) => String(v ?? "").replace(/[^\w]/g, "_");
 const isNode = (v: unknown): v is ElementNode => !!v && typeof v === "object" && (v as ElementNode).type === "element";
@@ -128,20 +124,6 @@ function walk(v: unknown, out: ElementNode[]) {
     out.push(v);
     for (const p of Object.values(v.props ?? {})) walk(p, out);
   }
-}
-
-/** Every choice of the hardness input gives "N brews or M weeks" (the calculator as the app computes it). */
-function twoThresholds(c: ElementNode): boolean {
-  const inputs = kids(c.props.inputs);
-  const base: Record<string, Value | null> = {};
-  for (const i of inputs) {
-    const opts = kids(i.props.options);
-    base[vn(i.props.name)] = i.typeName === "SelectInput" ? ((opts[0]?.props.value as Value) ?? null) : ((i.props.initial as Value) ?? null);
-  }
-  const hard = inputs.find((i) => i.typeName === "SelectInput" && /hard/i.test(text(i)));
-  if (!hard) return false;
-  const results = kids(hard.props.options).map((o) => tryEvaluate(String(c.props.formula ?? ""), { ...base, [vn(hard.props.name)]: o.props.value as Value }).value);
-  return results.length >= 2 && results.every((r) => typeof r === "string" && /\d+\s*brews?\b.*\bor\b.*\d+\s*weeks?\b/i.test(r));
 }
 
 // ── Checking a program ──
@@ -164,11 +146,17 @@ function badCalculators(nodes: ElementNode[], pages: EvalPage[]): string[] {
     const optionValues = new Set(opts.map((o) => Number(o.props.value)));
     const m = matcher.match(typeof c.props.page === "number" ? c.props.page : null, String(c.props.quote ?? ""));
     const pageText = (pages.find((p) => p.n === (m.page ?? m.cited))?.text ?? "").replace(/,(?=\d{3})/g, "");
-    const unbacked = formulaNumbers(formula).filter((n) => !optionValues.has(n) && !new RegExp(`(^|[^\\d.])${String(n).replace(".", "\\.")}(?![\\d])`).test(pageText));
+    const unbacked = formulaNumbers(formula).filter((n) => !optionValues.has(n) && !printedOn(n, pageText));
     const echo = inputs.length === 1 && formula.trim() === vn(inputs[0].props.name) && opts.length > 1 && opts.every((o) => String(o.props.label).match(/\d+/)?.[0] === String(o.props.value));
     if (unknown.length) out.push(`Calculator "${c.props.title}" reads ${unknown.join(", ")}, which no input defines`);
     if (unbacked.length) out.push(`Calculator "${c.props.title}" uses ${unbacked.join(", ")}, not on its page`);
     if (echo) out.push(`Calculator "${c.props.title}" only repeats the choice`);
+  }
+  for (const o of of(nodes, "Outcome")) {
+    const m = matcher.match(typeof o.props.page === "number" ? o.props.page : null, String(o.props.quote ?? ""));
+    const pageText = (pages.find((p) => p.n === (m.page ?? m.cited))?.text ?? "").replace(/,(?=\d{3})/g, "");
+    const unbacked = formulaNumbers(String(o.props.formula ?? "")).filter((n) => n !== 0 && n !== 1 && !printedOn(n, pageText));
+    if (unbacked.length) out.push(`Outcome "${o.props.label}" uses ${unbacked.join(", ")}, not on its page`);
   }
   return out;
 }
@@ -183,6 +171,8 @@ interface Check {
   tabTitles: string[];
   quotes: { total: number; found: number; exact: number; close: number; notFound: { page: number | null; quote: string }[] };
   story: Record<string, boolean>;
+  /** the type of the first part of the first tab */
+  firstPart: string;
   badCalculators: string[];
   missing: string[];
 }
@@ -198,7 +188,7 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
   const matcher = createMatcher(pages);
   const quotes = { total: 0, found: 0, exact: 0, close: 0, notFound: [] as { page: number | null; quote: string }[] };
   for (const n of nodes)
-    for (const [pk, qk] of [["page", "quote"], ["fallbackPage", "fallbackQuote"], ["endPage", "endQuote"]]) {
+    for (const [pk, qk] of [["page", "quote"], ["fallbackPage", "fallbackQuote"], ["endPage", "endQuote"], ["showPage", "showQuote"]]) {
       const q = n.props[qk];
       if (typeof q !== "string" || !q.trim()) continue;
       const page = typeof n.props[pk] === "number" ? (n.props[pk] as number) : null;
@@ -213,6 +203,14 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
   const errors = r.meta.errors.map((e) => e.message);
   const unresolved = r.meta.unresolved;
   const renders = !!r.root && shaped.tabs.length > 0 && !errors.length && !unresolved.length && !shaped.skipped.length;
+  const firstTab = shaped.tabs[0]?.node;
+  const firstKids = firstTab?.typeName === "Section" && Array.isArray(firstTab.props.children) ? (firstTab.props.children as ElementNode[]) : firstTab ? [firstTab as unknown as ElementNode] : [];
+  const firstPart = firstKids.find(isNode)?.typeName ?? "";
+  // every practice question shows the document's words for its answer: each one must be found
+  const questionMisses = of(nodes, "Question").filter((q) => {
+    const m = matcher.match(typeof q.props.page === "number" ? q.props.page : null, String(q.props.quote ?? ""));
+    return m.status !== "verified" && m.status !== "moved";
+  });
   const story = r.root ? s.story(nodes) : {};
   const bad = badCalculators(nodes, pages);
   // every choice of a lookup calculator shows its own row: a quote that is found on its page
@@ -226,11 +224,13 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
     ...(renders ? [] : [`renders cleanly (${[...errors, ...unresolved.map((u) => `undefined ${u}`), ...shaped.skipped.map((x) => `skipped ${x}`)].slice(0, 4).join("; ")})`]),
     ...(tabs > MAX_TABS ? [`at most ${MAX_TABS} tabs (has ${tabs})`] : []),
     ...(quotes.total && quotes.found / quotes.total >= MIN_FOUND ? [] : [`${MIN_FOUND * 100}% of quotes found (${quotes.found} of ${quotes.total})`]),
+    ...(firstPart === s.hero ? [] : [`the first tab opens on the ${s.hero} (opens on ${firstPart || "nothing"})`]),
+    ...(questionMisses.length ? [`every Question's quote found (${questionMisses.length} not: ${questionMisses.slice(0, 3).map((q) => q.props.question).join(" | ")})`] : []),
     ...Object.entries(story).filter(([, ok]) => !ok).map(([k]) => k),
     ...bad,
     ...(optionMisses.length ? [`every calculator choice has a verified quote (${optionMisses.length} of ${options.length} without: ${optionMisses.slice(0, 4).map((o) => o.props.label).join(", ")})`] : []),
   ];
-  return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, badCalculators: bad, missing };
+  return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, firstPart, badCalculators: bad, missing };
 }
 
 /** Rank for "the best run" when none qualifies: story parts first, then a clean render, then quotes. */
@@ -310,7 +310,7 @@ async function build(s: Sample, pages: EvalPage[], n: number): Promise<Attempt> 
 function line(a: Attempt): string {
   if (!a.check) return `FAILED ${a.error}`;
   const q = a.check.quotes;
-  return `${a.check.qualifies ? "QUALIFIES" : "misses: " + a.check.missing.join(" | ")} · ${a.check.tabs} tabs · quotes ${q.found}/${q.total} (${q.exact} word for word, ${q.close} close) · ${(a.buildMs / 1000).toFixed(1)} s, first part ${a.firstPartMs} ms`;
+  return `${a.check.qualifies ? "QUALIFIES" : "misses: " + a.check.missing.join(" | ")} · opens on ${a.check.firstPart} · ${a.check.tabs} tabs · quotes ${q.found}/${q.total} (${q.exact} word for word, ${q.close} close) · ${(a.buildMs / 1000).toFixed(1)} s, first part ${a.firstPartMs} ms`;
 }
 
 function args() {
@@ -377,6 +377,7 @@ async function main() {
       quotes: { total: c.quotes.total, found: c.quotes.found, wordForWord: c.quotes.exact, close: c.quotes.close },
       tabs: c.tabTitles,
       story: c.story,
+      firstPart: c.firstPart,
       qualifies: c.qualifies,
       missing: c.missing,
       program: pick.program,

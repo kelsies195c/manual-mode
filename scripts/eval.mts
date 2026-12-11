@@ -2,7 +2,7 @@
 // route handler (same system prompt, same streaming, same edit patching), then scores each program
 // headlessly with the OpenUI parser and the app's own quote matcher. No browser.
 //
-// Run: scripts/eval.sh [--tag name] [--runs 3] [--robust 1] [--edits] [--only brewline,lantern]
+// Run: scripts/eval.sh [--tag name] [--runs 3] [--robust 1] [--edits] [--only w4,highway,poker]
 //      [--from <results.json> (re-score its programs instead of building; add --edits to edit them)]
 //      [--no-hint] [--concurrency 1] [--score program.txt --only <doc>]
 // Writes eval/results/<tag>.json (programs and scores; no key, no prompts).
@@ -46,72 +46,49 @@ interface EditCase {
 
 const DOCS: DocCase[] = [
   {
-    id: "brewline",
-    file: "samples/brewline-c3-manual.pdf",
+    id: "w4",
+    file: "samples/irs-form-w4-2026.pdf",
     robust: false,
-    kind: ["manual"],
+    kind: ["form", "procedure"],
     mix: (a) => ({
-      CodeLookup: a.has("CodeLookup"),
-      StepWizard: a.has("StepWizard"),
-      // the descale interval per water hardness (the table on the descaling page), not just the hardness test
-      // the sample card's story: the descale light is blinking, so status lights must be lookup entries
-      "Code(status light)": a.nodes.some((n) => n.typeName === "Code" && /light/i.test(String(n.props.code))),
-      "Calculator(hardness -> interval)": a.nodes.some((n) => n.typeName === "Calculator" && /hard/i.test(text(n)) && /brew|week|interval|descal/i.test(text(n))),
+      Interview: a.has("Interview"),
+      "Outcome(Step 2(c) box)": a.nodes.some((n) => n.typeName === "Outcome" && /2\s*\(?c\)?/i.test(strOf(n, "label"))),
+      "Outcome(Step 3)": a.nodes.some((n) => n.typeName === "Outcome" && /2,?200/.test(strOf(n, "formula"))),
     }),
-    coverage: brewlineCoverage,
+    coverage: w4Coverage,
+    request: "second job, married filing jointly",
     edits: [
-      { request: "add a reminder for the next descale", target: /descal/i },
-      { request: "make the error code actions shorter", target: /CodeLookup/ },
-      { request: "in troubleshooting, add what to do if the espresso tastes sour", target: /TroubleshootTree/ },
+      { request: "add a question about whether I am age 65 or older", target: /Interview/ },
+      { request: "explain who can claim exemption from withholding", target: /RuleLookup|Interview/ },
     ],
   },
   {
-    id: "northwind",
-    file: "samples/northwind-expense-procedure.pdf",
+    id: "highway",
+    file: "samples/highway-code-extract.pdf",
     robust: false,
-    kind: ["procedure"],
+    kind: ["code", "manual"],
     mix: (a) => ({
-      FormWizard: a.has("FormWizard"),
-      "FormRule(approval)": a.nodes.some((n) => n.typeName === "FormRule" && /approv/i.test(text(n))),
-      // a limit that depends on the city tier, checked inside the form: a FormRule like tier == "Tier 2" && amount > 240
-      "FormRule(tier limit)": tierRules(a).length > 0,
-      // the per-diem caps by tier, checked against a per-day amount the user enters
-      "FormRule(meals by tier)": tierRules(a).some((r) => /meal|per diem|per-diem|daily/i.test(text(r))),
+      Quiz: a.has("Quiz"),
+      "Calculator(stopping distance)": a.nodes.some((n) => n.typeName === "Calculator" && /stopping/i.test(text(n))),
+      "Calculator(speed limit)": a.nodes.some((n) => n.typeName === "Calculator" && /speed limit/i.test(text(n))),
     }),
-    coverage: northwindCoverage,
+    coverage: highwayCoverage,
     edits: [
-      { request: "add a mileage line for my own car", target: /FormWizard/ },
-      { request: "warn me when a hotel night is over the lodging cap", target: /FormWizard/ },
-      { request: "add a question about tips and gratuities to the FAQ", target: /RuleLookup/ },
+      { request: "add a question about the two-second gap", target: /Quiz/ },
+      { request: "add the rule for flashing amber at a pelican crossing", target: /RuleLookup|Quiz/ },
     ],
   },
   {
-    id: "lantern",
-    file: "samples/lantern-harbor-rules.pdf",
+    id: "poker",
+    file: "samples/roberts-rules-of-poker-holdem.pdf",
     robust: false,
     kind: ["rulebook"],
-    mix: (a) => ({
-      // pick your player count: Checklist items grouped by player count, or a Calculator whose input is the player count
-      "player-count setup (grouped Checklist or Calculator)": playerGroups(a) > 0 || playerCalcs(a) > 0,
-      TurnTracker: a.has("TurnTracker"),
-      RuleLookup: a.has("RuleLookup"),
-    }),
-    coverage: lanternCoverage,
+    mix: (a) => ({ BettingTracker: a.has("BettingTracker"), RuleLookup: a.has("RuleLookup") }),
+    coverage: pokerCoverage,
     edits: [
-      { request: "make it for 3 players", target: /Checklist|TurnTracker/ },
-      { request: "add the rule about what happens when a supply runs out", target: /RuleLookup/ },
-      { request: "make the phase descriptions in the turn tracker shorter", target: /TurnTracker/ },
+      { request: "add the rule about a straddle", target: /RuleLookup/ },
+      { request: "make it for heads-up play", target: /BettingTracker|RuleLookup/ },
     ],
-  },
-  {
-    id: "irs-w4",
-    file: "eval/docs/irs-fw4.pdf",
-    robust: true,
-    kind: ["procedure", "manual"],
-    mix: (a) => ({ "an interactive tool": INTERACTIVE.some((t) => a.has(t)), "FormWizard or Calculator": a.has("FormWizard") || a.has("Calculator") }),
-    // the judge's run (round 3): this request made the build fail after 102 s
-    request: "second job, married filing jointly",
-    edits: [],
   },
   {
     id: "lulzbot-sidekick",
@@ -136,80 +113,44 @@ const DOCS: DocCase[] = [
 const kidsOf = (v: unknown): ElementNode[] => (Array.isArray(v) ? (v.filter((x) => x && typeof x === "object" && (x as ElementNode).type === "element") as ElementNode[]) : []);
 const strOf = (n: ElementNode, k: string) => String(n.props[k] ?? "");
 
-function brewlineCoverage(a: Analysis): Record<string, boolean> {
-  const codes = a.nodes.filter((n) => n.typeName === "Code").map((n) => `${strOf(n, "code")} ${strOf(n, "meaning")}`);
-  const out: Record<string, boolean> = {};
-  for (let i = 1; i <= 9; i++) out[`code E${i}`] = codes.some((c) => new RegExp(`\\bE-?${i}(?!\\d)`).test(c));
-  const lights: [string, RegExp][] = [
-    ["Power pulsing white", /power.*puls/i],
-    ["Power solid white", /power.*solid/i],
-    ["Single or Double pulsing", /(single|double).*puls/i],
-    ["Steam solid green", /steam.*(solid|green)/i],
-    ["Steam pulsing amber", /steam.*(puls|amber)/i],
-    ["Descale light blinking amber", /descal/i],
-    ["Power flashing red", /power.*(flash|red)/i],
-    ["All lights off", /\boff\b/i],
-  ];
-  for (const [k, re] of lights) out[`light ${k}`] = codes.some((c) => re.test(c));
-  // p17: symptom -> causes listed
-  const symptoms: [string, RegExp, number][] = [
-    ["No water flow", /no water|water flow/i, 3],
-    ["Weak or slow coffee", /weak or slow|slow coffee|weak.*coffee/i, 3],
-    ["Fast, pale coffee", /fast|pale/i, 3],
-    ["Leaks around portafilter", /leak.*portafilter|portafilter.*leak/i, 3],
-    ["Water beneath machine", /beneath|under the machine|below/i, 3],
-    ["Noisy pump", /nois/i, 3],
-    ["Steam weak or wet", /steam.*(weak|wet)/i, 3],
-    ["Milk large bubbles", /milk|bubble/i, 3],
-    ["Coffee not hot enough", /not hot|hot enough/i, 3],
-    ["Descale light remains on", /descale light|light remains/i, 2],
-  ];
-  const problems = a.nodes.filter((n) => n.typeName === "Problem");
-  for (const [k, re, causes] of symptoms) {
-    const p = problems.find((x) => re.test(strOf(x, "symptom")));
-    out[`symptom ${k}`] = !!p;
-    const n = p ? kidsOf(p.props.causes).length : 0;
-    for (let i = 1; i <= causes; i++) out[`cause ${i}/${causes} of ${k}`] = n >= i;
-  }
-  return out;
-}
-
-function lanternCoverage(a: Analysis): Record<string, boolean> {
-  // p6 "Setup by player count": coastal offer, market tiles, starting coins, special setup per count
-  const rows: Record<number, { coastal: number; market: number; coins: number; special: RegExp }> = {
-    2: { coastal: 3, market: 4, coins: 6, special: /ember/i },
-    3: { coastal: 4, market: 5, coins: 5, special: /bell/i },
-    4: { coastal: 5, market: 6, coins: 5, special: /all six|no closed|no .*seal/i },
-    5: { coastal: 6, market: 7, coins: 4, special: /4 goods|four goods/i },
+function w4Coverage(a: Analysis): Record<string, boolean> {
+  const outs = a.nodes.filter((n) => n.typeName === "Outcome");
+  const nums = outs.flatMap((o) => formulaNumbers(strOf(o, "formula")));
+  const line = (re: RegExp) => outs.some((o) => re.test(strOf(o, "label")));
+  return {
+    "line 2(c)": line(/2\s*\(?c\)?/i),
+    "line 3": line(/step\s*3|^\s*3\b/i),
+    "children x $2,200": nums.includes(2200),
+    "other dependents x $500": nums.includes(500),
+    "line 4(a)": line(/4\s*\(?a\)?/i),
+    "line 4(b)": line(/4\s*\(?b\)?/i),
+    "line 4(c)": line(/4\s*\(?c\)?/i),
+    "multiple jobs question": a.nodes.some((n) => n.typeName === "Ask" && /job|spouse/i.test(strOf(n, "question"))),
+    "filing status choice": a.nodes.some((n) => n.typeName === "Ask" && /status|single|married/i.test(text(n))),
   };
-  const items = a.nodes.filter((n) => n.typeName === "CheckItem");
-  const calcs = a.nodes.filter((n) => n.typeName === "Calculator");
+}
+
+function highwayCoverage(a: Analysis): Record<string, boolean> {
+  const all = text(a.nodes);
   const out: Record<string, boolean> = {};
-  for (const [count, r] of Object.entries(rows)) {
-    const group = items.filter((i) => new RegExp(`(^|\\D)${count}(\\D|$)`).test(strOf(i, "group"))).map((i) => strOf(i, "label")).join("\n");
-    const has = (re: RegExp, n: number) =>
-      group.split("\n").some((l) => re.test(l) && new RegExp(`(^|\\D)${n}(\\D|$)`).test(l)) ||
-      // or a calculator by player count whose option for this count gives the number
-      calcs.some((c) => re.test(text(c)) && kidsOf(c.props.inputs).some((i) => kidsOf(i.props.options).some((o) => new RegExp(`(^|\\D)${count}(\\D|$)`).test(strOf(o, "label")) && String(o.props.value).includes(String(n)))));
-    out[`${count}p coastal offer ${r.coastal}`] = has(/coastal|contract|offer/i, r.coastal);
-    out[`${count}p market tiles ${r.market}`] = has(/market|tile/i, r.market);
-    out[`${count}p coins ${r.coins}`] = has(/coin/i, r.coins);
-    out[`${count}p special setup`] = r.special.test(group);
-  }
+  for (const [mph, m] of [[20, 12], [30, 23], [40, 36], [50, 53], [60, 73], [70, 96]]) out[`stopping ${mph} mph = ${m} m`] = new RegExp(`\\b${m} metres`).test(all);
+  out["two-second gap"] = /two-second/i.test(all);
+  out["30 mph street lights"] = /street ?lights/i.test(all);
+  out["quiz 12+ questions"] = a.nodes.filter((n) => n.typeName === "Question").length >= 12;
   return out;
 }
 
-function northwindCoverage(a: Analysis): Record<string, boolean> {
-  const rules = a.nodes.filter((n) => n.typeName === "FormRule").map((n) => ({ when: strOf(n, "when"), all: `${strOf(n, "when")} ${strOf(n, "message")}` }));
-  // the number is the rule's own threshold (in its condition), the words may be in its message
-  const rule = (num: number, re?: RegExp) => rules.some((r) => new RegExp(`(^|[^\\d.])${num}(?![\\d])`).test(r.when) && (!re || re.test(r.all)));
-  const out: Record<string, boolean> = {};
-  [["Tier 1", 83], ["Tier 2", 100], ["Tier 3", 124]].forEach(([t, n]) => (out[`meals cap ${t} $${n}`] = rule(n as number, new RegExp(String(t), "i"))));
-  [["Tier 1", 180], ["Tier 2", 240], ["Tier 3", 325]].forEach(([t, n]) => (out[`lodging cap ${t} $${n}`] = rule(n as number, new RegExp(String(t), "i"))));
-  out["approval above $500"] = rule(500, /approv|director|manager/i);
-  out["approval above $2,500"] = rule(2500, /approv|VP|vice/i);
-  out["deadline 30 days"] = rule(30);
-  return out;
+function pokerCoverage(a: Analysis): Record<string, boolean> {
+  const rules = a.nodes.filter((n) => n.typeName === "Rule").map((n) => text(n));
+  const has = (re: RegExp) => rules.some((r) => re.test(r));
+  return {
+    "string raise": has(/string/i),
+    misdeal: has(/misdeal/i),
+    "showdown order": has(/show/i) && has(/first/i),
+    "heads-up blinds": a.nodes.some((n) => /heads-up/i.test(text(n))),
+    "4 betting rounds": a.nodes.filter((n) => n.typeName === "BetRound").length >= 4,
+    "no-limit minimum raise": has(/minimum|min\.? raise|previous bet/i),
+  };
 }
 
 // ── Guard violations (round 3): the wrong tool for the content, quotes that verify nothing ──
@@ -256,42 +197,10 @@ function guardViolations(a: Analysis, docKind: string | null, tabs: ElementNode[
   return out;
 }
 
-/** Nodes inside FormWizards. */
-function formOf(a: Analysis): ElementNode[] {
-  const out: ElementNode[] = [];
-  for (const n of a.nodes) if (n.typeName === "FormWizard") walk([n.props.fields, n.props.rules], out);
-  return out;
-}
-/** FormRules like tier == "Tier 2" && lodging > 240 whose names are all fields of their form (so the app can compute them). */
-function tierRules(a: Analysis): ElementNode[] {
-  const out: ElementNode[] = [];
-  for (const f of a.nodes.filter((x) => x.typeName === "FormWizard")) {
-    const fields: ElementNode[] = [];
-    walk(f.props.fields, fields);
-    const names = new Set(fields.filter((x) => x.typeName === "Field").map((x) => String(x.props.name)));
-    const rules: ElementNode[] = [];
-    walk(f.props.rules, rules);
-    for (const r of rules) {
-      const w = String(r.props.when ?? "");
-      if (r.typeName === "FormRule" && /==\s*["']/.test(w) && />/.test(w) && /tier/i.test(text(r)) && formulaVars(w).every((v) => names.has(v))) out.push(r);
-    }
-  }
-  return out;
-}
-const playerGroups = (a: Analysis) => new Set(a.nodes.filter((n) => n.typeName === "CheckItem" && /player|^\s*\d/i.test(String(n.props.group ?? ""))).map((n) => String(n.props.group))).size;
-function playerCalcs(a: Analysis): number {
-  return a.nodes.filter((n) => {
-    if (n.typeName !== "Calculator") return false;
-    const sub: ElementNode[] = [];
-    walk(n.props.inputs, sub);
-    return sub.some((x) => x.typeName === "SelectInput" && /player/i.test(`${x.props.name} ${x.props.label}`));
-  }).length;
-}
-
-const INTERACTIVE = ["TroubleshootTree", "StepWizard", "Checklist", "CodeLookup", "RuleLookup", "Calculator", "FormWizard", "TurnTracker"];
+const INTERACTIVE = ["TroubleshootTree", "StepWizard", "Checklist", "CodeLookup", "RuleLookup", "Calculator", "FormWizard", "TurnTracker", "Interview", "Quiz", "BettingTracker"];
 /** Components that are list items: each should be its own statement so the app fills in while streaming. */
-const ITEMS = new Set(["Problem", "Cause", "Step", "CheckItem", "Code", "Rule", "Option", "NumberInput", "SelectInput", "Field", "FormRule", "Phase"]);
-const STATEFUL = ["Checklist", "StepWizard", "Calculator", "FormWizard", "TurnTracker", "TroubleshootTree"];
+const ITEMS = new Set(["Problem", "Cause", "Step", "CheckItem", "Code", "Rule", "Option", "NumberInput", "SelectInput", "Field", "FormRule", "Phase", "Ask", "Outcome", "Question", "BetRound"]);
+const STATEFUL = ["Checklist", "StepWizard", "Calculator", "FormWizard", "TurnTracker", "TroubleshootTree", "Interview", "Quiz", "BettingTracker"];
 
 // ── Program analysis ──
 
@@ -333,7 +242,7 @@ function tabsOf(root: ElementNode | null): ElementNode[] {
 
 function citesOf(nodes: ElementNode[], matcher: Matcher): Cite[] {
   const out: Cite[] = [];
-  const pairs: [string, string][] = [["page", "quote"], ["fallbackPage", "fallbackQuote"], ["endPage", "endQuote"]];
+  const pairs: [string, string][] = [["page", "quote"], ["fallbackPage", "fallbackQuote"], ["endPage", "endQuote"], ["showPage", "showQuote"]];
   for (const n of nodes) {
     for (const [pk, qk] of pairs) {
       const q = n.props[qk];
