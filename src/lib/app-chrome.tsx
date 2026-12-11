@@ -14,8 +14,17 @@ export interface AppChrome {
   streamingSection: number | null;
   /** sorted pages cited inside each section */
   sectionPages: number[][];
-  /** sections the last "Change it" touched */
-  revised: Set<number>;
+  /** statement names of the sections and parts the last "Change it" touched */
+  revisedSections: Set<string>;
+  revisedParts: Set<string>;
+  /** open the tab holding this section or part (nonce: ask again for the same one) */
+  focus: { section?: string | null; part?: string | null; nonce: number } | null;
+  /** a part to point at (compare view): pulses once */
+  spot: { part: string; item?: string; nonce: number } | null;
+  /** the app reports the parts it left out because they can't render */
+  onShape?: (skipped: string[]) => void;
+  /** manual | procedure | rulebook | other, for wording */
+  docKind?: string;
   /** DOM slots outside the app sheet */
   railEl: HTMLElement | null;
   tabsEl: HTMLElement | null;
@@ -32,7 +41,10 @@ export const AppChromeContext = createContext<AppChrome>({
   partsTotal: 0,
   streamingSection: null,
   sectionPages: [],
-  revised: new Set(),
+  revisedSections: new Set(),
+  revisedParts: new Set(),
+  focus: null,
+  spot: null,
   railEl: null,
   tabsEl: null,
   openPage: () => {},

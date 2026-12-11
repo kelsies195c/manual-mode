@@ -3,15 +3,17 @@
 // DocSearch. The section tabs render into the workspace's contents rail (desktop) and tab strip
 // (phones) through portals, so the app sheet itself stays one printed page.
 
-import { useContext, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStateField } from "@openuidev/react-lang";
 import { SectionIndexContext, useDoc } from "@/lib/doc-context";
 import { ppLabel, pageRange, useChrome, useEnter } from "@/lib/app-chrome";
 import { usePersisted } from "@/lib/persist";
 import { text } from "@/lib/sub";
+import { shapeApp, type Node, type Tab } from "@/lib/structure";
 import { Icon, type IconName } from "../Icon";
 import { Cite, CiteLine, useWeak } from "./Cite";
+import { PlayerPicker, playerAxis, usePlayerCount } from "./Players";
 
 const KIND_LABEL: Record<string, string> = {
   manual: "Manual",
@@ -24,24 +26,44 @@ export function ManualAppView({
   title,
   subtitle,
   docKind,
-  sections,
+  sections: raw,
   renderSection,
 }: {
   title: string;
   subtitle: string;
   docKind: string;
-  sections: { title: string; node: unknown }[];
+  sections: unknown;
   renderSection: (node: unknown) => ReactNode;
 }) {
   const chrome = useChrome();
+  const { tabs: sections, skipped } = useMemo(() => shapeApp(raw, docKind, chrome.building), [raw, docKind, chrome.building]);
   // A part placed straight in the app (not inside a Section) still gets a section heading.
-  const render = (node: unknown, title: string) =>
-    (node as { typeName?: string }).typeName === "Section" ? renderSection(node) : <SectionView title={title}>{renderSection(node)}</SectionView>;
+  const render = (node: Node, title: string) => (node.typeName === "Section" ? renderSection(node) : <SectionView title={title}>{renderSection(node)}</SectionView>);
+  const renderTab = (t: Tab) => (t.more ? t.more.map((m, k) => <Fragment key={k}>{render(m.node, m.title)}</Fragment>) : render(t.node, t.title));
   const [tab, setTab] = usePersisted<number>("app:tab", undefined, 0);
   const active = Math.min(tab, Math.max(0, sections.length - 1));
   const enter = useEnter();
   const stacked = chrome.building || sections.length < 2;
   const pending = chrome.building ? Math.max(0, chrome.partsTotal - sections.length) : 0;
+
+  // Tell the workspace what was left out (for its status line), once per change.
+  const skippedKey = skipped.join("|");
+  const onShape = chrome.onShape;
+  useEffect(() => {
+    if (!chrome.building) onShape?.(skipped);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skippedKey, chrome.building, onShape]);
+
+  // The workspace asks for a part (after an edit, or from the compare view): open its tab.
+  const focus = chrome.focus;
+  useEffect(() => {
+    if (!focus) return;
+    const has = (t: Tab, id: string) =>
+      [t, ...(t.more ?? [])].some((x) => x.node.statementId === id || (Array.isArray(x.node.props.children) && (x.node.props.children as Node[]).some((c) => c?.statementId === id)));
+    const at = sections.findIndex((t) => (focus.part ? has(t, focus.part) : false) || (focus.section ? has(t, focus.section) : false));
+    if (at >= 0 && at !== active) setTab(at);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.nonce]);
 
   return (
     <article className="mm-app" data-kind={docKind}>
@@ -57,12 +79,12 @@ export function ManualAppView({
         {stacked
           ? sections.map((s, i) => (
               <SectionIndexContext.Provider key={i} value={i}>
-                {render(s.node, s.title)}
+                {renderTab(s)}
               </SectionIndexContext.Provider>
             ))
           : sections.map((s, i) => (
               <div key={i} role="tabpanel" id={`mm-panel-${i}`} aria-labelledby={`mm-tab-rail-${i}`} hidden={i !== active} className="mm-app__panel">
-                <SectionIndexContext.Provider value={i}>{render(s.node, s.title)}</SectionIndexContext.Provider>
+                <SectionIndexContext.Provider value={i}>{renderTab(s)}</SectionIndexContext.Provider>
               </div>
             ))}
         {Array.from({ length: pending }, (_, i) => (
@@ -76,9 +98,30 @@ export function ManualAppView({
   );
 }
 
+/** The parts of one section, each tagged with its statement name (for "go to the change"). */
+export function SectionParts({ parts, render }: { parts: unknown[]; render: (node: unknown) => ReactNode }) {
+  const { revisedParts, spot } = useChrome();
+  return (
+    <>
+      {parts.map((p, i) => {
+        const sid = (p as Node | null)?.statementId;
+        const revised = !!sid && revisedParts.has(sid);
+        const spotted = !!sid && spot?.part === sid;
+        return (
+          <div key={sid ?? i} className={`mm-part${revised ? " is-revised" : ""}${spotted ? " is-spot" : ""}`} data-mm-part={sid} data-spot={spotted ? spot?.nonce : undefined}>
+            {revised ? <span className="mm-part__mark">Changed</span> : spotted ? <span className="mm-part__mark mm-part__mark--spot">Answers your question</span> : null}
+            {render(p)}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 /** The section list as tabs: a dotted-leader contents list on desktop, a pill strip on phones. */
-function SectionTabs({ variant, sections, active, onPick, single }: { variant: "rail" | "strip"; sections: { title: string }[]; active: number; onPick: (i: number) => void; single?: boolean }) {
-  const { sectionPages } = useChrome();
+function SectionTabs({ variant, sections, active, onPick, single }: { variant: "rail" | "strip"; sections: Tab[]; active: number; onPick: (i: number) => void; single?: boolean }) {
+  const { sectionPages, revisedSections } = useChrome();
+  const changed = (t: Tab) => [t, ...(t.more ?? [])].some((x) => !!x.node.statementId && revisedSections.has(x.node.statementId));
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const rail = variant === "rail";
   if (single)
@@ -115,13 +158,18 @@ function SectionTabs({ variant, sections, active, onPick, single }: { variant: "
           aria-controls={`mm-panel-${i}`}
           aria-current={i === active ? "true" : undefined}
           tabIndex={i === active ? 0 : -1}
-          className={rail ? "mm-contents__item" : "mm-tabs__tab"}
+          className={`${rail ? "mm-contents__item" : "mm-tabs__tab"}${changed(s) ? " is-revised" : ""}`}
           onClick={() => {
             onPick(i);
             if (!rail) window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
           <span className="mm-contents__name">{s.title || `Part ${i + 1}`}</span>
+          {changed(s) ? (
+            <span className="mm-revdot" title="Changed by your last edit">
+              <span className="mm-sr">, changed by your last edit</span>
+            </span>
+          ) : null}
           {rail && sectionPages[i]?.length ? <span className="mm-contents__pp">{pageRange(sectionPages[i])}</span> : null}
         </button>
       ))}
@@ -162,13 +210,13 @@ function NotAManual() {
   );
 }
 
-export function SectionView({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
+export function SectionView({ title, intro, children, sid }: { title: string; intro?: string; children: ReactNode; sid?: string }) {
   const i = useContext(SectionIndexContext);
   const chrome = useChrome();
   const enter = useEnter();
   const pages = i != null ? (chrome.sectionPages[i] ?? []) : [];
   const streaming = chrome.building && i != null && chrome.streamingSection === i;
-  const revised = i != null && chrome.revised.has(i);
+  const revised = !!sid && chrome.revisedSections.has(sid);
   return (
     <section className={`mm-section${streaming ? " is-streaming" : ""}${revised ? " mm-revised" : ""}${enter}`} id={i != null ? `mm-sec-${i}` : undefined} aria-busy={streaming || undefined}>
       <div className="mm-section__head">
@@ -297,12 +345,22 @@ export function DocSearchView({ title, query, results }: { title: string; query:
 export function TableView({ title, headers, rows, page, quote }: { title?: string; headers: string[]; rows: string[][]; page?: number; quote?: string }) {
   const weak = useWeak(page, quote);
   const enter = useEnter();
+  // A table by player count shows the row (or column) for the chosen count; no model call.
+  const players = useMemo(() => playerAxis(headers, rows), [headers, rows]);
+  const [count, setCount] = usePlayerCount();
+  const chosen = players && count && players.all.includes(count) ? count : 0;
+  const fits = (i: number) => !chosen || !!players?.counts.get(i)?.includes(chosen);
+  const keepRow = (i: number) => players?.kind !== "rows" || !players.counts.has(i) || fits(i);
+  const keepCol = (j: number) => players?.kind !== "cols" || !players.counts.has(j) || fits(j);
   return (
-    <figure className={`mm-table${weak ? " is-unverified" : ""}${enter}`}>
-      {title || page ? (
+    <figure className={`mm-table${weak ? " is-unverified" : ""}${chosen ? " is-filtered" : ""}${enter}`}>
+      {title || page || players ? (
         <figcaption className="mm-blockhead">
           {title ? <h3 className="mm-h3">{title}</h3> : <span />}
-          <Cite page={page} quote={quote} />
+          <span className="mm-blockhead__side">
+            {players ? <PlayerPicker counts={players.all} value={chosen} onPick={setCount} /> : null}
+            <Cite page={page} quote={quote} />
+          </span>
         </figcaption>
       ) : null}
       <div className="mm-table__scroll" tabIndex={0} role="region" aria-label={title || "Table"}>
@@ -310,31 +368,43 @@ export function TableView({ title, headers, rows, page, quote }: { title?: strin
           {headers.length ? (
             <thead>
               <tr>
-                {headers.map((h, i) => (
-                  <th key={i} scope="col">
-                    {h}
-                  </th>
-                ))}
+                {headers.map((h, i) =>
+                  keepCol(i) ? (
+                    <th key={i} scope="col">
+                      {h}
+                    </th>
+                  ) : null,
+                )}
               </tr>
             </thead>
           ) : null}
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                {r.map((c, j) =>
-                  j === 0 ? (
-                    <th key={j} scope="row">
-                      {c}
-                    </th>
-                  ) : (
-                    <td key={j}>{c}</td>
-                  ),
-                )}
-              </tr>
-            ))}
+            {rows.map((r, i) =>
+              keepRow(i) ? (
+                <tr key={i}>
+                  {r.map((c, j) =>
+                    !keepCol(j) ? null : j === 0 ? (
+                      <th key={j} scope="row">
+                        {c}
+                      </th>
+                    ) : (
+                      <td key={j}>{c}</td>
+                    ),
+                  )}
+                </tr>
+              ) : null,
+            )}
           </tbody>
         </table>
       </div>
+      {chosen ? (
+        <p className="mm-table__note mm-meta">
+          Showing {chosen} players.{" "}
+          <button type="button" className="mm-linkbtn" onClick={() => setCount(0)}>
+            Show every count
+          </button>
+        </p>
+      ) : null}
     </figure>
   );
 }
