@@ -13,6 +13,7 @@
 import type { DocPayload } from "@/lib/llm";
 import { formulaNumbers, printedOn } from "@/lib/expr";
 import { isCapLabel } from "./structure";
+import { calcProblems, specFromStatements } from "./calcs";
 import { CALL, HEAD, listRefs, splitArgs } from "./tidy";
 
 export interface Gap {
@@ -78,6 +79,29 @@ export function docLines(doc: DocPayload): { label: string; page: number; box: b
     if (found.filter((f) => !f.box).length >= 3) out.push(...found.filter((f) => !out.some((o) => o.label === f.label)));
     if (out.length) break; // the form's own page: worksheets on later pages have their own lines
   }
+  return out;
+}
+
+/**
+ * The conditions a form prints next to the lines it fills, on the form's own page: a rule that some
+ * steps go on only one form ("Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs.") and a
+ * condition that introduces a group of lines ("If your total income will be $200,000 or less ($400,000
+ * or less if married filing jointly):").
+ */
+export function docConditions(doc: DocPayload): { text: string; page: number }[] {
+  const page = docLines(doc)[0]?.page;
+  const text = doc.pages.find((p) => p.n === page)?.text;
+  if (!page || !text) return [];
+  const out: { text: string; page: number }[] = [];
+  const flat = text.replace(/\s*\n\s*/g, " ");
+  for (const m of flat.matchAll(/[^.!?:]*\bfor only (?:one|ONE)\b[^.!?]*\./g)) if (/\b(steps?|lines?)\b/i.test(m[0])) out.push({ text: m[0].trim(), page });
+  const lines = text.split("\n");
+  lines.forEach((l, i) => {
+    if (!/^\s*If\b/.test(l)) return;
+    const two = `${l} ${lines[i + 1] ?? ""}`;
+    const end = two.indexOf(":");
+    if (end > 0 && !/[.]/.test(two.slice(0, end))) out.push({ text: two.slice(0, end + 1).replace(/\s+/g, " ").trim(), page });
+  });
   return out;
 }
 
@@ -262,6 +286,26 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     const undef = outs.flatMap((o) => ((strArg(args(o)[1]) ?? "").replace(/"[^"]*"/g, "").match(/[A-Za-z_]\w*/g) ?? []).filter((v) => !known.has(v)).map((v) => `${v} (read by ${o})`));
     if (undef.length)
       gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: undef.length, detail: `an Ask for each name a line reads that no Ask defines: ${[...new Set(undef)].join(", ")} (name = that name, kind number or yesno, page/quote = the form's line), added to ${iv.name}'s questions` });
+    // the conditions the form prints next to its lines: each one is asked (a yes/no question citing it)
+    const asked = asks.map((q) => [1, 5, 8].map((i) => strArg(args(q)[i]) ?? "").join(" ")).join("\n");
+    const lacking = docConditions(doc).filter((c) => {
+      const nums = (c.text.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d{3,}/g) ?? []);
+      const words = new Set((c.text.toLowerCase().match(/[a-z]{4,}/g) ?? []));
+      const have = new Set(asked.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+      const shared = [...words].filter((w) => have.has(w)).length;
+      return nums.length ? !nums.every((n) => asked.replace(/(\d),(?=\d{3}\b)/g, "$1").includes(n)) : shared / Math.max(1, words.size) < 0.5;
+    });
+    if (lacking.length)
+      gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: lacking.length, detail: `a yes/no Ask for each condition the form prints next to the lines it fills, which the Interview doesn't ask yet: ${lacking.map((c) => `"${c.text}" (page ${c.page})`).join("; ")}. Each Ask asks that condition in the form's words, with page/quote = that sentence copied exactly; then give the Outcomes of the lines it governs (and the Asks only those lines read) showIf = that answer (a rule that some steps go on only ONE form: ask "Is this the form those steps go on?" shown when it applies, e.g. to someone with more than one job, and fill those lines only on that form). Write ${iv.name} again with the new Asks in the form's order, then the Asks and the changed Outcomes` });
+    // a choice the form prints as boxes (a filing status): a select Ask with those choices
+    const groups = new Map<string, string[]>();
+    for (const f of doc.fields ?? []) if (/check|radio/i.test(f.type) && f.page === (docLines(doc)[0]?.page ?? 1)) groups.set(f.key.replace(/\[\d+\]$/, ""), [...(groups.get(f.key.replace(/\[\d+\]$/, "")) ?? []), f.label.replace(/\s*\(.*$/, "").trim()]);
+    const selects = asks.filter((q) => strArg(args(q)[2]) === "select").map((q) => (args(q)[3] ?? "").toLowerCase());
+    for (const [key, labels] of groups) {
+      if (labels.length < 2) continue;
+      const covered = selects.some((o) => labels.filter((l) => o.includes(l.toLowerCase().slice(0, 12))).length >= 2);
+      if (!covered) gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: 1, detail: `a select Ask for the choice the form prints as boxes (${key}): options = the form's own words for each box, ${labels.map((l) => `"${l}"`).join(", ")}, page/quote = that line; it goes first if the form asks it first. Write ${iv.name} again with it in its questions` });
+    }
     if (unused.length)
       gaps.push({
         owner: iv.name,
@@ -288,6 +332,11 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
       gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `its formula must do what its quote says ("${quote.slice(0, 120)}")${ops.length ? `: it never ${ops.map((w) => w + "s").join(" or ")}` : ""}${unread.length ? `; it never reads the inputs ${unread.join(", ")}` : ""}. Write the worksheet's own arithmetic over its inputs (an amount read from a table is a NumberInput, never a SelectInput of table rows), and keep only the inputs that formula reads` });
     if (bad.length)
       gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: bad.length, detail: `its formula reads ${bad.join(", ")}, which none of its inputs define; the formula may read only its inputs' names and numbers printed on its page, so give each amount the person reads from a table or another line its own NumberInput (name = that name), and write those inputs too (new names)` });
+    // what it computes, run: a constant, an echo, a value its row doesn't print, the worksheet's arithmetic
+    const spec = !bad.length ? specFromStatements(c.name, latest, splitArgs) : null;
+    const run = spec ? calcProblems(spec, doc.pages, Number(a[5])) : null;
+    if (run?.faults.length)
+      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `it ${run.faults.join("; ")}.${run.arithmetic ? ` The page prints this arithmetic: ${run.arithmetic}. Give each line the person enters its own NumberInput labelled "Line <n>: <what the line asks>" and write the formula as exactly that arithmetic for the result line (a line worked out from others is written out from their inputs)` : " Keep it only if the document gives a number that depends on the inputs, with each choice's value printed in its own row; otherwise write it as a Table or a Callout of what the page says"}` });
   }
 
   // 2e. A table by two things (a limit per vehicle and per road) is a Calculator with two choices.
