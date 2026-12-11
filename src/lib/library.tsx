@@ -237,7 +237,11 @@ const FormRule = defineComponent({
     message: z.string(),
     page,
     quote,
-}),
+    capOf: z
+      .string()
+      .optional()
+      .describe("when this rule is a cap on one number field (an amount over it is not paid), that field's name, e.g. \"meals\" for when = region == \"Tier 2\" && meals > 100; the review then says \"$20 over the $100 cap, reimbursed $100\""),
+  }),
   component: () => null,
 });
 
