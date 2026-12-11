@@ -9,6 +9,8 @@
 // Changed statements are returned to be sent again (a later statement with a name replaces the earlier).
 
 import { CALL, HEAD, listRefs, splitArgs, stripStrings } from "./tidy";
+import { variantRow } from "./coverage";
+import type { DocPayload } from "@/lib/llm";
 
 const MAX_TABS = 5;
 /** Short text parts: two with the same title can still say different things. */
@@ -118,6 +120,8 @@ export interface GuardContext {
   excerpt: boolean;
   /** the whole document text (game cues) */
   docText: string;
+  /** the pages, to find the table row an ungrouped variant item was copied from */
+  doc?: DocPayload;
 }
 
 /** Does the document read like a game (players, rounds or turns, the word game)? */
@@ -315,6 +319,49 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
       args[1] = lit(`${label.replace(/^total\s+/i, "").replace(/\s+total$/i, "").replace(/^./, (c) => c.toUpperCase())} ${per}`);
       put(fname, write(f.m, fname, ftype, args));
       notes.push(`cap field label without its period: ${fname} -> ${per}`);
+    }
+  }
+
+  // 9. In a checklist of variants ("2 players"…), an item with no group that was copied from one
+  // variant's table row goes to that group (otherwise the picker shows it as "Other" for everyone).
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  for (const [name, type] of [...types]) {
+    if (type !== "Checklist" || !ctx.doc) continue;
+    const items = listRefs(argsOf(name)?.args[1] ?? "").filter((x) => types.get(x) === "CheckItem");
+    const groupOf = (x: string) => strArg(argsOf(x)?.args[3]);
+    const groups = [...new Set(items.map(groupOf).filter((g): g is string => !!g && /^\d+\b/.test(g)))];
+    if (groups.length < 2) continue;
+    const taken = new Map<string, number>();
+    for (const x of items) {
+      const a = argsOf(x);
+      if (!a || groupOf(x) || a.args.length > 4) continue;
+      const q = flat(strArg(a.args[2]) ?? "");
+      const page = Number(a.args[1]);
+      if (q.split(" ").length < 2) continue;
+      const rows = groups.filter((g) => {
+        const r = variantRow(ctx.doc!, [page], g);
+        return r && flat(r.text).includes(q);
+      });
+      if (!rows.length) continue;
+      // the same words in several rows ("All six islands"): the first row not given that quote yet
+      const g = rows[Math.min(taken.get(q) ?? 0, rows.length - 1)];
+      taken.set(q, (taken.get(q) ?? 0) + 1);
+      const args = [...a.args];
+      while (args.length < 3) args.push('""');
+      args[3] = lit(g);
+      put(x, write(a.m, x, "CheckItem", args));
+      notes.push(`variant item with no group: ${x} -> "${g}"`);
+    }
+    // each group's items together (a follow-up appends a second "2 players"… run after the first)
+    const order = [...new Set(items.map((x) => groupOf(x) ?? ""))];
+    const sorted = [...items].sort((x, y) => order.indexOf(groupOf(x) ?? "") - order.indexOf(groupOf(y) ?? ""));
+    const runs = items.filter((x, i) => i === 0 || groupOf(x) !== groupOf(items[i - 1])).length;
+    const c = argsOf(name);
+    if (c && runs > order.length && listRefs(c.args[1]).length === items.length) {
+      const args = [...c.args];
+      args[1] = `[${sorted.join(", ")}]`;
+      put(name, write(c.m, name, "Checklist", args));
+      notes.push(`variant groups split in several runs: ${name} items ordered by group`);
     }
   }
 
