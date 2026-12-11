@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building: Brewline C3 · Manual Mode</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body class="mm-root">
+<!--sprite-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Z"/><path d="M12 10v4.5m0 2.6v.1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M12 7.5v5.5m0 3v.1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5m0-9v.1"/></symbol>
+  <symbol id="i-tip" viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z"/><path d="M14 3v4h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4v-17Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-9l-4.5 4v-4h-1.5v-10Z"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></symbol>
+</svg>
+<!--/sprite-->
+
+<header class="mm-bar">
+  <a class="mm-wordmark" href="home.html"><span class="mm-mark"></span><span class="mm-hide-sm">Manual Mode</span></a>
+  <span class="mm-bar__sep mm-hide-sm">/</span>
+  <div class="mm-status" role="status">
+    <span class="mm-status__beat"></span>
+    <span><strong>Building your app</strong><span class="mm-hide-sm"> from brewline-c3-manual.pdf</span></span>
+    <span class="mm-status__count">Part 2 of 4<span class="mm-hide-sm">, citing page 13</span></span>
+  </div>
+  <span class="mm-bar__spacer"></span>
+  <button class="mm-toggle mm-hide-sm" role="switch" aria-checked="false"><span class="mm-toggle__track"></span>Ask a chatbot instead</button>
+  <button class="mm-btn mm-btn--sm">Stop</button>
+  <div class="mm-progress" style="--mm-progress: 46%"><span></span></div>
+</header>
+
+<div class="mm-build">
+  <aside class="mm-pages" aria-label="Document pages">
+    <div class="mm-pages__head">
+      <span class="mm-label">18 pages read</span>
+      <span class="mm-meta">3 cited so far</span>
+    </div>
+    <div class="mm-pages__grid">
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-01.png" alt="Page 1"></span>
+        <span class="mm-page__no">1</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-02.png" alt="Page 2"></span>
+        <span class="mm-page__no">2</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-03.png" alt="Page 3"></span>
+        <span class="mm-page__no">3</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-04.png" alt="Page 4"></span>
+        <span class="mm-page__no">4</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-05.png" alt="Page 5"></span>
+        <span class="mm-page__no">5</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-06.png" alt="Page 6"></span>
+        <span class="mm-page__no">6</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-07.png" alt="Page 7"></span>
+        <span class="mm-page__no">7</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-08.png" alt="Page 8"></span>
+        <span class="mm-page__no">8</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-09.png" alt="Page 9"></span>
+        <span class="mm-page__no">9</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-10.png" alt="Page 10"></span>
+        <span class="mm-page__no">10</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-11.png" alt="Page 11"></span>
+        <span class="mm-page__no">11</span>
+      </button>
+      <button class="mm-page is-read is-cited">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-12.png" alt="Page 12"></span>
+        <span class="mm-page__no">12<span class="mm-page__cites">1 cite</span></span>
+      </button>
+      <button class="mm-page is-read is-lit" aria-current="true">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-13.png" alt="Page 13"><span class="mm-page__band" style="--mm-band-top:17%;--mm-band-h:4%"></span></span>
+        <span class="mm-page__no">13<span class="mm-page__cites">citing now</span></span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-14.png" alt="Page 14"></span>
+        <span class="mm-page__no">14</span>
+      </button>
+      <button class="mm-page is-read is-cited">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-15.png" alt="Page 15"></span>
+        <span class="mm-page__no">15<span class="mm-page__cites">3 cites</span></span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-16.png" alt="Page 16"></span>
+        <span class="mm-page__no">16</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-17.png" alt="Page 17"></span>
+        <span class="mm-page__no">17</span>
+      </button>
+      <button class="mm-page is-read">
+        <span class="mm-page__img"><img src="assets/thumbs/brew-18.png" alt="Page 18"></span>
+        <span class="mm-page__no">18</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="mm-build__main">
+    <article class="mm-app" style="max-width: var(--mm-app-max); margin: 0 auto;">
+      <header class="mm-app__head mm-enter">
+        <div class="mm-app__kind"><span class="mm-tag">Appliance manual</span><span>Brewline Appliances, BL-C3-UM-04 rev. 4</span></div>
+        <h1 class="mm-h1">Brewline C3 espresso machine</h1>
+        <p class="mm-app__subtitle">Read a flashing code, descale step by step, and know when the next descale is due.</p>
+      </header>
+
+      <div class="mm-app__body">
+        <section class="mm-section mm-enter" id="codes">
+          <div class="mm-section__head">
+            <h2 class="mm-h2">What is the machine telling you?</h2>
+            <a class="mm-chip mm-chip--range" href="#">pp. 15–16</a>
+          </div>
+          <div class="mm-codes">
+            <div class="mm-codes__keys" role="group" aria-label="Error codes">
+              <button class="mm-codekey">E1</button><button class="mm-codekey">E2</button><button class="mm-codekey">E3</button>
+              <button class="mm-codekey">E4</button><button class="mm-codekey">E5</button><button class="mm-codekey">E6</button>
+              <button class="mm-codekey">E7</button><button class="mm-codekey">E8</button><button class="mm-codekey">E9</button>
+            </div>
+            <div class="mm-codes__empty">Tap the code the machine is flashing. Power flashes red, Single gives the tens digit, Double the units.</div>
+          </div>
+        </section>
+
+        <section class="mm-section is-streaming" id="descale">
+          <div class="mm-section__head mm-enter">
+            <h2 class="mm-h2">Descale</h2>
+            <a class="mm-chip mm-chip--range is-pending" href="#">pp. 13</a>
+          </div>
+          <div class="mm-wizard">
+            <div class="mm-wizard__track mm-enter" style="--mm-stage-cols: 1fr; --mm-i: 1">
+              <div class="mm-wizard__stage is-active">
+                <div class="mm-wizard__stage-name"><span>Solution stage</span><span class="mm-num">7 steps</span></div>
+                <div class="mm-wizard__segs"><span aria-current="step"></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              </div>
+            </div>
+            <div class="mm-step mm-enter" style="--mm-i: 2">
+              <div class="mm-step__num">1<span class="mm-step__of">of 7</span></div>
+              <div class="mm-step__body">
+                <h3 class="mm-step__title">Cool and prepare</h3>
+                <p class="mm-step__text">Finish brewing, switch off, and wait <b>15 minutes</b>. Remove the portafilter. Empty the drip tray.</p>
+                <div class="mm-step__foot">
+                  <span class="mm-cite"><a class="mm-chip is-verifying" href="#">p. 13<svg class="mm-icon mm-chip__tick"><use href="#i-check"/></svg></a><span class="mm-cite__q mm-quote"><mark>switch off, and wait 15 minutes</mark></span></span>
+                </div>
+              </div>
+            </div>
+            <ol class="mm-steplist mm-enter" style="--mm-i: 3">
+              <li class="mm-steplist__item"><span class="mm-steplist__n">2</span><span>Remove the filter. Lift out the water tank and remove its water filter.</span></li>
+              <li class="mm-steplist__item"><span class="mm-steplist__n">3</span><span>Mix exactly 1.0 L: 100 mL Brewline liquid descaler, then 900 mL cold drinking water.</span></li>
+              <li class="mm-steplist__item"><span class="mm-steplist__n">4</span><span class="mm-streamline">Position the container</span></li>
+            </ol>
+          </div>
+        </section>
+
+        <section class="mm-section" aria-busy="true">
+          <span class="mm-skel mm-skel--title"></span>
+          <div>
+            <span class="mm-skel" style="width: 86%"></span>
+            <span class="mm-skel" style="width: 64%"></span>
+          </div>
+          <span class="mm-skel mm-skel--block"></span>
+        </section>
+      </div>
+    </article>
+  </main>
+</div>
+<script>
+  /* Mockup only: put the lit page and the streaming part in view, as the app does. */
+  const pages = document.querySelector('.mm-pages'), lit = document.querySelector('.mm-page.is-lit');
+  const main = document.querySelector('.mm-build__main');
+  pages.scrollTop = lit.offsetTop - pages.clientHeight / 2 + lit.offsetHeight / 2;
+  pages.scrollLeft = lit.offsetLeft - pages.clientWidth / 2 + lit.offsetWidth / 2;
+  main.scrollTop = document.getElementById('descale').getBoundingClientRect().top - main.getBoundingClientRect().top - 140;
+</script>
+</body>
+</html>
