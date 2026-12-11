@@ -13,6 +13,7 @@ import { library } from "@/lib/library";
 import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
 import { findPart } from "@/lib/search";
+import { askHint, changeHint } from "@/lib/hints";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
@@ -48,12 +49,6 @@ interface Stats {
 const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "";
 const appKind = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\([^\n]*?"(manual|procedure|form|code|rulebook|other)"/m)?.[1] ?? "other";
 const KIND_WORD: Record<string, string> = { manual: "manual", procedure: "procedure", form: "form", code: "code", rulebook: "rulebook", other: "document" };
-const CHANGE_HINT: Record<string, string> = {
-  manual: "Add a checklist for daily cleaning",
-  procedure: "Add a mileage line for my own car",
-  rulebook: "Make it for 3 players",
-  other: "Add a short summary of each page",
-};
 const secs = (ms: number | null) => (ms == null ? "" : `${(ms / 1000).toFixed(1)} s`);
 
 interface CiteEntry {
@@ -542,6 +537,9 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const writtenCount = listed.filter((n) => written.has(n)).length;
   const title = appTitle(program);
   const kind = appKind(program);
+  // Example requests that fit this app (its kind, its tools, what its document talks about).
+  const docText = useMemo(() => doc?.pages.map((p) => p.text).join("\n") ?? "", [doc]);
+  const hints = useMemo(() => (program ? { change: changeHint(program, kind, docText), ask: askHint(program, kind) } : null), [program, kind, docText]);
   const chrome: AppChrome = useMemo(
     () => ({
       building: streamingNew,
@@ -708,7 +706,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
                 <Trust verified={citeStats.verified} close={citeStats.close} weak={citeStats.weak} />
               </aside>
             ) : null}
-            {view === "compare" && doc ? <ChatPanel doc={doc} kind={kind} onAsk={showRelevantPart} /> : null}
+            {view === "compare" && doc ? <ChatPanel doc={doc} hint={hints?.ask} onAsk={showRelevantPart} /> : null}
 
             <main key="stage" ref={mainRef} className={view === "build" ? "mm-build__main" : "mm-stage"} aria-busy={streamingNew || undefined}>
               {view === "compare" ? (
@@ -775,7 +773,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
                       className="mm-change__input"
                       value={change}
                       onChange={(e) => setChange(e.target.value)}
-                      placeholder={live === false ? "Changing the app needs a model key" : (CHANGE_HINT[kind] ?? CHANGE_HINT.other)}
+                      placeholder={live === false ? "Changing the app needs a model key" : (hints?.change ?? "")}
                       disabled={building || live === false}
                       aria-describedby={live === false ? "mm-change-locked" : undefined}
                       autoComplete="off"
