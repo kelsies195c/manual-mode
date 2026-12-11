@@ -2,7 +2,7 @@
 // Checklist: ticks persist with the saved app (in the Renderer state, via $binding when given).
 // When every item of a group cites the same page, the group head carries one chip for all of them.
 
-import { keyOf, usePersisted } from "@/lib/persist";
+import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
 import { useEnter } from "@/lib/app-chrome";
 import { useCite } from "@/lib/doc-context";
@@ -18,10 +18,10 @@ interface ItemP {
 const itemKey = (label: string) => label.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 80);
 const pageOf = (it: ItemP) => (typeof it.page === "number" ? it.page : Number(it.page) || null);
 
-export function ChecklistView({ title, items, done }: { title: string; items: unknown; done?: unknown }) {
+export function ChecklistView({ title, items, done, sid }: { title: string; items: unknown; done?: unknown; sid?: string }) {
   const list = subs<ItemP>(items);
   const enter = useEnter();
-  const [ticked, setTicked] = usePersisted<string[]>(keyOf("check", title), done, []);
+  const [ticked, setTicked] = usePersisted<string[]>(keysOf("check", title, sid), done, []);
   const set = new Set(ticked);
   const groups: { name: string; items: ItemP[] }[] = [];
   for (const it of list) {

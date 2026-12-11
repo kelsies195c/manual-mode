@@ -3,7 +3,7 @@
 // On phones it opens a full-screen step mode with Back and Done under the thumb.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { keyOf, usePersisted } from "@/lib/persist";
+import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
 import { useChrome, useEnter } from "@/lib/app-chrome";
 import { PHONE, useMedia } from "@/lib/use-media";
@@ -18,9 +18,9 @@ interface StepP {
   caution?: unknown;
 }
 
-export function StepWizardView({ title, steps, doneText, current }: { title: string; steps: unknown; doneText?: string; current?: unknown }) {
+export function StepWizardView({ title, steps, doneText, current, sid }: { title: string; steps: unknown; doneText?: string; current?: unknown; sid?: string }) {
   const list = subs<StepP>(steps);
-  const [at, setAt] = usePersisted<number>(keyOf("wizard", title), current, 0);
+  const [at, setAt] = usePersisted<number>(keysOf("wizard", title, sid), current, 0);
   const [dir, setDir] = useState<1 | -1>(1);
   const [focusMode, setFocusMode] = useState(false);
   const phone = useMedia(PHONE);

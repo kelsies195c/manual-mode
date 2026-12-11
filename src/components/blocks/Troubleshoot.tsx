@@ -3,7 +3,7 @@
 // so far stays visible as crumbs you can step back along.
 
 import { useEffect, useRef } from "react";
-import { keyOf, usePersisted } from "@/lib/persist";
+import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { strings, subs, text } from "@/lib/sub";
 import { useEnter } from "@/lib/app-chrome";
 import { Icon } from "../Icon";
@@ -24,10 +24,10 @@ interface ProblemP {
 
 type Walk = { problem: number | null; cause: number; solved: boolean };
 
-export function TroubleshootTreeView({ title, problems, fallback, fallbackPage, fallbackQuote }: { title: string; problems: unknown; fallback?: string; fallbackPage?: number; fallbackQuote?: string }) {
+export function TroubleshootTreeView({ title, problems, fallback, fallbackPage, fallbackQuote, sid }: { title: string; problems: unknown; fallback?: string; fallbackPage?: number; fallbackQuote?: string; sid?: string }) {
   const list = subs<ProblemP>(problems);
   const enter = useEnter();
-  const [walk, setWalk] = usePersisted<Walk>(keyOf("tree", title), undefined, { problem: null, cause: 0, solved: false });
+  const [walk, setWalk] = usePersisted<Walk>(keysOf("tree", title, sid), undefined, { problem: null, cause: 0, solved: false });
   const head = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   useEffect(() => {
