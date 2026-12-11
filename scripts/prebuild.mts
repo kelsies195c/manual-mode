@@ -43,6 +43,8 @@ const SAMPLES: Sample[] = [
     file: "brewline-c3-manual.pdf",
     story: (nodes) => ({
       "CodeLookup with the descale status light": of(nodes, "CodeLookup").some((l) => kids(l.props.codes).some((c) => /descal/i.test(text(c)) && /light|lamp|led|amber/i.test(text(c)))),
+      // the placeholder's own example ("e.g. E3") must be there: every E-code of pages 15-16
+      "CodeLookup with E1-E9": [1, 2, 3, 4, 5, 6, 7, 8, 9].every((i) => of(nodes, "Code").some((c) => new RegExp(`\\bE-?${i}(?!\\d)`).test(String(c.props.code)))),
       "descaling StepWizard": of(nodes, "StepWizard").some((w) => /descal/i.test(text(w))),
       "hardness Calculator with two thresholds": of(nodes, "Calculator").some((c) => /hard/i.test(text(c)) && twoThresholds(c)),
     }),
@@ -84,6 +86,8 @@ const SAMPLES: Sample[] = [
         if (of(nodes, "Table").some((t) => /setup|player/i.test(text(t)) && playerAxis((t.props.headers as string[]) ?? [], (t.props.rows as string[][]) ?? []))) return true;
         return of(nodes, "Calculator").some((c) => kids(c.props.inputs).some((x) => x.typeName === "SelectInput" && /player/i.test(`${x.props.name} ${x.props.label}`)));
       })(),
+      // p6: coastal offer, market tiles and starting coins for each player count (in the setup groups or a player-count calculator)
+      "setup numbers for every player count": lanternNumbers(nodes).length === 0,
       "TurnTracker with maxRounds 6": of(nodes, "TurnTracker").some((t) => t.props.maxRounds === 6),
       RuleLookup: of(nodes, "RuleLookup").length > 0,
     }),
@@ -91,6 +95,28 @@ const SAMPLES: Sample[] = [
 ];
 
 const text = (n: unknown) => JSON.stringify(n);
+
+/** The p6 numbers (per player count) the Lantern app doesn't carry. */
+function lanternNumbers(nodes: ElementNode[]): string[] {
+  const rows: Record<number, [string, RegExp, number][]> = {
+    2: [["coastal offer", /coastal|contract|offer/i, 3], ["market tiles", /market|tile/i, 4], ["coins", /coin/i, 6]],
+    3: [["coastal offer", /coastal|contract|offer/i, 4], ["market tiles", /market|tile/i, 5], ["coins", /coin/i, 5]],
+    4: [["coastal offer", /coastal|contract|offer/i, 5], ["market tiles", /market|tile/i, 6], ["coins", /coin/i, 5]],
+    5: [["coastal offer", /coastal|contract|offer/i, 6], ["market tiles", /market|tile/i, 7], ["coins", /coin/i, 4]],
+  };
+  const has = (re: RegExp, s: string) => re.test(s);
+  const num = (n: number | string) => new RegExp(`(^|\\D)${n}(\\D|$)`);
+  const out: string[] = [];
+  for (const [count, facts] of Object.entries(rows)) {
+    const labels = of(nodes, "CheckItem").filter((i) => num(count).test(String(i.props.group ?? ""))).map((i) => String(i.props.label));
+    for (const [what, re, n] of facts) {
+      const inGroup = labels.some((l) => has(re, l) && num(n).test(l));
+      const inCalc = of(nodes, "Calculator").some((c) => re.test(text(c)) && kids(c.props.inputs).some((i) => kids(i.props.options).some((o) => num(count).test(String(o.props.label)) && String(o.props.value) === String(n))));
+      if (!inGroup && !inCalc) out.push(`${count}p ${what} ${n}`);
+    }
+  }
+  return out;
+}
 const vn = (v: unknown) => String(v ?? "").replace(/[^\w]/g, "_");
 const isNode = (v: unknown): v is ElementNode => !!v && typeof v === "object" && (v as ElementNode).type === "element";
 const kids = (v: unknown): ElementNode[] => (Array.isArray(v) ? v.filter(isNode) : []);
@@ -189,12 +215,20 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
   const renders = !!r.root && shaped.tabs.length > 0 && !errors.length && !unresolved.length && !shaped.skipped.length;
   const story = r.root ? s.story(nodes) : {};
   const bad = badCalculators(nodes, pages);
+  // every choice of a lookup calculator shows its own row: a quote that is found on its page
+  const options = of(nodes, "Calculator").flatMap((c) => kids(c.props.inputs)).flatMap((i) => kids(i.props.options));
+  const optionMisses = options.filter((o) => {
+    const q = typeof o.props.quote === "string" ? o.props.quote : "";
+    const m = q ? matcher.match(typeof o.props.page === "number" ? o.props.page : null, q) : null;
+    return !m || (m.status !== "verified" && m.status !== "moved");
+  });
   const missing = [
     ...(renders ? [] : [`renders cleanly (${[...errors, ...unresolved.map((u) => `undefined ${u}`), ...shaped.skipped.map((x) => `skipped ${x}`)].slice(0, 4).join("; ")})`]),
     ...(tabs > MAX_TABS ? [`at most ${MAX_TABS} tabs (has ${tabs})`] : []),
     ...(quotes.total && quotes.found / quotes.total >= MIN_FOUND ? [] : [`${MIN_FOUND * 100}% of quotes found (${quotes.found} of ${quotes.total})`]),
     ...Object.entries(story).filter(([, ok]) => !ok).map(([k]) => k),
     ...bad,
+    ...(optionMisses.length ? [`every calculator choice has a verified quote (${optionMisses.length} of ${options.length} without: ${optionMisses.slice(0, 4).map((o) => o.props.label).join(", ")})`] : []),
   ];
   return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, badCalculators: bad, missing };
 }
@@ -221,6 +255,14 @@ function mergeRepeats(program: string): string {
 // ── Building ──
 
 let calls = 0;
+// The route logs a follow-up call (coverage gaps) on its own line; each one is a model call too.
+const log = console.log;
+console.log = (...a: unknown[]) => {
+  const l = a.map(String).join(" ");
+  const m = l.match(/follow-up (\d+) call/);
+  if (m) calls += Number(m[1]);
+  log(...a);
+};
 
 interface Attempt {
   sample: string;
