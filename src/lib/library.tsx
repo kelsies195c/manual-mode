@@ -157,8 +157,8 @@ const RuleLookup = defineComponent({
 
 const Option = defineComponent({
   name: "Option",
-  description: "One choice of a SelectInput: the label shown and the number used in the formula.",
-  props: z.object({ label: z.string(), value: z.number() }),
+  description: "One choice of a SelectInput: the label shown and the value the formula reads (a number; a category name as a string also works, e.g. \"Tier 2\").",
+  props: z.object({ label: z.string(), value: z.union([z.number(), z.string()]) }),
   component: () => null,
 });
 
