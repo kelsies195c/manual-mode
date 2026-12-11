@@ -1,0 +1,372 @@
+{
+ "tag": "r2-iter12",
+ "date": "2026-12-11T09:27:22.044Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 1,
+ "callsInSource": 0,
+ "editHint": true,
+ "summary": {
+  "samples": {
+   "runs": 1,
+   "completed": 1,
+   "parseOk": 1,
+   "renders": 1,
+   "wouldRetry": 0,
+   "kindOk": 1,
+   "mixOk": 1,
+   "sectionsMean": 4,
+   "sectionsMax": 4,
+   "over5Sections": 0,
+   "cites": 68,
+   "citesFoundPct": 52.9,
+   "citesExactPagePct": 52.9,
+   "quotesOver25Words": 2,
+   "quoteWordsMean": 9.62,
+   "quotesUnder5Words": 3,
+   "numbersNotInQuote": 0,
+   "runsWithPlan": 1,
+   "plainFieldCites": 0,
+   "plainFieldCitesTidied": 0,
+   "uncitedMaxTidied": 0,
+   "reusedNamesRenamed": 0,
+   "lookupInputsRewired": 0,
+   "runsWithResentParents": 0,
+   "neverWrittenNamesDropped": 0,
+   "structureFixes": 0,
+   "unbackedNumbers": 0,
+   "badFormulas": 0,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 99,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 326,
+   "leakRuns": 0,
+   "firstStatementMsMean": 2166,
+   "firstStatementMsMax": 2166,
+   "totalMsMean": 20894
+  },
+  "all": {
+   "runs": 1,
+   "completed": 1,
+   "parseOk": 1,
+   "renders": 1,
+   "wouldRetry": 0,
+   "kindOk": 1,
+   "mixOk": 1,
+   "sectionsMean": 4,
+   "sectionsMax": 4,
+   "over5Sections": 0,
+   "cites": 68,
+   "citesFoundPct": 52.9,
+   "citesExactPagePct": 52.9,
+   "quotesOver25Words": 2,
+   "quoteWordsMean": 9.62,
+   "quotesUnder5Words": 3,
+   "numbersNotInQuote": 0,
+   "runsWithPlan": 1,
+   "plainFieldCites": 0,
+   "plainFieldCitesTidied": 0,
+   "uncitedMaxTidied": 0,
+   "reusedNamesRenamed": 0,
+   "lookupInputsRewired": 0,
+   "runsWithResentParents": 0,
+   "neverWrittenNamesDropped": 0,
+   "structureFixes": 0,
+   "unbackedNumbers": 0,
+   "badFormulas": 0,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 99,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 326,
+   "leakRuns": 0,
+   "firstStatementMsMean": 2166,
+   "firstStatementMsMax": 2166,
+   "totalMsMean": 20894
+  },
+  "perDoc": {
+   "brewline": {
+    "runs": 1,
+    "completed": 1,
+    "parseOk": 1,
+    "renders": 1,
+    "wouldRetry": 0,
+    "kindOk": 1,
+    "mixOk": 1,
+    "sectionsMean": 4,
+    "sectionsMax": 4,
+    "over5Sections": 0,
+    "cites": 68,
+    "citesFoundPct": 52.9,
+    "citesExactPagePct": 52.9,
+    "quotesOver25Words": 2,
+    "quoteWordsMean": 9.62,
+    "quotesUnder5Words": 3,
+    "numbersNotInQuote": 0,
+    "runsWithPlan": 1,
+    "plainFieldCites": 0,
+    "plainFieldCitesTidied": 0,
+    "uncitedMaxTidied": 0,
+    "reusedNamesRenamed": 0,
+    "lookupInputsRewired": 0,
+    "runsWithResentParents": 0,
+    "neverWrittenNamesDropped": 0,
+    "structureFixes": 0,
+    "unbackedNumbers": 0,
+    "badFormulas": 0,
+    "itemsOwnStatementPct": 100,
+    "statementsMean": 99,
+    "runsWithDuplicateNames": 0,
+    "biggestStatementMax": 326,
+    "leakRuns": 0,
+    "firstStatementMsMean": 2166,
+    "firstStatementMsMax": 2166,
+    "totalMsMean": 20894
+   }
+  },
+  "edits": null
+ },
+ "builds": [
+  {
+   "doc": "brewline",
+   "run": 1,
+   "ok": true,
+   "error": null,
+   "firstTokenMs": 2104,
+   "firstStatementMs": 2166,
+   "totalMs": 20894,
+   "tidied": 0,
+   "uncitedMax": 0,
+   "renamed": 0,
+   "rewired": 0,
+   "resent": [],
+   "dangling": 0,
+   "structureFixes": 0,
+   "plan": [
+    "Fix it: TroubleshootTree (p17 symptoms), CodeLookup (p15–16 E1–E9)",
+    "Daily use: StepWizard (p7 brewing), StepWizard (p8 frothing), StepWizard (p9 after use)",
+    "Care: StepWizard (p13–14 descaling), Checklist (p10 cleaning schedule), Calculator (p12 hardness -> interval), Callout (p3 safety)",
+    "Setup: Checklist (p5 first use), Calculator (p5 test strip -> hardness setting)"
+   ],
+   "score": {
+    "parseOk": true,
+    "renders": true,
+    "wouldRetry": false,
+    "errors": [],
+    "unresolved": [],
+    "docKind": "manual",
+    "kindOk": true,
+    "sections": 4,
+    "nonSectionTabs": 0,
+    "sectionTitles": [
+     "Fix it",
+     "Daily use",
+     "Care",
+     "Setup"
+    ],
+    "components": {
+     "ManualApp": 1,
+     "Section": 4,
+     "TroubleshootTree": 1,
+     "Problem": 9,
+     "Cause": 9,
+     "CodeLookup": 1,
+     "Code": 9,
+     "StepWizard": 4,
+     "Step": 29,
+     "Checklist": 2,
+     "CheckItem": 17,
+     "Calculator": 2,
+     "SelectInput": 2,
+     "Option": 8,
+     "Callout": 1
+    },
+    "mix": {
+     "CodeLookup": true,
+     "StepWizard": true,
+     "Code(status light)": true,
+     "Calculator(hardness -> interval)": true
+    },
+    "mixOk": true,
+    "cites": 68,
+    "citesFound": 36,
+    "citesExactPage": 36,
+    "notFound": [
+     {
+      "type": "Step",
+      "page": 7,
+      "quote": "Distribute grounds to edges, tamp level with 13–15 kg pressure"
+     },
+     {
+      "type": "Step",
+      "page": 7,
+      "quote": "Insert at open-padlock mark, rotate right until handle points forward"
+     },
+     {
+      "type": "Step",
+      "page": 7,
+      "quote": "Press Single or Double; flow begins after 5–8 seconds"
+     },
+     {
+      "type": "Step",
+      "page": 8,
+      "quote": "Use 120–180 mL cold milk"
+     },
+     {
+      "type": "Step",
+      "page": 8,
+      "quote": "Press Steam, wait for solid green, purge 2 seconds"
+     },
+     {
+      "type": "Step",
+      "page": 8,
+      "quote": "Place tip just below surface near jug wall, open dial fully, admit air 3–5 sec"
+     },
+     {
+      "type": "Step",
+      "page": 8,
+      "quote": "Raise jug slightly, angle to create whirlpool without bubbles"
+     },
+     {
+      "type": "Step",
+      "page": 8,
+      "quote": "Close dial before removing tip, wipe wand immediately"
+     },
+     {
+      "type": "Step",
+      "page": 8,
+      "quote": "Purge 2 seconds, tap and swirl jug before pouring"
+     },
+     {
+      "type": "Step",
+      "page": 9,
+      "quote": "Knock out puck, rinse basket and portafilter, run 3-sec flush"
+     },
+     {
+      "type": "Step",
+      "page": 9,
+      "quote": "Wipe with damp cloth, purge 2 seconds"
+     },
+     {
+      "type": "Step",
+      "page": 9,
+      "quote": "Empty drip tray when float rises, rinse tray and grid, wipe machine"
+     },
+     {
+      "type": "Step",
+      "page": 13,
+      "quote": "Finish brewing, switch off, wait 15 min, remove portafilter, empty drip tray"
+     },
+     {
+      "type": "Step",
+      "page": 13,
+      "quote": "Lift out tank, remove water filter"
+     },
+     {
+      "type": "Step",
+      "page": 13,
+      "quote": "Pour 100 mL descaler + 900 mL cold water into tank"
+     },
+     {
+      "type": "Step",
+      "page": 13,
+      "quote": "Place 1.5 L container under brew group and steam wand"
+     },
+     {
+      "type": "Step",
+      "page": 13,
+      "quote": "Switch on, hold Double + Steam for 5 sec"
+     },
+     {
+      "type": "Step",
+      "page": 13,
+      "quote": "After ~18 min, flow stops; descale light solid amber, Single flashes"
+     },
+     {
+      "type": "Step",
+      "page": 14,
+      "quote": "Remove tank, discard solution, rinse three times"
+     },
+     {
+      "type": "Step",
+      "page": 14,
+      "quote": "Fill tank to MAX with fresh cold water"
+     },
+     {
+      "type": "Step",
+      "page": 14,
+      "quote": "If Single flashes twice, refill to MAX, replace container, press Single"
+     },
+     {
+      "type": "Step",
+      "page": 14,
+      "quote": "All lights solid white for 3 sec; descale light turns off"
+     },
+     {
+      "type": "Step",
+      "page": 14,
+      "quote": "Reinstall filter, refill tank, brew and discard one blank Double shot"
+     },
+     {
+      "type": "CheckItem",
+      "page": 10,
+      "quote": "Discard water left >24h; rinse and refill with fresh cold water."
+     },
+     {
+      "type": "CheckItem",
+      "page": 10,
+      "quote": "Insert blind disc and one C3 tablet; run five 10s on/10s off cycles; wait 5 min; repeat five more; then five water-only cycles; brew one blank Double."
+     },
+     {
+      "type": "CheckItem",
+      "page": 10,
+      "quote": "Soak for 20 min in cleaning solution; rinse."
+     },
+     {
+      "type": "CheckItem",
+      "page": 10,
+      "quote": "Cool, remove, soak 15 min, clear holes, rinse, refit."
+     },
+     {
+      "type": "CheckItem",
+      "page": 11,
+      "quote": "Brush both sides; clear holes with pin; inspect seal for cuts or hardness; refit screen smooth side down."
+     },
+     {
+      "type": "CheckItem",
+      "page": 11,
+      "quote": "Replace every 2 months or after 40 L; soak new filter 10 min, squeeze until bubbles stop, set month dial ahead, press in, run two blank Double shots."
+     },
+     {
+      "type": "CheckItem",
+      "page": 5,
+      "quote": "Rinse and dry. None are dishwasher-safe."
+     },
+     {
+      "type": "CheckItem",
+      "page": 5,
+      "quote": "Turn on main switch."
+     },
+     {
+      "type": "CheckItem",
+      "page": 5,
+      "quote": "Turn steam dial to HOT WATER for 20 sec, then OFF. Discard rinse water."
+     }
+    ],
+    "quotesOver25Words": 2,
+    "quoteWordsMean": 9.62,
+    "quotesUnder5Words": 3,
+    "numbersNotInQuote": [],
+    "plainFieldCites": [],
+    "unbacked": [],
+    "badFormulas": [],
+    "statements": 99,
+    "duplicateNames": [],
+    "itemsOwn": 83,
+    "itemsInline": 0,
+    "biggestStatement": 326,
+    "leaks": []
+   },
+   "program": "root = ManualApp(\"Brewline C3 Helper\", \"From the Brewline C3 User Manual\", \"manual\", [fix, use, care, setup])\nfix = Section(\"Fix it\", [symptoms, codes])\nsymptoms = TroubleshootTree(\"What's wrong?\", [s1, s2, s3, s4, s5, s6, s7, s8, s9], \"Contact Brewline Service\", 17, \"If in doubt, stop and call service\")\ns1 = Problem(\"No water flow\", [c1])\nc1 = Cause(\"Is the tank empty or not seated?\", [\"Fill and firmly seat the tank\", \"Open HOT WATER for up to 30 seconds\"], 17, \"Fill and seat tank. Open HOT WATER for up to 30 seconds\")\ns2 = Problem(\"Weak or slow coffee\", [c2])\nc2 = Cause(\"Is the grind too fine or dose too high?\", [\"Use a coarser grind and correct dose\", \"Clean basket and shower screen\"], 17, \"Use a coarser grind and correct dose. Clean basket/screen.\")\ns3 = Problem(\"Fast, pale coffee\", [c3])\nc3 = Cause(\"Is the grind too coarse or dose too low?\", [\"Grind finer, use 8–10 g or 16–18 g\", \"Use fresher beans\"], 17, \"Grind finer, use 8–10 g or 16–18 g, and use fresher beans.\")\ns4 = Problem(\"Water leaks around portafilter\", [c4])\nc4 = Cause(\"Are grounds on the basket rim or is the seal worn?\", [\"Cool, clean rim and seal, reduce dose, lock fully\", \"Replace seal if leakage continues\"], 17, \"Grounds on rim; overfilled basket; worn group seal.\")\ns5 = Problem(\"Water beneath machine\", [c5])\nc5 = Cause(\"Is the drip tray full or misaligned?\", [\"Empty and refit tray\", \"Inspect tank valve\", \"If base becomes wet again, unplug and call service\"], 17, \"Full/misaligned tray; tank valve drip; internal leak.\")\ns6 = Problem(\"Noisy pump\", [c6])\nc6 = Cause(\"Is water low or is there air in the circuit?\", [\"Fill tank and prime through HOT WATER\", \"Descaling required if rattling continues\"], 17, \"Low water, air in circuit, or scale restriction.\")\ns7 = Problem(\"Steam is weak or wet\", [c7])\nc7 = Cause(\"Is the steam wand not ready or is the tip blocked?\", [\"Wait for solid green, purge 2 seconds\", \"Cool and clean tip\", \"Descaling needed if hot-water flow is also weak\"], 17, \"Steam not ready; blocked tip; boiler needs descaling.\")\ns8 = Problem(\"Milk has large bubbles\", [c8])\nc8 = Cause(\"Is the tip too high or air added too long?\", [\"Start with cold milk\", \"Keep tip at surface for only 3–5 seconds\", \"Then submerge for a whirlpool\"], 17, \"Tip too high; air added too long; milk warm.\")\ns9 = Problem(\"Descale light remains on\", [c9])\nc9 = Cause(\"Did the rinse stage complete?\", [\"Repeat the rinse stage as described on page 14\", \"Do not merely reset the reminder\"], 17, \"Rinse stage incomplete or cycle interrupted.\")\ncodes = CodeLookup(\"Lights and error codes\", [e1, e2, e3, e4, e5, e6, e7, e8, e9])\ne1 = Code(\"Power flashing red\", \"Fault detected; read E-code\", \"Read the E-code shown by the Single/Double flash sequence; see pages 15–16\", 6, \"Power flashing red: Fault detected. Read the E-code shown by the Single/Double flash sequence\")\ne2 = Code(\"Descale light blinking amber\", \"Maintenance due\", \"Finish current drink, then run full descale procedure on pages 13–14\", 6, \"Descale light blinking amber: The brew count or time interval for the saved hardness level has been reached.\")\ne3 = Code(\"Steam solid green\", \"Steam ready\", \"Purge for 2 seconds, then begin frothing\", 6, \"Steam solid green: Steam temperature reached.\")\ne4 = Code(\"Steam pulsing amber\", \"Cooling after steam\", \"Point wand at tray and open HOT WATER until light turns off\", 6, \"Steam pulsing amber: Cooling after steam mode.\")\ne5 = Code(\"Power pulsing white\", \"Heating or waking\", \"Wait; ready state takes 45–70 seconds\", 6, \"Power pulsing white: Heating or waking from standby.\")\ne6 = Code(\"Power solid white\", \"Ready to brew\", \"Insert prepared portafilter and select Single or Double\", 6, \"Power solid white: Ready to brew.\")\ne7 = Code(\"Single or Double pulsing white\", \"Brew in progress\", \"Do not remove portafilter until light stops pulsing\", 6, \"Single or Double pulsing white: Selected brew is in progress.\")\ne8 = Code(\"E1\", \"Boiler temperature sensor open\", \"Switch off, unplug for 10 min, restart once; call if returns\", 15, \"E1: Boiler temperature sensor is open or disconnected.\")\ne9 = Code(\"E2\", \"Boiler overheated\", \"Switch off, unplug, let cool 30 min; confirm vents clear and tank has water; call if returns\", 15, \"E2: Boiler overheated above its safe limit.\")\nuse = Section(\"Daily use\", [brew, froth, afteruse])\nbrew = StepWizard(\"Pull espresso\", [b1, b2, b3, b4, b5, b6], \"Enjoy your espresso\")\nb1 = Step(\"Warm cup\", 7, \"Warm the cup with a blank Single shot\", \"Fill the tank above MIN. Switch on and wait for power light solid white.\")\nb2 = Step(\"Dose coffee\", 7, \"Use 8–10 g for Single or 16–18 g for Double\", \"Fresh coffee ground to fine table-salt texture is a reliable starting point.\")\nb3 = Step(\"Level and tamp\", 7, \"Distribute grounds to edges, tamp level with 13–15 kg pressure\", \"Brush grounds from basket rim.\")\nb4 = Step(\"Lock portafilter\", 7, \"Insert at open-padlock mark, rotate right until handle points forward\", \"Never force past center.\")\nb5 = Step(\"Brew\", 7, \"Press Single or Double; flow begins after 5–8 seconds\", \"Press lit button to stop early.\")\nb6 = Step(\"Finish\", 7, \"Wait 5 seconds before unlocking portafilter\", \"A small discharge into drip tray is normal.\")\nfroth = StepWizard(\"Froth milk\", [f1, f2, f3, f4, f5, f6], \"Pour smooth microfoam\")\nf1 = Step(\"Fill jug\", 8, \"Use 120–180 mL cold milk\", \"Keep milk below bottom of spout.\")\nf2 = Step(\"Purge wand\", 8, \"Press Steam, wait for solid green, purge 2 seconds\", \"Point wand at drip tray.\")\nf3 = Step(\"Add air\", 8, \"Place tip just below surface near jug wall, open dial fully, admit air 3–5 sec\", \"Soft paper-tearing sound.\")\nf4 = Step(\"Whirlpool\", 8, \"Raise jug slightly, angle to create whirlpool without bubbles\", \"Stop at 60–65 °C or when jug too hot to hold.\")\nf5 = Step(\"Stop and wipe\", 8, \"Close dial before removing tip, wipe wand immediately\", \"Never soak assembled wand.\")\nf6 = Step(\"Purge and swirl\", 8, \"Purge 2 seconds, tap and swirl jug before pouring\", \"Always purge before and after milk.\")\nafteruse = StepWizard(\"After every use\", [a1, a2, a3], \"Clean in five minutes\")\na1 = Step(\"Rinse brew path\", 9, \"Knock out puck, rinse basket and portafilter, run 3-sec flush\", \"Do not soak assembled wand.\")\na2 = Step(\"Wipe steam wand\", 9, \"Wipe with damp cloth, purge 2 seconds\", \"Never soak assembled wand.\")\na3 = Step(\"Empty and wipe\", 9, \"Empty drip tray when float rises, rinse tray and grid, wipe machine\", \"Unplug before wiping.\")\ncare = Section(\"Care\", [descaling, clean, calc, safety])\ndescaling = StepWizard(\"Descaling\", [d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14], \"Descaling complete\")\nd1 = Step(\"Cool and prepare\", 13, \"Finish brewing, switch off, wait 15 min, remove portafilter, empty drip tray\", \"Do not open housing.\")\nd2 = Step(\"Remove filter\", 13, \"Lift out tank, remove water filter\", \"Keep filter out for entire descale and rinse.\")\nd3 = Step(\"Mix solution\", 13, \"Pour 100 mL descaler + 900 mL cold water into tank\", \"Do not exceed MAX.\")\nd4 = Step(\"Position container\", 13, \"Place 1.5 L container under brew group and steam wand\", \"Turn steam dial to OFF.\")\nd5 = Step(\"Enter descale mode\", 13, \"Switch on, hold Double + Steam for 5 sec\", \"Descale light becomes solid amber, Double flashes.\")\nd6 = Step(\"Start solution\", 13, \"Press Double once\", \"Machine alternates flow with soaking pauses; do not press buttons.\")\nd7 = Step(\"Wait for rinse signal\", 13, \"After ~18 min, flow stops; descale light solid amber, Single flashes\", \"Empty and rinse container.\")\nd8 = Step(\"Rinse tank\", 14, \"Remove tank, discard solution, rinse three times\", \"Do not reinstall filter yet.\")\nd9 = Step(\"Fill for rinse\", 14, \"Fill tank to MAX with fresh cold water\", \"Seat firmly.\")\nd10 = Step(\"Start rinse\", 14, \"Press Single once\", \"Machine runs clean water for ~9 min.\")\nd11 = Step(\"Refill if prompted\", 14, \"If Single flashes twice, refill to MAX, replace container, press Single\", \"Do not interrupt.\")\nd12 = Step(\"Confirm completion\", 14, \"All lights solid white for 3 sec; descale light turns off\", \"Brew/time counters reset automatically.\")\nd13 = Step(\"Restore and flush\", 14, \"Reinstall filter, refill tank, brew and discard one blank Double shot\", \"Wash hands and rinse tray.\")\nd14 = Step(\"Complete rinse resets\", 14, \"A complete rinse resets the reminder\", \"Do not reset without descaling.\")\nclean = Checklist(\"Cleaning schedule\", [c10, c11, c12, c13, c14, c15, c16, c17, c18, c19, c20], $cleanDone)\nc10 = CheckItem(\"Daily: Rinse portafilter and basket\", 10, \"Rinse after each shot; hand-wash at day’s end.\", \"Daily\")\nc11 = CheckItem(\"Daily: Wipe and purge steam wand\", 10, \"Wipe and purge immediately after every milk use.\", \"Daily\")\nc12 = CheckItem(\"Daily: Blank flush group head\", 10, \"After each session; water backflush at day’s end.\", \"Daily\")\nc13 = CheckItem(\"Daily: Empty drip tray\", 10, \"When float rises and at day’s end; wash and dry.\", \"Daily\")\nc14 = CheckItem(\"Daily: Refresh tank water\", 10, \"Discard water left >24h; rinse and refill with fresh cold water.\", \"Daily\")\nc15 = CheckItem(\"Weekly: Detergent backflush\", 10, \"Insert blind disc and one C3 tablet; run five 10s on/10s off cycles; wait 5 min; repeat five more; then five water-only cycles; brew one blank Double.\", \"Weekly\")\nc16 = CheckItem(\"Weekly: Soak metal baskets\", 10, \"Soak for 20 min in cleaning solution; rinse.\", \"Weekly\")\nc17 = CheckItem(\"Weekly: Clean steam tip\", 10, \"Cool, remove, soak 15 min, clear holes, rinse, refit.\", \"Weekly\")\nc18 = CheckItem(\"Weekly: Wash tank and lid\", 10, \"Hand-wash with mild dish soap; rinse and air-dry.\", \"Weekly\")\nc19 = CheckItem(\"Monthly: Inspect and brush shower screen and group seal\", 11, \"Brush both sides; clear holes with pin; inspect seal for cuts or hardness; refit screen smooth side down.\", \"Monthly\")\nc20 = CheckItem(\"Monthly: Replace water filter\", 11, \"Replace every 2 months or after 40 L; soak new filter 10 min, squeeze until bubbles stop, set month dial ahead, press in, run two blank Double shots.\", \"Monthly\")\ncalc = Calculator(\"When to descale\", [h1], \"hardness == 1 ? \\\"600 brews or 16 weeks\\\" : hardness == 2 ? \\\"400 brews or 12 weeks\\\" : hardness == 3 ? \\\"250 brews or 8 weeks\\\" : \\\"150 brews or 4 weeks\\\"\", \"Descaling interval\", null, 12, \"Soft 0–60 ppm CaCO3; 0–1 red square H1 Every 600 brews or 16 weeks, whichever comes first\")\nh1 = SelectInput(\"hardness\", \"Water hardness level\", [o1, o2, o3, o4])\no1 = Option(\"H1: Soft (0–1 red square)\", 1)\no2 = Option(\"H2: Medium (2 red squares)\", 2)\no3 = Option(\"H3: Hard (3 red squares)\", 3)\no4 = Option(\"H4: Very hard (4 red squares)\", 4)\nsafety = Callout(\"warning\", \"Safety first\", 3, \"DANGER — ELECTRICITY AND HOT WATER\", \"To reduce fire, electric shock and scalding risk, use the machine only as described. The brew head, portafilter, steam wand and discharged water remain hot after use.\")\nsetup = Section(\"Setup\", [firstuse, hardness])\nfirstuse = Checklist(\"Before first use\", [u1, u2, u3, u4, u5, u6], $setupDone)\nu1 = CheckItem(\"Remove all film, labels and packing blocks\", 5, \"Do not remove the rating label.\")\nu2 = CheckItem(\"Wash tank, lid, baskets, portafilter and milk jug in warm soapy water\", 5, \"Rinse and dry. None are dishwasher-safe.\")\nu3 = CheckItem(\"Install soaked water filter if used\", 5, \"Fill tank to MAX with cold drinking water and seat firmly.\")\nu4 = CheckItem(\"Place 500 mL container under brew group and steam wand\", 5, \"Turn on main switch.\")\nu5 = CheckItem(\"When power light solid white, press Double without coffee; repeat twice\", 5, \"Turn steam dial to HOT WATER for 20 sec, then OFF. Discard rinse water.\")\nu6 = CheckItem(\"Save water hardness setting\", 5, \"Hold Single + Steam for 3 sec; press Single to cycle H1–H4; press Double to save.\")\nhardness = Calculator(\"Water hardness setting\", [t1], \"squares == 0 ? 1 : squares == 1 ? 1 : squares == 2 ? 2 : squares == 3 ? 3 : 4\", \"Hardness level\", null, 5, \"RED SQUARES LEVEL MACHINE SETTING\")\nt1 = SelectInput(\"squares\", \"Red squares counted\", [o5, o6, o7, o8])\no5 = Option(\"0–1\", 0)\no6 = Option(\"2\", 2)\no7 = Option(\"3\", 3)\no8 = Option(\"4\", 4)"
+  }
+ ],
+ "edits": []
+}

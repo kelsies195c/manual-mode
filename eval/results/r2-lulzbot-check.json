@@ -1,0 +1,295 @@
+{
+ "tag": "r2-lulzbot-check",
+ "date": "2026-12-11T09:34:48.092Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 1,
+ "callsInSource": 0,
+ "editHint": true,
+ "summary": {
+  "samples": {
+   "runs": 0,
+   "completed": 0,
+   "parseOk": 0,
+   "renders": 0,
+   "wouldRetry": 0,
+   "kindOk": 0,
+   "mixOk": 0,
+   "sectionsMean": null,
+   "sectionsMax": null,
+   "over5Sections": 0,
+   "cites": 0,
+   "citesFoundPct": null,
+   "citesExactPagePct": null,
+   "quotesOver25Words": 0,
+   "quoteWordsMean": null,
+   "quotesUnder5Words": 0,
+   "numbersNotInQuote": 0,
+   "runsWithPlan": 0,
+   "plainFieldCites": 0,
+   "plainFieldCitesTidied": 0,
+   "uncitedMaxTidied": 0,
+   "reusedNamesRenamed": 0,
+   "lookupInputsRewired": 0,
+   "runsWithResentParents": 0,
+   "neverWrittenNamesDropped": 0,
+   "structureFixes": 0,
+   "unbackedNumbers": 0,
+   "badFormulas": 0,
+   "itemsOwnStatementPct": null,
+   "statementsMean": null,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": null,
+   "leakRuns": 0,
+   "firstStatementMsMean": null,
+   "firstStatementMsMax": null,
+   "totalMsMean": null
+  },
+  "all": {
+   "runs": 1,
+   "completed": 1,
+   "parseOk": 1,
+   "renders": 0,
+   "wouldRetry": 1,
+   "kindOk": 1,
+   "mixOk": 1,
+   "sectionsMean": 5,
+   "sectionsMax": 5,
+   "over5Sections": 0,
+   "cites": 30,
+   "citesFoundPct": 53.3,
+   "citesExactPagePct": 50,
+   "quotesOver25Words": 0,
+   "quoteWordsMean": 11.9,
+   "quotesUnder5Words": 2,
+   "numbersNotInQuote": 0,
+   "runsWithPlan": 1,
+   "plainFieldCites": 0,
+   "plainFieldCitesTidied": 0,
+   "uncitedMaxTidied": 0,
+   "reusedNamesRenamed": 0,
+   "lookupInputsRewired": 0,
+   "runsWithResentParents": 0,
+   "neverWrittenNamesDropped": 0,
+   "structureFixes": 0,
+   "unbackedNumbers": 6,
+   "badFormulas": 0,
+   "itemsOwnStatementPct": 100,
+   "statementsMean": 59,
+   "runsWithDuplicateNames": 0,
+   "biggestStatementMax": 337,
+   "leakRuns": 0,
+   "firstStatementMsMean": 1840,
+   "firstStatementMsMax": 1840,
+   "totalMsMean": 13518
+  },
+  "perDoc": {
+   "lulzbot-sidekick": {
+    "runs": 1,
+    "completed": 1,
+    "parseOk": 1,
+    "renders": 0,
+    "wouldRetry": 1,
+    "kindOk": 1,
+    "mixOk": 1,
+    "sectionsMean": 5,
+    "sectionsMax": 5,
+    "over5Sections": 0,
+    "cites": 30,
+    "citesFoundPct": 53.3,
+    "citesExactPagePct": 50,
+    "quotesOver25Words": 0,
+    "quoteWordsMean": 11.9,
+    "quotesUnder5Words": 2,
+    "numbersNotInQuote": 0,
+    "runsWithPlan": 1,
+    "plainFieldCites": 0,
+    "plainFieldCitesTidied": 0,
+    "uncitedMaxTidied": 0,
+    "reusedNamesRenamed": 0,
+    "lookupInputsRewired": 0,
+    "runsWithResentParents": 0,
+    "neverWrittenNamesDropped": 0,
+    "structureFixes": 0,
+    "unbackedNumbers": 6,
+    "badFormulas": 0,
+    "itemsOwnStatementPct": 100,
+    "statementsMean": 59,
+    "runsWithDuplicateNames": 0,
+    "biggestStatementMax": 337,
+    "leakRuns": 0,
+    "firstStatementMsMean": 1840,
+    "firstStatementMsMax": 1840,
+    "totalMsMean": 13518
+   }
+  },
+  "edits": null
+ },
+ "builds": [
+  {
+   "doc": "lulzbot-sidekick",
+   "run": 1,
+   "ok": true,
+   "error": null,
+   "firstTokenMs": 1778,
+   "firstStatementMs": 1840,
+   "totalMs": 13518,
+   "tidied": 0,
+   "uncitedMax": 0,
+   "renamed": 0,
+   "rewired": 0,
+   "resent": [],
+   "dangling": 0,
+   "structureFixes": 0,
+   "plan": [
+    "Fix it: TroubleshootTree (p88-93 issues), CodeLookup (p89 error codes)",
+    "Setup: StepWizard (p22-25 setup), StepWizard (p41-45 assembly), Checklist (p33-34 unboxing)",
+    "Print: StepWizard (p52-56 loading filament), Calculator (p79 filament dia -> nozzle temp), Calculator (p92 layer height -> nozzle dia)",
+    "Care: StepWizard (p82-84 maintenance), Table (p79 specs), Callout (p82 safety)",
+    "Search: DocSearch (search whole doc)"
+   ],
+   "score": {
+    "parseOk": true,
+    "renders": false,
+    "wouldRetry": true,
+    "errors": [
+     "field \"/value\" expects number but got string",
+     "field \"/value\" expects number but got string",
+     "field \"/value\" expects number but got string",
+     "field \"/value\" expects number but got string",
+     "field \"/value\" expects number but got string",
+     "field \"/value\" expects number but got string"
+    ],
+    "unresolved": [],
+    "docKind": "manual",
+    "kindOk": true,
+    "sections": 5,
+    "nonSectionTabs": 0,
+    "sectionTitles": [
+     "Fix it",
+     "Setup",
+     "Print",
+     "Care",
+     "Search"
+    ],
+    "components": {
+     "ManualApp": 1,
+     "Section": 5,
+     "TroubleshootTree": 1,
+     "Problem": 6,
+     "Cause": 6,
+     "CodeLookup": 1,
+     "Code": 4,
+     "StepWizard": 4,
+     "Step": 15,
+     "Calculator": 2,
+     "SelectInput": 2,
+     "Table": 1,
+     "Callout": 1,
+     "DocSearch": 1
+    },
+    "mix": {
+     "DocSearch": true,
+     "StepWizard or TroubleshootTree": true
+    },
+    "mixOk": true,
+    "cites": 30,
+    "citesFound": 16,
+    "citesExactPage": 15,
+    "notFound": [
+     {
+      "type": "TroubleshootTree",
+      "page": 96,
+      "quote": "Email Support@LulzBot.com or call +1-701-809-0800 ext 2"
+     },
+     {
+      "type": "Step",
+      "page": 33,
+      "quote": "Check for: Y-Axis, filament guide tube, SD card, USB cable, power cord, Allen key set"
+     },
+     {
+      "type": "Step",
+      "page": 37,
+      "quote": "Align Y-Axis guides with frame rails, install clamps and thumbscrews"
+     },
+     {
+      "type": "Step",
+      "page": 40,
+      "quote": "Plug large heater bed connector into back of print bed, secure with black retaining clip"
+     },
+     {
+      "type": "Step",
+      "page": 42,
+      "quote": "Slide Tool Head onto X-Axis mount, insert two top thumbscrews, tighten finger-tight"
+     },
+     {
+      "type": "Step",
+      "page": 45,
+      "quote": "Route guide tube from spool mount to extruder, do not insert into Tool Head yet"
+     },
+     {
+      "type": "Step",
+      "page": 43,
+      "quote": "Plug Tool Head harness into mount connector, slip black loop over thumbscrew"
+     },
+     {
+      "type": "Step",
+      "page": 52,
+      "quote": "Flip red power switch to ON, wait for auto-home"
+     },
+     {
+      "type": "Step",
+      "page": 53,
+      "quote": "Use gLCD: Change Filament > Preheat PLA, then pull out filament"
+     },
+     {
+      "type": "Step",
+      "page": 54,
+      "quote": "Feed filament through guide tube until it extrudes from nozzle"
+     },
+     {
+      "type": "Step",
+      "page": 83,
+      "quote": "Use compressed air to blow dust from hot end and part cooling fans"
+     },
+     {
+      "type": "Step",
+      "page": 84,
+      "quote": "Pluck belts - they should resonate like a guitar string"
+     },
+     {
+      "type": "Step",
+      "page": 83,
+      "quote": "Heat to 205°C, wipe with maroon pad to remove residue"
+     },
+     {
+      "type": "Step",
+      "page": 85,
+      "quote": "In Cura: Settings > Printer > Manage Printers > Upgrade Firmware"
+     }
+    ],
+    "quotesOver25Words": 0,
+    "quoteWordsMean": 11.9,
+    "quotesUnder5Words": 2,
+    "numbersNotInQuote": [],
+    "plainFieldCites": [],
+    "unbacked": [
+     "Calculator \"What temperature to use?\": 230",
+     "Calculator \"What temperature to use?\": 240",
+     "Calculator \"What layer height to use?\": 0.75",
+     "Calculator \"What layer height to use?\": 0.6",
+     "Calculator \"What layer height to use?\": 0.9",
+     "Calculator \"What layer height to use?\": 0.3"
+    ],
+    "badFormulas": [],
+    "statements": 59,
+    "duplicateNames": [],
+    "itemsOwn": 40,
+    "itemsInline": 0,
+    "biggestStatement": 337,
+    "leaks": []
+   },
+   "program": "root = ManualApp(\"LulzBot SideKick\", \"User Guide v1.2 - 02 09 22\", \"manual\", [fix, setup, print, care, find])\nfix = Section(\"Fix it\", [tree, codes])\ntree = TroubleshootTree(\"What's wrong?\", [p1, p2, p3, p4, p5, p6], \"Contact LulzBot Support\", 96, \"Email Support@LulzBot.com or call +1-701-809-0800 ext 2\")\np1 = Problem(\"Print won't stick to bed\", [c1])\nc1 = Cause(\"Is the Z-offset correct?\", [\"Adjust Z-offset via gLCD: Configuration > Probe Z-Offset\", \"Turn knob counter-clockwise to lower nozzle\", \"Turn knob clockwise to raise nozzle\"], 88, \"Z-offset is the distance between the nozzle of your tool head and the build surface\")\np2 = Problem(\"Filament jams or clogs\", [c2])\nc2 = Cause(\"Is the nozzle clogged?\", [\"Perform cold pull: heat to filament temp, cool to 100°C, gently pull filament\", \"Clean nozzle with maroon 7447 pad at 205°C\", \"Replace nozzle if worn\"], 90, \"Perform a few cold pulls to try and remove any contaminants that may be in the nozzle\")\np3 = Problem(\"Over extrusion - prints are blobby\", [c3])\nc3 = Cause(\"Is filament diameter set correctly?\", [\"Check slicer for 1.75mm or 2.85mm setting\", \"Measure filament with calipers\", \"Replace nozzle if widened\"], 91, \"Be sure that the filament diameter is set correctly within your slicer\")\np4 = Problem(\"Layer separation or warping\", [c4])\nc4 = Cause(\"Is the print temperature too low?\", [\"Increase hot end temperature by 5-10°C\", \"Use an enclosure for ABS\", \"Reduce layer height to 0.125-0.375mm\"], 92, \"ABS tends to warp and shrink after it is printed and this can cause the layers to come apart\")\np5 = Problem(\"Lines on sides of print\", [c5])\nc5 = Cause(\"Are the belts loose?\", [\"Tighten X/Y/Z belts using tension knobs\", \"Belt should resonate like a guitar string\", \"Perform PID tune on bed if horizontal lines\"], 93, \"Usually this is a sign of belts that may be a bit loose\")\np6 = Problem(\"Printer won't home\", [c6])\nc6 = Cause(\"Is there an obstruction?\", [\"Check for debris on X/Y/Z rails\", \"Verify BLTouch sensor is clean\", \"Increase homing sensitivity in firmware\"], 89, \"Check for any obstructions in the tool head or bed path\")\ncodes = CodeLookup(\"Lights and error codes\", [e1, e2, e3, e4])\ne1 = Code(\"Mintemp\", \"Thermistor not detected\", \"Check thermistor connection, test with multimeter, replace if needed\", 89, \"Temperature dropping below 0°C. Usually due to the printer not sensing a thermistor\")\ne2 = Code(\"Maxtemp\", \"Hotend overheating\", \"Check thermistor wires aren't touching, replace mosfet if control board faulty\", 89, \"Printer sensing a hotend temperature above 305°C\")\ne3 = Code(\"Thermal Runaway\", \"Bed or hotend cooling too fast\", \"Check for drafts, ensure no fans blowing on printer\", 89, \"Temperature on the bed/tool head has swayed too far from the set temperature\")\ne4 = Code(\"Homing Failed\", \"Printer can't find home position\", \"Clear obstructions, check limit switches\", 89, \"The printer is not able to home itself in the x/y/z axis\")\nsetup = Section(\"Setup\", [unpack, assemble, load])\nunpack = StepWizard(\"Unpack and prepare\", [s1, s2, s3], \"Ready for assembly\")\ns1 = Step(\"Remove SideKick from box\", 28, \"Firmly grasp the printer frame and lift the printer and packing foam straight up and out of the box\", \"Keep all packing materials for warranty service\")\ns2 = Step(\"Remove orange shipping fasteners\", 28, \"Remove all orange shipping fasteners from the printer\", \"Save all orange fasteners with packaging\")\ns3 = Step(\"Verify all items from accessory bag\", 33, \"Check for: Y-Axis, filament guide tube, SD card, USB cable, power cord, Allen key set\", \"Optional items: Deluxe Tool Kit, Filament Runout Sensor\")\nassemble = StepWizard(\"Assemble the printer\", [s4, s5, s6, s7, s8], \"Ready to load filament\")\ns4 = Step(\"Mount Y-Axis carriage\", 37, \"Align Y-Axis guides with frame rails, install clamps and thumbscrews\", \"Do not fully tighten clamps yet\")\ns5 = Step(\"Connect bed wiring\", 40, \"Plug large heater bed connector into back of print bed, secure with black retaining clip\", \"Ensure connectors are fully seated\")\ns6 = Step(\"Install Tool Head\", 42, \"Slide Tool Head onto X-Axis mount, insert two top thumbscrews, tighten finger-tight\", \"Use correct Tool Head for your filament diameter\")\ns7 = Step(\"Attach filament guide tube\", 45, \"Route guide tube from spool mount to extruder, do not insert into Tool Head yet\", \"Critical for print quality\")\ns8 = Step(\"Connect Tool Head wiring\", 43, \"Plug Tool Head harness into mount connector, slip black loop over thumbscrew\", \"Power switch must be OFF\")\nload = StepWizard(\"Load filament\", [s9, s10, s11], \"Ready to print\")\ns9 = Step(\"Power on printer\", 52, \"Flip red power switch to ON, wait for auto-home\", \"Verify power supply voltage switch matches your region\")\ns10 = Step(\"Remove old filament\", 53, \"Use gLCD: Change Filament > Preheat PLA, then pull out filament\", \"Hot end is at 190°C - do not touch\")\ns11 = Step(\"Insert new PLA filament\", 54, \"Feed filament through guide tube until it extrudes from nozzle\", \"Trim filament at 45° if resistance\")\nprint = Section(\"Print\", [loadtemp, layercalc])\nloadtemp = Calculator(\"What temperature to use?\", [i1], \"filament == \\\"PLA\\\" ? 200 : filament == \\\"PETg\\\" ? 230 : filament == \\\"ABS\\\" ? 240 : filament == \\\"TPU\\\" ? 220 : 200\", \"Nozzle Temperature\", \"°C\", 72, \"Filament Purging Temperature (°C)\")\ni1 = SelectInput(\"filament\", \"Filament Type\", [o1, o2, o3, o4])\no1 = Option(\"PLA\", \"PLA\")\no2 = Option(\"PETg\", \"PETg\")\no3 = Option(\"ABS\", \"ABS\")\no4 = Option(\"TPU\", \"TPU\")\nlayercalc = Calculator(\"What layer height to use?\", [i2], \"nozzle == \\\"0.5mm\\\" ? min(0.375, nozzle * 0.75) : nozzle == \\\"0.8mm\\\" ? min(0.6, nozzle * 0.75) : nozzle == \\\"1.2mm\\\" ? min(0.9, nozzle * 0.75) : 0.3\", \"Optimal Layer Height\", \"mm\", 92, \"Generally, the optimal printing layer height is going to be 25-75% of the nozzle diameter\")\ni2 = SelectInput(\"nozzle\", \"Nozzle Diameter\", [o5, o6, o7])\no5 = Option(\"0.5mm\", \"0.5mm\")\no6 = Option(\"0.8mm\", \"0.8mm\")\no7 = Option(\"1.2mm\", \"1.2mm\")\ncare = Section(\"Care\", [maintain, specs, warn])\nmaintain = StepWizard(\"Maintain your printer\", [s12, s13, s14, s15], \"Printer running smoothly\")\ns12 = Step(\"Clean fans every 2-4 weeks\", 83, \"Use compressed air to blow dust from hot end and part cooling fans\", \"Do not touch hot end - it can be over 180°C\")\ns13 = Step(\"Check belt tension\", 84, \"Pluck belts - they should resonate like a guitar string\", \"Loosen by turning knob counter-clockwise, tighten clockwise\")\ns14 = Step(\"Clean nozzle with 7447 pad\", 83, \"Heat to 205°C, wipe with maroon pad to remove residue\", \"Do not use metal tools\")\ns15 = Step(\"Update firmware via Cura\", 85, \"In Cura: Settings > Printer > Manage Printers > Upgrade Firmware\", \"Always use latest Cura LulzBot Edition\")\nspecs = Table(\"Technical Specifications\", [\"Feature\", \"Value\"], [[\"Build Volume\", \"162 x 162 x 181 mm\"], [\"Bed Temperature\", \"Up to 110°C\"], [\"Filament Diameter\", \"1.75mm or 2.85mm\"], [\"Motion Resolution\", \"10, 10, <5μ\"], [\"Operating Temp\", \"5°C to 32°C\"], [\"Weight\", \"18.92lb\"]], 79, \"TECHNICAL SPECIFICATIONS\")\nwarn = Callout(\"warning\", \"Safety First\", 82, \"ALWAYS disconnect the printer by unplugging the power cord before attempting to enter the electronics box enclosure\", \"Electric shock can kill. Failure to follow warnings could result in personal injury, death, or property damage.\")\nfind = Section(\"Search\", [search])\n$q = \"\"\nhits = Query(\"search_doc\", {query: $q}, {results: []})\nsearch = DocSearch(\"Search the document\", $q, hits.results)"
+  }
+ ],
+ "edits": []
+}

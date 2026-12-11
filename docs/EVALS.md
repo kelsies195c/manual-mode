@@ -1,28 +1,89 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). 90 live model calls in total.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76.
 
 ## Summary
 
-| Metric (the three sample documents) | Before (baseline, 9 runs) | After (final prompt, 3 runs) | Target |
-|---|---|---|---|
-| Program parses | 9/9 | 3/3 | 100% |
-| Renders with no dropped component or missing name | 4/9 | **3/3** | 100% |
-| Tabs: runs over 5 / most tabs | 3 / 8 | **0 / 5** | ≤ 5 |
-| Quotes found in the PDF (same matcher as the app) | 85.0% (625 quotes) | **92.1%** (177) | ≥ 95% |
-| Citations on plain fields (name, date, free text) | 1 (W-4: 3) | **0** | 0 |
-| List items written as their own statement (streaming) | 65.4% (Lantern: 0%) | **100%** | |
-| Biggest single statement | 5,391 chars | 1,765 chars | |
-| Numbers not on the cited page (Field max, Calculator constants) | 14 | **0** | 0 |
-| Prompt placeholders leaked | 0 | 0 | 0 |
-| First statement on screen, mean / worst | 1.08 s / 2.72 s | 1.21 s / 1.80 s | < 3 s |
-| Whole app, mean | 22.5 s | 23.3 s | |
-| Component mix as the story needs it | 6/9 | 1/3 | 3/3 |
-| Edits that land only in the right tab and keep state | 4/9 | **7/9** | ≥ 90% |
+| Metric (the three sample documents) | Before (baseline, 9 runs) | Round 1 (v6, 3 runs) | Round 2 (9 runs) | Target |
+|---|---|---|---|---|
+| Program parses | 9/9 | 3/3 | 9/9 | 100% |
+| Renders with no dropped component or missing name | 4/9 | **3/3** | 8/9 (the miss is repaired since, see Round 2) | 100% |
+| Tabs: runs over 5 / most tabs | 3 / 8 | **0 / 5** | **0 / 4** | ≤ 5 |
+| Quotes found in the PDF (same matcher as the app) | 85.0% (625 quotes) | 92.1% (177) | **95.2%** (461) | ≥ 95% |
+| Citations on plain fields (name, date, free text) | 1 (W-4: 3) | **0** | **0** (3 removed by the server) | 0 |
+| List items written as their own statement (streaming) | 65.4% (Lantern: 0%) | **100%** | **100%** | |
+| Biggest single statement | 5,391 chars | 1,765 chars | 432 chars | |
+| Numbers not on the cited page (Field max, Calculator constants) | 14 | **0** | **0** | 0 |
+| Prompt placeholders leaked | 0 | 0 | 0 | 0 |
+| First statement on screen, mean / worst | 1.08 s / 2.72 s | 1.21 s / 1.80 s | 1.61 s / 2.33 s | < 3 s |
+| Whole app, mean | 22.5 s | 23.3 s | 19.2 s | |
+| Component mix as the story needs it (round-1 checks) | 6/9 | 1/3 | – | 3/3 |
+| Component mix, stricter round-2 checks | – | 0/3 | **9/9** | all |
+| Edits that land only in the right tab and keep state | 4/9 | **7/9** | 7/9 (state kept 9/9) | ≥ 90% |
 
 The tabs limit, statement-per-item streaming and plain-field citations are fixed. The program renders more often, and fewer quotes and numbers fail the check. The component mix target is still missed (details below), the quote target is close but not met (92%, with single runs reaching 96–98%), and edits went from 44% to 78%.
 
 Versions: v1 is the original prompt (baseline), v2–v4 are iterations 1–3, v5 is `final.json` and v6 is the committed prompt (`final-fix*.json`). "After" is v6. It got 1 run per sample plus 3 Lantern edits because the 90-call budget was used up. v5 had the full run (3 runs per sample, robustness docs, 9 edits) and differs from v6 in a few prompt lines: the rulebook wording, a name-uniqueness rule with a 40-item list cap, and one recipe example. In v5 the rulebook wording made the Lantern app loop (see "Failures the eval caught"). v5's numbers are listed below so nothing is hidden. The edit rules are the same in v5 and v6, so the "After" edit score combines v5's Brewline and Northwind edits with v6's Lantern edits.
+
+## Round 2: a plan step and server-side repairs
+
+Round 2 (`round2-final.json`: 3 runs per sample, 1 run per robustness document, 9 edits, 21 calls) reaches the quote target and the stricter component mix. Renders are 8/9 and edits 7/9. Every new app reached its first statement in under 3 s (worst 2.33 s of 12).
+
+**Stricter mix checks.** The round-1 checks only asked for tool types. Round 2 also checks what the tools do. Brewline needs a CodeLookup that includes the status-light states and a Calculator from water hardness to a brew or week interval. Northwind needs one FormWizard with FormRules for approval, for the city-tier limits (a computable rule per tier) and for meals by tier. Lantern needs the player-count setup as a grouped Checklist or a Calculator, plus a TurnTracker and a RuleLookup. Under these checks round 1 scores 0/3 (v6) and 0/9 (v5): `r1-rescored-final*.json`, re-scored with no model call.
+
+**How the component mix is planned.** Two parts:
+
+1. **In-band plan.** The model starts its reply with one comment line per tab, e.g. `# Care: Checklist (p10 cleaning schedule), Calculator (p12 descale interval)`, with 3 to 5 lines. A "cues → tools" map in the prompt says which document cue becomes which tool: a table of numbers becomes a Calculator with its own SelectInput; a two-limit row ("600 brews or 16 weeks") becomes Option values 1..n with a formula that returns the row's text; a claim with caps becomes one FormWizard with a category select and one FormRule per category; error codes and status lights become one CodeLookup; variant setup becomes a "Setup for your player count" Checklist with a group per variant; rules become a RuleLookup with question-and-answer wording. The route strips the plan lines before streaming and logs them. All 12 final builds wrote a plan. With the plan, the mean first statement went from 1.21 s to 1.61 s, and the mix was fixed: Brewline got its hardness Calculator and Lantern its grouped setup in every run.
+2. **Deterministic repairs in the route.** The route logs each repair and the eval counts them:
+   - **NameGuard** renames a name the model reuses for a different item (`c1` CheckItems over `c1` Causes): 16 renames in 9 runs. It merges repeated Checklists and wires a lookup Calculator's formula to its SelectInput (1 rewire).
+   - **Adoption** lists a new FormRule, Rule, Code, CheckItem or Problem that was written but not listed. The item goes to the list of the same kind with the most similar items.
+   - **Dangling refs** removes names that were listed but never written (2), and only when the reply finished normally.
+   - **Structure** (`structure.ts`): the root holds Sections only. A tool shown twice is kept once. Same-titled tabs merge and empty tabs go. Tabs past the fifth merge into the fifth. A DocSearch is dropped for a document the model reads in full, and so is any part that reads an undefined name.
+   - **Runaway lists**: an open list with 80 or more names fails fast with a stream error. Without this, `fr1…fr1600` runs to the token limit (seen in iteration 7).
+   - **Edits** put back any existing tool, tab or stateful title that the patch dropped or renamed, unless the request asks for a removal or a rename.
+
+**Quotes.** Quotes must start at the first word of a sentence or table row, run 6–12 words, never cross a line break and never quote a header row. Long documents now go to the model as excerpts cut at sentence ends, with page and sidebar numbers removed (`doc-text.ts`). Quotes found: Brewline 93.1%, Northwind 99.1%, Lantern 94.9%, 95.2% overall (exact page 93.1%). No quote is rewritten; the matcher is unchanged (exact, then 12% fuzzy).
+
+### Round 2 per document
+
+| Document | Renders | Tabs | Mix (round-2 checks) | Quotes found | Notes |
+|---|---|---|---|---|---|
+| Brewline | 2/3 | 4, 4, 4 | 3/3 | 93.1% (189) | run 2 wrote `CheckItem(label, page, detail, page, quote)` for several items |
+| Northwind | 3/3 | 4, 4, 4 | 3/3 | 99.1% (115) | 7 FormRule thresholds not inside their own quote (header-row quotes) |
+| Lantern | 3/3 | 3, 3, 3 | 3/3 | 94.9% (157) | 18 quotes under 5 words (short rule cells); run 1 wrote `diff` twice |
+| IRS W-4 | 0/1 | 1 | ok | 100% (2) | the stream ended after 12 statements at 48 s; the app would retry |
+| LulzBot SideKick (long) | 1/1 | 6 | ok | 52.5% (40) | not capped at 5 tabs (fixed since, see below); a layer-height Calculator with numbers not on its page |
+| Gift of the Magi (story) | 1/1 | 2 | ok | – | DocReader and a note, no tools |
+
+**Fixed after the final run and checked by replay, with no model call.** A mock provider streams the saved program through the real route.
+- **Brewline run 2.** `tidy.ts` now rewrites a `CheckItem` with the page written twice to `(label, page, quote)`. The replayed run renders with 68/71 quotes found.
+- **SideKick tabs.** The SideKick app kept 6 tabs, though `enforceStructure` caps the saved program at 5 on replay. The likely cause is the provider reporting `finish_reason: "length"`, which skipped the structure pass. The pass now runs after a token-limit stop too, and the route logs any finish reason other than `stop`. A live re-run (`r2-lulzbot-check.json`, 1 call) gave 5 tabs but did not render: 6 Option values were strings where numbers were expected. Its quotes were 16/30.
+
+### Round 2 edits
+
+| Request | Round 1 | Round 2 |
+|---|---|---|
+| Brewline: reminder for the next descale | pass | pass (Care tab) |
+| Brewline: shorter error-code actions | pass | pass (only `e1…e9`) |
+| Brewline: sour espresso in troubleshooting | pass | pass (new Problem + Cause in the tree) |
+| Northwind: mileage line for my own car | fail (no change) | fail: added the mileage Field to the claim form, but also rewrote the checklist in another tab |
+| Northwind: warn above the lodging cap | pass | fail: added the right FormRule (`nights > 0 && region == "Tier 1" && total > 180 * nights`), plus an extra Calculator in the costs tab |
+| Northwind: tips question in the FAQ | pass | pass |
+| Lantern: make it for 3 players | pass | pass (setup Checklist only) |
+| Lantern: rule for an empty supply | fail (unlisted) | pass |
+| Lantern: shorter phase descriptions | pass | pass |
+| **Total** | **7/9** | **7/9**, all 9 render and keep state |
+
+Edits run before the final run: `r2-edits1.json` 7/9 and `r2-edits2.json` 6/9. Their failures (the descale reminder adopted into the wrong tab, a nested Section in a base app) led to the similarity-based adoption and the "never remove tools" edit rule.
+
+### Remaining issues after round 2
+
+- **Northwind header-row quotes.** A tier FormRule sometimes quotes the table header plus the first row (`CITY TIER NIGHTLY ROOM CAP ... Tier 1 $180`). The quote is found, but the threshold sits in the header-led text, and the threshold check (`numbersNotInQuote`: 7) catches it. The prompt forbids header rows, but the model still does it in about 1 run in 3.
+- **Edits touch a second tab.** Both Northwind failures made the right change and then also rewrote something in another tab. The extra statement is not destructive (state is kept), but the eval counts it as a failure.
+- **Long document.** SideKick quotes stay low (52–53%), and its Calculators use numbers from outside their quoted page.
+- **Robustness renders.** The W-4 stream stopped early once; the app's retry would cover it. The SideKick re-run had string Option values.
+- **Variance.** Single runs still swing: in iteration 12, Brewline compressed its Step quotes and only 52.9% were found. The 9-run average is the number to use.
+- **Not done here (renderer lane).** The grouped "Setup for your player count" Checklist shows every group. A player-count filter in the Checklist view would make it read as a selector.
 
 ## Method
 
@@ -62,7 +123,15 @@ Robustness documents (`eval/docs/SOURCES.md`): IRS Form W-4 2026 (public domain)
 | `iter1.json`, `iter2.json`, `iter3.json` | prompts v2, v3, v4: 1 run × 3 samples + 9 edits each | 36 |
 | `final.json` | v5: 3 runs × 3 samples, 1 × 3 robustness docs, 9 edits | 21 |
 | `final-fix.json`, `final-fix-edits.json` | v6 (committed): 1 run × 3 samples, 3 Lantern edits | 6 |
-| | **total** | **90** |
+| | **round 1 total** | **90** |
+| `r1-rescored-final.json`, `r1-rescored-final-fix.json` | round 1 programs re-scored with the round-2 checks | 0 |
+| `r2-iter1.json` … `r2-iter11.json` | round-2 prompt iterations: 1 run × 3 samples each (quotes 89–99%, mix 1/3 to 3/3) | 33 |
+| `r2-iter12.json` | Brewline only, after the status-light and two-limit examples | 1 |
+| `r2-edits1.json`, `r2-edits2.json` | 9 edits each, during iterations | 18 |
+| (no file) | first final run, stopped after 2 calls to add the judge items | 2 |
+| `round2-final.json` | final: 3 runs × 3 samples, 1 × 3 robustness docs, 9 edits | 21 |
+| `r2-lulzbot-check.json` | SideKick re-run to check the tab cap | 1 |
+| | **round 2 total** | **76** |
 
 Result files hold each run's program, timings and scores. They contain no key and no prompts. Re-score any file without a model call: `scripts/eval.sh --tag <name> --from eval/results/<name>.json`.
 
@@ -139,7 +208,10 @@ Without the tab hint, the baseline passed 3/6. Edits stream their first changed 
 - **Invented caps.** "Business Miles" got max 1000 and "Trip Duration" max 30; neither cap is in the document.
 - **Wrong-tab edits** from the open-tab hint, and **overwrites** from reused short names (see the edits table).
 
-## Remaining issues
+## Remaining issues (round 1)
+
+Round 2 addressed most of these; see "Remaining issues after round 2" above.
+
 
 - **Quotes are at 92%, not 95%.** Most misses are Brewline step text with dropped articles, and the long document (SideKick 67%, where the model sees only per-page excerpts). These items are already shown as "not found in document" in the app. A deterministic snap of a near-verbatim quote to the exact page text would close most of the gap. It is not done here, because it would change what the trust check measures.
 - **Component mix.** The final Brewline apps did not include a water-hardness interval Calculator: they use a StepWizard for the hardness setting and a filter Calculator. No Lantern run put the player-count setup into Checklist groups: it goes to a Table, and pushing harder caused the runaway list. Northwind is fine when names don't clash.

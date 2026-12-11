@@ -46,7 +46,10 @@ const DOCS: DocCase[] = [
     mix: (a) => ({
       CodeLookup: a.has("CodeLookup"),
       StepWizard: a.has("StepWizard"),
-      "Calculator(hardness)": a.nodes.some((n) => n.typeName === "Calculator" && /hard/i.test(text(n))),
+      // the descale interval per water hardness (the table on the descaling page), not just the hardness test
+      // the sample card's story: the descale light is blinking, so status lights must be lookup entries
+      "Code(status light)": a.nodes.some((n) => n.typeName === "Code" && /light/i.test(String(n.props.code))),
+      "Calculator(hardness -> interval)": a.nodes.some((n) => n.typeName === "Calculator" && /hard/i.test(text(n)) && /brew|week|interval|descal/i.test(text(n))),
     }),
     edits: [
       { request: "add a reminder for the next descale", target: /descal/i },
@@ -61,8 +64,11 @@ const DOCS: DocCase[] = [
     kind: ["procedure"],
     mix: (a) => ({
       FormWizard: a.has("FormWizard"),
-      "Field.max(limit)": a.nodes.some((n) => n.typeName === "Field" && typeof n.props.max === "number"),
       "FormRule(approval)": a.nodes.some((n) => n.typeName === "FormRule" && /approv/i.test(text(n))),
+      // a limit that depends on the city tier, checked inside the form: a FormRule like tier == "Tier 2" && amount > 240
+      "FormRule(tier limit)": tierRules(a).length > 0,
+      // the per-diem caps by tier, checked against a per-day amount the user enters
+      "FormRule(meals by tier)": tierRules(a).some((r) => /meal|per diem|per-diem|daily/i.test(text(r))),
     }),
     edits: [
       { request: "add a mileage line for my own car", target: /FormWizard/ },
@@ -76,7 +82,8 @@ const DOCS: DocCase[] = [
     robust: false,
     kind: ["rulebook"],
     mix: (a) => ({
-      "Checklist(by player count)": a.nodes.some((n) => n.typeName === "CheckItem" && /player|\d/i.test(String(n.props.group ?? ""))),
+      // pick your player count: Checklist items grouped by player count, or a Calculator whose input is the player count
+      "player-count setup (grouped Checklist or Calculator)": playerGroups(a) > 0 || playerCalcs(a) > 0,
       TurnTracker: a.has("TurnTracker"),
       RuleLookup: a.has("RuleLookup"),
     }),
@@ -111,6 +118,38 @@ const DOCS: DocCase[] = [
     edits: [],
   },
 ];
+
+/** Nodes inside FormWizards. */
+function formOf(a: Analysis): ElementNode[] {
+  const out: ElementNode[] = [];
+  for (const n of a.nodes) if (n.typeName === "FormWizard") walk([n.props.fields, n.props.rules], out);
+  return out;
+}
+/** FormRules like tier == "Tier 2" && lodging > 240 whose names are all fields of their form (so the app can compute them). */
+function tierRules(a: Analysis): ElementNode[] {
+  const out: ElementNode[] = [];
+  for (const f of a.nodes.filter((x) => x.typeName === "FormWizard")) {
+    const fields: ElementNode[] = [];
+    walk(f.props.fields, fields);
+    const names = new Set(fields.filter((x) => x.typeName === "Field").map((x) => String(x.props.name)));
+    const rules: ElementNode[] = [];
+    walk(f.props.rules, rules);
+    for (const r of rules) {
+      const w = String(r.props.when ?? "");
+      if (r.typeName === "FormRule" && /==\s*["']/.test(w) && />/.test(w) && /tier/i.test(text(r)) && formulaVars(w).every((v) => names.has(v))) out.push(r);
+    }
+  }
+  return out;
+}
+const playerGroups = (a: Analysis) => new Set(a.nodes.filter((n) => n.typeName === "CheckItem" && /player|^\s*\d/i.test(String(n.props.group ?? ""))).map((n) => String(n.props.group))).size;
+function playerCalcs(a: Analysis): number {
+  return a.nodes.filter((n) => {
+    if (n.typeName !== "Calculator") return false;
+    const sub: ElementNode[] = [];
+    walk(n.props.inputs, sub);
+    return sub.some((x) => x.typeName === "SelectInput" && /player/i.test(`${x.props.name} ${x.props.label}`));
+  }).length;
+}
 
 const INTERACTIVE = ["TroubleshootTree", "StepWizard", "Checklist", "CodeLookup", "RuleLookup", "Calculator", "FormWizard", "TurnTracker"];
 /** Components that are list items: each should be its own statement so the app fills in while streaming. */
@@ -211,6 +250,17 @@ function unbackedNumbers(nodes: ElementNode[], pages: EvalPage[], matcher: Match
   return out;
 }
 
+/** The prompt asks for a FormRule threshold or Field max to be in that item's quote. */
+function numbersNotInQuote(nodes: ElementNode[]): string[] {
+  const out: string[] = [];
+  for (const n of nodes) {
+    const q = String(n.props.quote ?? "");
+    const nums = n.typeName === "FormRule" ? formulaNumbers(String(n.props.when ?? "")).filter((x) => x !== 0) : n.typeName === "Field" && typeof n.props.max === "number" ? [n.props.max] : [];
+    for (const x of nums) if (!numOnPage(x, q)) out.push(`${n.typeName} ${n.typeName === "FormRule" ? n.props.when : n.props.label}: ${x}`);
+  }
+  return out;
+}
+
 const FUNCS = new Set(["min", "max", "round", "ceil", "floor", "abs"]);
 
 /** Calculator formulas / FormRule conditions that read names the tool doesn't have or call unknown functions. */
@@ -265,6 +315,11 @@ interface Score {
   citesExactPage: number;
   notFound: { type: string; page: number | null; quote: string }[];
   quotesOver25Words: number;
+  quoteWordsMean: number | null;
+  /** quotes under 5 words (usually a heading: found, but it backs nothing) */
+  quotesUnder5Words: number;
+  /** FormRule thresholds and Field caps whose number is not in the item's own quote */
+  numbersNotInQuote: string[];
   plainFieldCites: string[];
   unbacked: string[];
   badFormulas: string[];
@@ -277,7 +332,7 @@ interface Score {
   leaks: string[];
 }
 
-function score(program: string, c: DocCase, pages: EvalPage[]): Score {
+function score(program: string, c: DocCase, pages: EvalPage[], resent: string[] = []): Score {
   const matcher = createMatcher(pages);
   const r = parser.parse(program);
   const nodes: ElementNode[] = [];
@@ -312,13 +367,17 @@ function score(program: string, c: DocCase, pages: EvalPage[]): Score {
     citesExactPage: cites.filter((x) => x.status === "verified").length,
     notFound: cites.filter((x) => x.status === "not-found" || x.status === "missing").map(({ type, page, quote }) => ({ type, page, quote })),
     quotesOver25Words: cites.filter((x) => x.words > 25).length,
+    quoteWordsMean: mean(cites.map((x) => x.words)),
+    quotesUnder5Words: cites.filter((x) => x.words < 5).length,
+    numbersNotInQuote: numbersNotInQuote(nodes),
     plainFieldCites: nodes
       .filter((n) => n.typeName === "Field" && typeof n.props.quote === "string" && n.props.quote && (["text", "date"].includes(String(n.props.kind)) || (n.props.kind === "number" && typeof n.props.max !== "number")))
       .map((n) => String(n.props.label)),
     unbacked: unbackedNumbers(nodes, pages, matcher),
     badFormulas: badFormulas(nodes),
     statements: r.meta.statementCount,
-    duplicateNames: [...new Set(statementNames(program).filter((n, i, all) => all.indexOf(n) !== i))],
+    // a parent the route sent again with an adopted item is not a model duplicate
+    duplicateNames: [...new Set(statementNames(program).filter((n, i, all) => all.indexOf(n) !== i && !resent.includes(n)))],
     itemsOwn: g.own,
     itemsInline: g.inline,
     biggestStatement: g.biggest,
@@ -337,6 +396,8 @@ console.log = (...a: unknown[]) => {
   log(...a);
 };
 const tidied = (from: number) => routeLog.slice(from).reduce((n, l) => n + Number(l.match(/dropped (\d+) citation/)?.[1] ?? 0), 0);
+const planOf = (from: number) => routeLog.slice(from).find((l) => / plan: /.test(l))?.replace(/^.* plan: /, "").split(" / ") ?? [];
+const logCount = (from: number, re: RegExp) => routeLog.slice(from).reduce((n, l) => n + Number(l.match(re)?.[1] ?? 0), 0);
 const adopted = (from: number) => routeLog.slice(from).reduce((n, l) => n + Number(l.match(/adopted (\d+) unlisted/)?.[1] ?? 0), 0);
 
 interface Call {
@@ -351,6 +412,22 @@ interface Call {
   tidied: number;
   /** new edit items tidy.ts had to add to their parent list */
   adopted: number;
+  /** the model's # plan lines (new apps), as the route logged them */
+  plan: string[];
+  /** Field caps with no citation that tidy.ts dropped */
+  uncitedMax: number;
+  /** list references to a same-named statement of another kind that the route renamed */
+  renamed: number;
+  /** lookup Calculator inputs renamed to the formula's name */
+  rewired: number;
+  /** parents the route sent again (an unlisted item added, or never-written names removed) */
+  resent: string[];
+  /** names listed but never written, removed from their lists by the route */
+  dangling: number;
+  /** tab-structure repairs (duplicate tools, extra tabs, broken parts), see structure.ts */
+  structureFixes: number;
+  /** edits: existing tools or titles put back */
+  keptBack: number;
 }
 
 async function callBuild(name: string, pages: EvalPage[], current?: string, request?: string): Promise<Call> {
@@ -364,7 +441,7 @@ async function callBuild(name: string, pages: EvalPage[], current?: string, requ
       body: JSON.stringify({ doc: { name, pages }, current, request }),
     }),
   );
-  if (!res.ok || !res.body) return { raw: "", ok: false, status: res.status, error: (await res.text()).slice(0, 200), firstTokenMs: null, firstStatementMs: null, totalMs: Date.now() - t0, tidied: 0, adopted: 0 };
+  if (!res.ok || !res.body) return { raw: "", ok: false, status: res.status, error: (await res.text()).slice(0, 200), firstTokenMs: null, firstStatementMs: null, totalMs: Date.now() - t0, tidied: 0, adopted: 0, plan: [], uncitedMax: 0, renamed: 0, rewired: 0, resent: [], dangling: 0, structureFixes: 0, keptBack: 0 };
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let raw = "";
@@ -378,7 +455,7 @@ async function callBuild(name: string, pages: EvalPage[], current?: string, requ
     if (firstStmt == null && (current ? raw.includes("\n") : completeStatements(extractProgram(raw)).trim())) firstStmt = Date.now() - t0;
   }
   const error = raw.includes(STREAM_ERROR) ? raw.slice(raw.indexOf(STREAM_ERROR)).trim() : null;
-  return { raw: error ? raw.slice(0, raw.indexOf(STREAM_ERROR)) : raw, ok: !error, status: res.status, error, firstTokenMs: firstToken, firstStatementMs: firstStmt, totalMs: Date.now() - t0, tidied: tidied(logFrom), adopted: adopted(logFrom) };
+  return { raw: error ? raw.slice(0, raw.indexOf(STREAM_ERROR)) : raw, ok: !error, status: res.status, error, firstTokenMs: firstToken, firstStatementMs: firstStmt, totalMs: Date.now() - t0, tidied: tidied(logFrom), adopted: adopted(logFrom), plan: planOf(logFrom), uncitedMax: logCount(logFrom, /dropped (\d+) uncited Field max/), renamed: logCount(logFrom, /renamed (\d+) reused name/), rewired: logCount(logFrom, /rewired (\d+) lookup input/), resent: routeLog.slice(logFrom).flatMap((l) => [...l.matchAll(/(?:unlisted new item\(s\): .*? into|from lists: .*? in|\), resent) ([\w]+(?:, [\w]+)*)/g)].flatMap((m) => m[1].split(/,\s*/))), dangling: logCount(logFrom, /dropped (\d+) never-written/), structureFixes: logCount(logFrom, /structure: (\d+) fix/), keptBack: logCount(logFrom, /kept (\d+) existing part/) };
 }
 
 // ── Edits ──
@@ -399,6 +476,8 @@ interface EditScore {
   firstStatementMs: number | null;
   totalMs: number;
   adopted: number;
+  /** existing tools or titles the edit dropped and the route put back */
+  keptBack: number;
   patch: string;
 }
 
@@ -430,7 +509,7 @@ async function runEdit(c: DocCase, e: EditCase, base: string, pages: EvalPage[],
   return scoreEdit(e, base, extractProgram(call.raw), call);
 }
 
-function scoreEdit(e: EditCase, base: string, patch: string, call: Pick<Call, "ok" | "firstStatementMs" | "totalMs"> & { adopted?: number }): EditScore {
+function scoreEdit(e: EditCase, base: string, patch: string, call: Pick<Call, "ok" | "firstStatementMs" | "totalMs"> & { adopted?: number; keptBack?: number }): EditScore {
   const merged = adoptSections(patch.trim() ? mergeStatements(base, patch) : base);
   const r = parser.parse(merged);
   const b = parser.parse(base);
@@ -472,6 +551,7 @@ function scoreEdit(e: EditCase, base: string, patch: string, call: Pick<Call, "o
     firstStatementMs: call.firstStatementMs,
     totalMs: call.totalMs,
     adopted: call.adopted ?? 0,
+    keptBack: call.keptBack ?? 0,
     patch,
   };
 }
@@ -520,6 +600,13 @@ interface BuildRun {
   firstStatementMs: number | null;
   totalMs: number;
   tidied?: number;
+  uncitedMax?: number;
+  renamed?: number;
+  rewired?: number;
+  resent?: string[];
+  dangling?: number;
+  structureFixes?: number;
+  plan?: string[];
   score: Score | null;
   program: string;
 }
@@ -550,8 +637,18 @@ function summarize(builds: BuildRun[], edits: (EditScore & { doc: string })[]) {
       citesFoundPct: pct(s.reduce((a, x) => a + x.citesFound, 0), cites),
       citesExactPagePct: pct(s.reduce((a, x) => a + x.citesExactPage, 0), cites),
       quotesOver25Words: s.reduce((a, x) => a + x.quotesOver25Words, 0),
+      quoteWordsMean: mean(s.map((x) => x.quoteWordsMean ?? NaN).filter((x) => !Number.isNaN(x))),
+      quotesUnder5Words: s.reduce((a, x) => a + (x.quotesUnder5Words ?? 0), 0),
+      numbersNotInQuote: s.reduce((a, x) => a + (x.numbersNotInQuote?.length ?? 0), 0),
+      runsWithPlan: bs.filter((b) => b.plan?.length).length,
       plainFieldCites: s.reduce((a, x) => a + x.plainFieldCites.length, 0),
       plainFieldCitesTidied: bs.reduce((a, b) => a + (b.tidied ?? 0), 0),
+      uncitedMaxTidied: bs.reduce((a, b) => a + (b.uncitedMax ?? 0), 0),
+      reusedNamesRenamed: bs.reduce((a, b) => a + (b.renamed ?? 0), 0),
+      lookupInputsRewired: bs.reduce((a, b) => a + (b.rewired ?? 0), 0),
+      runsWithResentParents: bs.filter((b) => b.resent?.length).length,
+      neverWrittenNamesDropped: bs.reduce((a, b) => a + (b.dangling ?? 0), 0),
+      structureFixes: bs.reduce((a, b) => a + (b.structureFixes ?? 0), 0),
       unbackedNumbers: s.reduce((a, x) => a + x.unbacked.length, 0),
       badFormulas: s.reduce((a, x) => a + (x.badFormulas?.length ?? 0), 0),
       itemsOwnStatementPct: pct(own, own + inline),
@@ -578,6 +675,7 @@ function summarize(builds: BuildRun[], edits: (EditScore & { doc: string })[]) {
           renders: edits.filter((e) => e.renders).length,
           stateKept: edits.filter((e) => e.stateKept).length,
           adoptedItems: edits.reduce((a, e) => a + (e.adopted ?? 0), 0),
+          keptBack: edits.reduce((a, e) => a + (e.keptBack ?? 0), 0),
           firstStatementMsMean: mean(edits.map((e) => e.firstStatementMs ?? NaN).filter((x) => !Number.isNaN(x))),
           totalMsMean: mean(edits.map((e) => e.totalMs)),
         }
@@ -604,7 +702,7 @@ async function main() {
     // Re-score saved programs with the current scorer (no model call).
     builds = (JSON.parse(fs.readFileSync(o.editsOnly, "utf8")).builds as BuildRun[])
       .filter((b) => docs.some((d) => d.id === b.doc))
-      .map((b) => ({ ...b, score: b.ok && b.program ? score(b.program, docs.find((d) => d.id === b.doc)!, pages.get(b.doc)!) : null }));
+      .map((b) => ({ ...b, score: b.ok && b.program ? score(b.program, docs.find((d) => d.id === b.doc)!, pages.get(b.doc)!, b.resent) : null }));
   } else {
     const jobs: (() => Promise<BuildRun>)[] = [];
     for (const d of docs) {
@@ -613,12 +711,12 @@ async function main() {
         jobs.push(async () => {
           const call = await callBuild(path.basename(d.file), pages.get(d.id)!);
           const program = adoptSections(extractProgram(call.raw));
-          const s = call.ok && program ? score(program, d, pages.get(d.id)!) : null;
+          const s = call.ok && program ? score(program, d, pages.get(d.id)!, call.resent) : null;
           const line = s
             ? `render=${s.renders} kind=${s.docKind} sections=${s.sections} mix=${s.mixOk} cites=${s.citesFound}/${s.cites} plain=${s.plainFieldCites.length} inline=${s.itemsInline} leaks=${s.leaks.length}`
             : `FAILED ${call.error ?? call.status}`;
           console.log(`[eval] ${d.id} #${run}: first stmt ${call.firstStatementMs} ms, total ${call.totalMs} ms, ${line}`);
-          return { doc: d.id, run, ok: call.ok, error: call.error, firstTokenMs: call.firstTokenMs, firstStatementMs: call.firstStatementMs, totalMs: call.totalMs, tidied: call.tidied, score: s, program };
+          return { doc: d.id, run, ok: call.ok, error: call.error, firstTokenMs: call.firstTokenMs, firstStatementMs: call.firstStatementMs, totalMs: call.totalMs, tidied: call.tidied, uncitedMax: call.uncitedMax, renamed: call.renamed, rewired: call.rewired, resent: call.resent, dangling: call.dangling, structureFixes: call.structureFixes, plan: call.plan, score: s, program };
         });
     }
     builds = await pool(jobs, o.concurrency);

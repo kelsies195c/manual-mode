@@ -1,7 +1,8 @@
 // "Ask a chatbot instead": the same model answering in plain Markdown, for an honest comparison.
 
 import { CHAT_SYSTEM, FULL_DOC_CHARS } from "@/lib/prompt";
-import { docText, getClient, model, nextCall, readDoc } from "@/lib/llm";
+import { getClient, model, nextCall, readDoc } from "@/lib/llm";
+import { modelText } from "../doc-text";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export async function POST(req: Request) {
   const doc = readDoc(body.doc);
   const question = typeof body.question === "string" ? body.question.trim().slice(0, 500) : "";
   if (!doc || !question) return Response.json({ error: "Need a document and a question" }, { status: 400 });
-  const { text } = docText(doc, FULL_DOC_CHARS);
+  const { text } = modelText(doc, FULL_DOC_CHARS);
   const n = nextCall();
   const t0 = Date.now();
   console.log(`[manual-mode] chat call #${n}: ${question.slice(0, 80)}`);
