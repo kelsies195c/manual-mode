@@ -11,6 +11,7 @@
 // The route turns the gaps into ONE follow-up edit ("add the missing items to <list>").
 
 import type { DocPayload } from "@/lib/llm";
+import { formulaNumbers, printedOn } from "@/lib/expr";
 import { isCapLabel } from "./structure";
 import { CALL, HEAD, listRefs, splitArgs } from "./tidy";
 
@@ -99,6 +100,18 @@ export function docGrids(doc: DocPayload): { page: number; rows: string[]; cols:
     if (rows.length >= 4) out.push({ page: p.n, rows, cols });
   }
   return out;
+}
+
+/**
+ * What makes a calculator's formula untrustworthy: names none of its inputs define, arithmetic its
+ * quote prints ("Divide ... by ...", "Add lines ...") that the formula never does, inputs it never reads.
+ */
+export function calcFaults(formula: string, quote: string, inputs: string[]): { undef: string[]; ops: string[]; unread: string[] } {
+  const f = formula.replace(/"[^"]*"/g, "");
+  const undef = [...new Set((f.match(/[A-Za-z_]\w*/g) ?? []).filter((v) => !inputs.includes(v) && v !== "true" && v !== "false"))];
+  const ops = ([["divide", "/"], ["multiply", "*"], ["subtract", "-"], ["add", "+"]] as const).filter(([w, op]) => new RegExp(`\\b${w}\\b`, "i").test(quote) && !f.includes(op)).map(([w]) => w);
+  const unread = inputs.filter((n) => n && !new RegExp(`\\b${n}\\b`).test(f));
+  return { undef, ops, unread };
 }
 
 /** Is this code (E3) named in the text ("E3", "E-3", "Error E3"), not as part of E30? */
@@ -264,15 +277,15 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
   // lines it never asks for) cannot work out anything.
   for (const c of shown.filter((x) => x.type === "Calculator")) {
     const a = args(c.name);
-    const inputs = listRefs(a[1]).map((i) => strArg(args(i)[0]) ?? "");
-    const bad = [...new Set(((strArg(a[2]) ?? "").replace(/"[^"]*"/g, "").match(/[A-Za-z_]\w*/g) ?? []).filter((v) => !inputs.includes(v) && v !== "true" && v !== "false"))];
-    // the formula does the arithmetic its quote prints ("Divide ... by ...", "Add lines ...") and reads every input
     const quote = strArg(a[6]) ?? "";
-    const f = strArg(a[2]) ?? "";
-    const ops = ([["divide", "/"], ["multiply", "*"], ["subtract", "-"], ["add", "+"]] as const).filter(([w, op]) => new RegExp(`\\b${w}\\b`, "i").test(quote) && !f.includes(op));
-    const unread = listRefs(a[1]).filter((i) => { const n = strArg(args(i)[0]) ?? ""; return n && !new RegExp(`\\b${n}\\b`).test(f); });
+    const { undef: bad, ops, unread } = calcFaults(strArg(a[2]) ?? "", quote, listRefs(a[1]).map((i) => strArg(args(i)[0]) ?? ""));
+    const options = new Set(listRefs(a[1]).flatMap((i) => listRefs(args(i)[2])).map((o) => Number(args(o)[1])));
+    const pageText = doc.pages.find((p) => p.n === Number(a[5]))?.text;
+    const unbacked = pageText == null ? [] : formulaNumbers(strArg(a[2]) ?? "").filter((n) => !options.has(n) && !printedOn(n, pageText));
+    if (!bad.length && unbacked.length > 3)
+      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `its formula holds ${unbacked.length} numbers that aren't on page ${a[5]} (a table typed into the formula); make each amount the person reads from the table a NumberInput instead and keep only the arithmetic the quote prints` });
     if (!bad.length && (ops.length || unread.length))
-      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `its formula must do what its quote says ("${quote.slice(0, 120)}")${ops.length ? `: it never ${ops.map(([w]) => w + "s").join(" or ")}` : ""}${unread.length ? `; it never reads the inputs ${unread.join(", ")}` : ""}. Write the worksheet's own arithmetic over its inputs (an amount read from a table is a NumberInput, never a SelectInput of table rows), and keep only the inputs that formula reads` });
+      gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: 1, detail: `its formula must do what its quote says ("${quote.slice(0, 120)}")${ops.length ? `: it never ${ops.map((w) => w + "s").join(" or ")}` : ""}${unread.length ? `; it never reads the inputs ${unread.join(", ")}` : ""}. Write the worksheet's own arithmetic over its inputs (an amount read from a table is a NumberInput, never a SelectInput of table rows), and keep only the inputs that formula reads` });
     if (bad.length)
       gaps.push({ owner: c.name, kind: "rewrite", item: "", have: 0, want: bad.length, detail: `its formula reads ${bad.join(", ")}, which none of its inputs define; the formula may read only its inputs' names and numbers printed on its page, so give each amount the person reads from a table or another line its own NumberInput (name = that name), and write those inputs too (new names)` });
   }
@@ -288,7 +301,7 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     });
     if (has || !tabs.length) continue;
     const tab = shown.find((x) => x.type === "Calculator")?.tab ?? tabs[Math.min(1, tabs.length - 1)];
-    gaps.push({ owner: tab, kind: "rewrite", item: "", have: 0, want: 1, detail: `list a new Calculator for the table on page ${g.page} (${g.rows.length} rows: ${g.rows.join("; ")}; ${g.cols} columns): two SelectInputs (one Option per row, one Option per column, labels as printed, values 0, 1, 2...) and a nested ternary formula with every cell copied from the table (row == 0 ? (col == 0 ? <cell> : ...) : ...), page ${g.page}, quote = the table's first row label as printed; then write that Calculator, its inputs and options (new names)` });
+    gaps.push({ owner: tab, kind: "rewrite", item: "", have: 0, want: 1, detail: `list a new Calculator for the table on page ${g.page} (${g.rows.length} rows: ${g.rows.join("; ")}; ${g.cols} columns): two SelectInputs (one Option per row, one Option per column, labels as printed, values 0, 1, 2...) and a nested ternary formula with every cell copied from the table (row == 0 ? (col == 0 ? <cell> : ...) : ...), page ${g.page}, each Option's quote = its own row or column heading copied exactly as printed, nothing added; then write that Calculator, its inputs and options (new names)` });
   }
 
   // 3. Variants: each group ("3 players") carries the numbers of its table row; else, as many items as the others.

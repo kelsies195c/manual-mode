@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createParser, type ElementNode, type LibraryJSONSchema } from "@openuidev/lang-core";
 import { POST } from "../src/app/api/build/route";
+import { calcFaults } from "../src/app/api/build/coverage";
 import spec from "../src/generated/spec.json";
 import { createMatcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
@@ -54,7 +55,12 @@ const SAMPLES: Sample[] = [
         "Step 2(c) checkbox line (a yes/no formula)": line(/2\s*\(?c\)?/i).some((o) => typeof outcomeValue(o, asks) === "boolean"),
         "Step 3 from children ($2,200) and other dependents ($500)": nums.includes(2200) && nums.includes(500) && line(/step\s*3|\b3\s*\(?[ab]?\)?/i).length > 0,
         "Step 4(a), 4(b) and 4(c) lines": ["a", "b", "c"].every((x) => line(new RegExp(`4\\s*\\(?${x}\\)?`, "i")).length > 0),
-        "a worksheet calculator": [...of(nodes, "Calculator"), ...of(nodes, "Interview").slice(1)].some((c) => /worksheet|pay period|deduction/i.test(text(c))),
+        // line 4 of the Multiple Jobs Worksheet: the annual amount (line 1 or 2c) / pay periods (line 3)
+        // A Multiple Jobs calculator, when the app has one, works out line 4: the annual amount (line 1
+        // or 2c) / pay periods (line 3). One that doesn't is left out by the route's last guard.
+        // Step 3 applies to everyone (under the income limit): its count questions show whatever the other answers are
+        "Step 3 questions asked whatever the other answers": asks.filter((a) => /child|dependent/i.test(String(a.props.question))).length > 0 && asks.filter((a) => /child|dependent/i.test(String(a.props.question))).every((a) => shownAlways(a, asks)),
+        "no wrong Multiple Jobs math (2480/26, 1850/12)": of(nodes, "Calculator").filter((c) => /multiple jobs|pay period/i.test(text(c))).every((c) => [[2480, 26], [1850, 12]].every(([a, p]) => near(jobsWorksheet(c, a, p), a / p))),
       };
     },
   },
@@ -88,6 +94,38 @@ const SAMPLES: Sample[] = [
 ];
 
 const text = (n: unknown) => JSON.stringify(n);
+/** Is the Ask shown for every combination of the yes/no and choice answers (an empty showIf always is)? */
+function shownAlways(ask: ElementNode, asks: ElementNode[]): boolean {
+  const cond = String(ask.props.showIf ?? "").trim();
+  if (!cond) return true;
+  const choices = asks.filter((a) => a !== ask && (a.props.kind === "yesno" || a.props.kind === "select")).map((a) => ({ a, vals: a.props.kind === "yesno" ? [true, false] : ((a.props.options as string[]) ?? []) as Value[] }));
+  let combos: Record<string, Value>[] = [{}];
+  for (const { a, vals } of choices) combos = combos.flatMap((c) => vals.map((v) => ({ ...c, [vn(a.props.name)]: v, ...(a.statementId ? { [a.statementId]: v } : {}) })));
+  return combos.slice(0, 512).every((vars) => {
+    for (const a of asks) if (a.props.kind === "number") vars[vn(a.props.name)] = 0;
+    return tryEvaluate(cond, vars).value === true;
+  });
+}
+const near = (v: Value | null, want: number) => typeof v === "number" && Math.abs(v - want) < 0.01;
+
+/** A Multiple Jobs calculator worked out for one household: the table amount on line 1 (two jobs), the pay periods on line 3, every other number 0. */
+function jobsWorksheet(c: ElementNode, amount: number, periods: number): Value | null {
+  const vars: Record<string, Value> = {};
+  let gotAmount = false;
+  for (const i of kids(c.props.inputs)) {
+    const label = `${i.props.name} ${i.props.label}`;
+    if (i.typeName === "SelectInput") {
+      const opts = kids(i.props.options);
+      const per = /period/i.test(label) ? opts.find((o) => Number(o.props.value) === periods) : null;
+      vars[vn(i.props.name)] = ((per ?? opts.find((o) => /\btwo\b|\b2\b/i.test(String(o.props.label))) ?? opts[0])?.props.value ?? 0) as Value;
+    } else if (/period/i.test(label)) vars[vn(i.props.name)] = periods;
+    else if (!gotAmount && !/\b2\s*[abc]\b|three|third/i.test(label)) {
+      vars[vn(i.props.name)] = amount;
+      gotAmount = true;
+    } else vars[vn(i.props.name)] = 0;
+  }
+  return tryEvaluate(String(c.props.formula ?? ""), vars).value;
+}
 
 /** An Outcome evaluated with every yes/no answer true and every number 1 (a checkbox line gives a boolean). */
 function outcomeValue(o: ElementNode, asks: ElementNode[]): Value | null {
@@ -149,6 +187,9 @@ function badCalculators(nodes: ElementNode[], pages: EvalPage[]): string[] {
     const unbacked = formulaNumbers(formula).filter((n) => !optionValues.has(n) && !printedOn(n, pageText));
     const echo = inputs.length === 1 && formula.trim() === vn(inputs[0].props.name) && opts.length > 1 && opts.every((o) => String(o.props.label).match(/\d+/)?.[0] === String(o.props.value));
     if (unknown.length) out.push(`Calculator "${c.props.title}" reads ${unknown.join(", ")}, which no input defines`);
+    const faults = calcFaults(formula, String(c.props.quote ?? ""), inputs.map((i) => String(i.props.name ?? "")));
+    if (faults.ops.length) out.push(`Calculator "${c.props.title}" never does the ${faults.ops.join(", ")} its quote prints`);
+    if (faults.unread.length) out.push(`Calculator "${c.props.title}" never reads ${faults.unread.join(", ")}`);
     if (unbacked.length) out.push(`Calculator "${c.props.title}" uses ${unbacked.join(", ")}, not on its page`);
     if (echo) out.push(`Calculator "${c.props.title}" only repeats the choice`);
   }
@@ -178,7 +219,8 @@ interface Check {
 }
 
 function check(program: string, s: Sample, pages: EvalPage[]): Check {
-  const r = parser.parse(program);
+  // the program as the app opens it (a written but unlisted tab is adopted, see adoptSections)
+  const r = parser.parse(adoptSections(program));
   const nodes: ElementNode[] = [];
   walk(r.root, nodes);
   const docKind = String(r.root?.props.docKind ?? "other");

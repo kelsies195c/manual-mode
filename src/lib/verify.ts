@@ -194,7 +194,9 @@ function matchParts(
   norm: (n: number) => Norm,
   found: (cited: number | null, n: number, s: number, e: number, fuzzy: boolean) => QuoteMatch,
 ): QuoteMatch | null {
+  // a table cell at the end ("Dual carriageways 70 (112)") is a piece of its own
   const all = quote
+    .replace(/\s+(\d[\d.,]*(?:\s*\(\s*\d[\d.,]*\s*\))?)\s*$/, " … $1")
     .split(/(?<=[.;:!?])\s+|\s*(?:\.\.\.|…)\s*/)
     .map((x) => normalizeQuote(x));
   const parts = all.filter((x) => x.length >= 12);

@@ -6,8 +6,8 @@
  "builtAt": "2026-12-11T17:32:58.670Z",
  "buildMs": 51304,
  "firstPartMs": 2589,
- "tries": 3,
- "chosenTry": 1,
+ "tries": 8,
+ "chosenTry": 4,
  "log": "prebuild-2026-12-11-17-33-50-highway.json",
  "quotes": {
   "total": 90,

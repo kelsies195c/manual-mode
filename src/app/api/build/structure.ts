@@ -9,7 +9,8 @@
 // Changed statements are returned to be sent again (a later statement with a name replaces the earlier).
 
 import { CALL, HEAD, listRefs, splitArgs, stripStrings } from "./tidy";
-import { planTools, variantRow } from "./coverage";
+import { calcFaults, planTools, variantRow } from "./coverage";
+import { formulaNumbers, printedOn } from "@/lib/expr";
 import type { DocPayload } from "@/lib/llm";
 
 const MAX_TABS = 5;
@@ -124,6 +125,8 @@ export interface GuardContext {
   doc?: DocPayload;
   /** the model's # plan lines: which tab each tool was planned for */
   plan?: string[];
+  /** the last pass, after the follow-up: what still can't work is left out */
+  final?: boolean;
 }
 
 /** Does the document read like a game (players, rounds or turns, the word game)? */
@@ -323,6 +326,28 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
     if (!echo.length) continue;
     setKids(tab, kids.filter((k) => !echo.includes(k)));
     notes.push(`calculator that only repeats the choice: ${echo.join(", ")} left out`);
+  }
+
+  // 3b''. After the follow-up, a calculator whose formula still reads undefined names, ignores one of
+  // its inputs or skips the arithmetic its quote prints ("Divide ... by ...") would show a wrong
+  // number with a citation: it is left out.
+  if (ctx.final) {
+    for (const tab of tabs) {
+      const kids = kidsOf(tab);
+      const wrong = kids.filter((k) => {
+        if (types.get(k) !== "Calculator") return false;
+        const c = argsOf(k)!;
+        const f = calcFaults(strArg(c.args[2]) ?? "", strArg(c.args[6]) ?? "", listRefs(c.args[1]).map((i) => strArg(argsOf(i)?.args[0]) ?? ""));
+        // constants that aren't on the cited page (a table typed into the formula): the app would say "Check this result"
+        const options = new Set(listRefs(c.args[1]).flatMap((i) => listRefs(argsOf(i)?.args[2])).map((o) => Number(argsOf(o)?.args[1])));
+        const pageText = ctx.doc?.pages.find((p) => p.n === Number(c.args[5]))?.text;
+        const unbacked = pageText == null ? [] : formulaNumbers(strArg(c.args[2]) ?? "").filter((n) => !options.has(n) && !printedOn(n, pageText));
+        return f.undef.length + f.ops.length + f.unread.length + unbacked.length > 0;
+      });
+      if (!wrong.length) continue;
+      setKids(tab, kids.filter((k) => !wrong.includes(k)));
+      notes.push(`calculator whose formula doesn't follow its inputs, its quote or its page: ${wrong.join(", ")} left out`);
+    }
   }
 
   // 3c. The tab of the main job comes first (an Interview, a BettingTracker, a code's Quiz), and it

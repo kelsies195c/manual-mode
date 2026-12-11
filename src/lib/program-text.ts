@@ -77,7 +77,8 @@ export function adoptSections(program: string): string {
   if (!root || !/\]\s*\)\s*$/.test(root)) return program;
   const body = stmts.map((st) => st.replace(/^[^=]*=/, "").replace(/"(?:[^"\\]|\\.)*"/g, '""')).join("\n");
   const orphans = stmts
-    .map((st) => st.match(/^([A-Za-z_]\w*)\s*=\s*Section\(/)?.[1])
+    // a Section with nothing in it (a tab the server emptied) stays out
+    .map((st) => (/,\s*\[\s*\]\s*(,|\))/.test(st) ? undefined : st.match(/^([A-Za-z_]\w*)\s*=\s*Section\(/)?.[1]))
     .filter((n): n is string => !!n && !new RegExp(`\\b${n}\\b`).test(body));
   if (!orphans.length) return program;
   const fixed = root.replace(/\s*\]\s*\)\s*$/, (m) => `${/\[\s*\]\s*\)\s*$/.test(root) ? "" : ", "}${orphans.join(", ")}])`);

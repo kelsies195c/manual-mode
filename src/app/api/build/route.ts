@@ -148,7 +148,7 @@ export async function POST(req: Request) {
         const dangling = current ? { parents: [], dropped: [] } : dropDangling(sent);
         dangling.parents.forEach(emit);
         // New app: the right tool for the content, then at most 5 tabs, no tool shown twice, no part that can't work.
-        const late = current ? { statements: [], notes: [] } : applyGuards(sent, { excerpt, docText, doc, plan });
+        const late = current ? { statements: [], notes: [] } : applyGuards(sent, { excerpt, docText, doc, plan, final: true });
         late.statements.forEach(emit);
         const guards = { notes: [...early.guards, ...late.notes] };
         const shape = current ? { statements: [], notes: [] } : enforceStructure(sent, { excerpt });
