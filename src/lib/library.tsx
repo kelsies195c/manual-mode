@@ -197,7 +197,7 @@ const Calculator = defineComponent({
 const Field = defineComponent({
   name: "Field",
   description:
-    "One form field. kind: text | number | date | select | yesno. options = choices for select. max = a cap the document states for this amount (numbers only). name = identifier used in FormRule conditions. page/quote only when the field has a max or options from the document; plain inputs (name, date, description) have none.",
+    "One form field. kind: text | number | date | select | yesno. options = choices for select. max = a cap the document states for this amount for everyone (numbers only); a cap that depends on a category (a tier, a region) is a FormRule instead. name = identifier used in FormRule conditions. page/quote only when the field has a max or options from the document; plain inputs (name, date, description) have none. A date is only recorded, never computed.",
   props: z.object({
     name: z.string(),
     label: z.string(),
@@ -215,7 +215,7 @@ const Field = defineComponent({
 const FormRule = defineComponent({
   name: "FormRule",
   description:
-    "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names.",
+    "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names. quote = the table row or sentence that holds this rule's threshold (a row like \"Level 2  400 mL  Weekly\"), never the table's header row.",
   props: z.object({ when: z.string(), message: z.string(), page, quote }),
   component: () => null,
 });
