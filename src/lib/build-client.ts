@@ -58,12 +58,15 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
   const base = o.base ?? "";
   const t0 = performance.now();
   const attempt = async (retry?: string): Promise<{ program: string; warnings: string[] }> => {
-    const res = await fetch("/api/build", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ doc: docPayload(o.doc), current: base || undefined, request: o.request || undefined, retry, test: testMode() }),
-      signal: o.signal,
-    });
+    const replay = !base && !retry ? replayStream(o.doc.name) : null;
+    const res = replay
+      ? new Response(replay)
+      : await fetch("/api/build", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ doc: docPayload(o.doc), current: base || undefined, request: o.request || undefined, retry, test: testMode() }),
+          signal: o.signal,
+        });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Something went wrong.");
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -126,6 +129,34 @@ export async function askChat(doc: DocData, question: string, onText: (t: string
     onText(text);
   }
   return text;
+}
+
+/**
+ * Development aid for screenshots and UI work without model calls: localStorage "mm-replay:<pdf
+ * name>" holds a recorded program, streamed back at about the model's pace. Never in production.
+ */
+function replayStream(docName: string): ReadableStream<Uint8Array> | null {
+  let text: string | null = null;
+  try {
+    text = process.env.NODE_ENV !== "production" ? localStorage.getItem(`mm-replay:${docName}`) : null;
+  } catch {
+    text = null;
+  }
+  if (!text) return null;
+  const program = text;
+  const speed = Number(localStorage.getItem("mm-replay-cps") ?? "900");
+  const enc = new TextEncoder();
+  let at = 0;
+  console.info(`[manual-mode] replaying a recorded program for ${docName} (no model call)`);
+  return new ReadableStream({
+    async pull(controller) {
+      if (at >= program.length) return controller.close();
+      await new Promise((r) => setTimeout(r, 50));
+      const n = Math.max(1, Math.round(speed / 20));
+      controller.enqueue(enc.encode(program.slice(at, at + n)));
+      at += n;
+    },
+  });
 }
 
 /** Development aid: localStorage "mm-test" = "broken" makes the server send a broken first reply. */
