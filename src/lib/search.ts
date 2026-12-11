@@ -83,6 +83,20 @@ export interface PartHit {
   part: string;
   /** the best single item inside the part (e.g. a Code's code text), when one stands out */
   item: { type: string; label: string } | null;
+  /** "answer": the item (or part) covers most of the question's words; "closest": only some */
+  strength: "answer" | "closest";
+}
+
+/** Words of a question that say nothing about its subject. */
+const ASKING = new Set("what whats how why who which where whom my me mine get got happens happen there here use using used need needs have has make".split(" "));
+
+/** Share of the question's own words (or their everyday synonyms) that a text contains. */
+export function coverage(question: string, text: string): number {
+  const words = [...new Set(contentWords(question).map((w) => w.toLowerCase()))].filter((w) => !ASKING.has(w.replace(/['’]s$/, "")));
+  if (!words.length) return 0;
+  const have = new Set(contentWords(text).map(stem));
+  const hit = words.filter((w) => have.has(stem(w)) || (SYNONYMS[w] ?? []).some((x) => have.has(stem(x))));
+  return hit.length / words.length;
 }
 
 /** The part of the app (and the item in it) that shares the most words with a question. */
@@ -118,8 +132,17 @@ export function findPart(program: string, question: string): PartHit | null {
         } else body.push(...strs.slice(1));
         for (const r of refsOf(s)) if (stmts.has(r)) stack.push(r);
       }
-      docs.push({ item: { section: sec, part: kid, item: null }, head, body: body.join(" ") });
+      docs.push({ item: { section: sec, part: kid, item: null, strength: "closest" }, head, body: body.join(" ") });
     }
+  }
+  // One entry that covers most of the question (a rule, a code, a problem) wins: its part opens on it.
+  const sectionOf = new Map(docs.map((d) => [d.item.part, d.item.section]));
+  const cover = (d: Doc<unknown>) => coverage(question, `${d.head} ${d.body}`);
+  const topItems = rank(items, question).slice(0, 5);
+  const bestItem = topItems.map((r) => ({ r, c: cover(items.find((i) => i.item === r.item) as Doc<unknown>) })).sort((a, b) => b.c - a.c || b.r.score - a.r.score)[0];
+  if (bestItem && bestItem.c >= 0.6) {
+    const it = bestItem.r.item;
+    return { section: sectionOf.get(it.part) ?? it.part, part: it.part, item: { type: it.type, label: it.label }, strength: "answer" };
   }
   const best = rank(docs, question)[0];
   if (!best) return null;
@@ -127,5 +150,9 @@ export function findPart(program: string, question: string): PartHit | null {
     items.filter((i) => i.item.part === best.item.part),
     question,
   )[0];
-  return { ...best.item, item: inPart ? { type: inPart.item.type, label: inPart.item.label } : null };
+  // A part that only shares a word or two with the question is the closest part, not the answer;
+  // so is a quiz (it asks the question, it doesn't answer it).
+  const whole = docs.find((d) => d.item === best.item) as Doc<unknown>;
+  const quiz = /=\s*Quiz\(/.test(stmts.get(best.item.part) ?? "");
+  return { ...best.item, item: inPart ? { type: inPart.item.type, label: inPart.item.label } : null, strength: !quiz && cover(whole) >= 0.6 ? "answer" : "closest" };
 }

@@ -8,6 +8,8 @@ import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
 import { useChrome, useEnter } from "@/lib/app-chrome";
 import { rank } from "@/lib/search";
+import { useCite } from "@/lib/doc-context";
+import { useFigure } from "@/lib/figures";
 import { Icon } from "../Icon";
 import { CiteLine, RegisterCites, useWeak } from "./Cite";
 
@@ -79,7 +81,7 @@ export function CodeLookupView({ title, codes, placeholder, sid }: { title: stri
   // The compare view points at a code: select it.
   const { spot } = useChrome();
   useEffect(() => {
-    if (spot?.item && spot.part === sid && list.some((c) => text(c.code) === spot.item)) {
+    if (spot?.item && spot.type === "Code" && spot.part === sid && list.some((c) => text(c.code) === spot.item)) {
       setQ("");
       setSel(spot.item);
     }
@@ -188,21 +190,50 @@ function CodeDetail({ c, wide }: { c: CodeP; wide: boolean }) {
   );
 }
 
-export function RuleLookupView({ title, rules, placeholder }: { title: string; rules: unknown; placeholder?: string }) {
+export function RuleLookupView({ title, rules, placeholder, sid }: { title: string; rules: unknown; placeholder?: string; sid?: string }) {
   const list = subs<RuleP>(rules);
   const id = useId();
   const enter = useEnter();
   const fields = useMemo(() => (r: RuleP) => [`${text(r.question)} ${text(r.topic)}`, text(r.answer), text(r.quote)], []);
-  const { docKind } = useChrome();
+  const { docKind, spot } = useChrome();
   const example = docKind === "rulebook" ? "the name of an action or a card" : docKind === "procedure" || docKind === "form" ? "an expense, an amount or a form" : docKind === "code" ? "a sign, a road or a vehicle" : "a part, a light or a task";
-  const { q, setQ, shown } = useFilter(list, fields);
+  const { q, setQ, shown: found } = useFilter(list, fields);
+  // The compare view points at one rule: show that rule alone, marked, until the reader asks for all.
+  const [pinned, setPinned] = useState<string | null>(null);
+  useEffect(() => {
+    if (spot?.type === "Rule" && spot.item && spot.part === sid && list.some((r) => text(r.question) === spot.item)) {
+      setQ("");
+      setPinned(spot.item);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot?.nonce]);
+  const pin = pinned && !q ? list.find((r) => text(r.question) === pinned) : undefined;
+  const shown = pin ? [pin] : found;
   const suggestions = list.slice(0, 3).map((r) => text(r.question)).filter(Boolean);
   return (
     <div className={`mm-rules${enter}`}>
       <RegisterCites cites={list} />
       <h3 className="mm-h3">{title}</h3>
-      <SearchBox id={id} label={`Search ${title}`} q={q} setQ={setQ} placeholder={placeholder || "Ask about a rule, e.g. “can I…”"} count={plural(shown.length, "rule")} />
-      {!q && suggestions.length > 1 ? (
+      <SearchBox
+        id={id}
+        label={`Search ${title}`}
+        q={q}
+        setQ={(v) => {
+          setPinned(null);
+          setQ(v);
+        }}
+        placeholder={placeholder || "Ask about a rule, e.g. “can I…”"}
+        count={pin ? `1 of ${plural(list.length, "rule")}` : plural(shown.length, "rule")}
+      />
+      {pin ? (
+        <p className="mm-rules__pinned mm-meta">
+          {spot?.closest ? "The closest rule to your question." : "The rule that answers your question."}{" "}
+          <button type="button" className="mm-linkbtn" onClick={() => setPinned(null)}>
+            Show all {list.length} rules
+          </button>
+        </p>
+      ) : null}
+      {!q && !pin && suggestions.length > 1 ? (
         <div className="mm-suggest" aria-label="Try asking">
           {suggestions.map((s) => (
             <button key={s} type="button" onClick={() => setQ(s)}>
@@ -221,7 +252,7 @@ export function RuleLookupView({ title, rules, placeholder }: { title: string; r
       ) : (
         <div className="mm-rules__list">
           {shown.map((r, i) => (
-            <RuleRow key={`${text(r.question)}-${i}`} r={r} top={!!q && i === 0} />
+            <RuleRow key={`${text(r.question)}-${i}`} r={r} top={(!!q || !!pin) && i === 0} />
           ))}
         </div>
       )}
@@ -230,12 +261,15 @@ export function RuleLookupView({ title, rules, placeholder }: { title: string; r
 }
 
 function RuleRow({ r, top }: { r: RuleP; top: boolean }) {
-  const weak = useWeak(r.page, r.quote);
+  const { weak, match } = useCite(r.page, r.quote, false);
+  // The picture the quote captions on its page (a sign above its name), cropped from the page.
+  const pic = useFigure(match);
   // An answer that already is the document's sentence isn't repeated as its quote: the chip is enough.
   const q = normalizeQuote(text(r.quote));
   const repeats = !!q && normalizeQuote(text(r.answer)).includes(q);
   return (
-    <div className={`mm-rule${top ? " is-top" : ""}${weak ? " is-unverified" : ""}`}>
+    <div className={`mm-rule${top ? " is-top" : ""}${weak ? " is-unverified" : ""}${pic ? " has-pic" : ""}`}>
+      {pic ? <img className="mm-rule__pic" src={pic} alt={`What page ${match.page} shows above “${text(r.quote)}”`} /> : null}
       <div className="mm-rule__q">
         <span>{text(r.question)}</span>
         {text(r.topic) ? <span className="mm-tag">{text(r.topic)}</span> : null}

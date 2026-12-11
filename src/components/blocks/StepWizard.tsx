@@ -34,6 +34,13 @@ export function StepWizardView({ title, steps, doneText, current, sid }: { title
   const i = Math.min(at, total);
   const done = total > 0 && i >= total;
   const step = list[i];
+  // The compare view points at a step: show it.
+  const { spot } = useChrome();
+  useEffect(() => {
+    const to = spot?.type === "Step" && spot.part === sid ? list.findIndex((st) => text(st.title) === spot.item) : -1;
+    if (to >= 0) setAt(to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot?.nonce]);
   const go = (to: number) => {
     acted.current = true;
     setDir(to < i ? -1 : 1);

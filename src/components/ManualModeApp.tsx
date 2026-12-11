@@ -79,13 +79,20 @@ export function ManualModeApp() {
     setRoute({ app: null, tab: null });
     show(null);
   };
-  // Saving an unsaved build gives it a name the URL can reopen.
+  // Saving a build (Manual Mode saves each one when it finishes) gives it a name the URL can reopen.
   const saved = (id: string) => {
     current.current = id;
     setShownApp(id);
     setRoute({ app: id, tab: readRoute().tab }, true);
   };
 
+  // "Unsave" right after a build: the URL names an unsaved build again.
+  const unsaved = () => {
+    current.current = "new";
+    setShownApp("new");
+    setRoute({ app: "new", tab: readRoute().tab }, true);
+  };
+
   if (restoring && !source) return null;
-  return source ? <Workspace key={key} source={source} onHome={home} onSaved={saved} /> : <Home onOpen={open} />;
+  return source ? <Workspace key={key} source={source} onHome={home} onSaved={saved} onUnsaved={unsaved} /> : <Home onOpen={open} />;
 }

@@ -7,21 +7,14 @@ import { askChat } from "@/lib/build-client";
 import type { DocData } from "@/lib/pdf";
 import { Icon } from "./Icon";
 
-const ASK_HINT: Record<string, string> = {
-  manual: "The descale light is blinking. What do I do?",
-  procedure: "I spent $53 on dinner on a trip. What do I get back?",
-  rulebook: "How do we set up for 3 players?",
-  other: "What is this document about?",
-};
-
-export function ChatPanel({ doc, kind, onAsk }: { doc: DocData; kind: string; onAsk?: (question: string) => void }) {
+export function ChatPanel({ doc, hint: given, onAsk }: { doc: DocData; hint?: string; onAsk?: (question: string) => void }) {
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const hint = ASK_HINT[kind] ?? ASK_HINT.other;
+  const hint = given || "What is this document about?";
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

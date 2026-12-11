@@ -52,6 +52,26 @@ export function docPayload(doc: DocData) {
   return { name: doc.name, pages: doc.pages.map((p) => ({ n: p.n, text: p.text, scanned: p.scanned })), fields };
 }
 
+/**
+ * What the server is doing after the model's first reply, so the last part of a build isn't a silent
+ * wait. The route may send `#manual-mode-phase <step> [n]` lines between statements:
+ *   checking        comparing the app with the document (coverage of codes, rows, variants)
+ *   adding <gaps>   one follow-up call is writing what the first pass missed (n gaps)
+ *   finishing       last checks on the finished app (tabs, tools, lists)
+ * Without them, the follow-up is still seen: its new statements are named x1_..., x2_...
+ */
+export interface BuildPhase {
+  step: "checking" | "adding" | "finishing";
+  /** adding: how many gaps the follow-up was asked to fill (when the server says) */
+  gaps?: number;
+  /** adding: statements the follow-up has written so far */
+  added?: number;
+}
+const PHASE_LINE = /^#manual-mode-phase[ \t]+(checking|adding|finishing)(?:[ \t]+(\d+))?[ \t]*$/gm;
+/** The reply without the server's phase lines (they are never part of the program). */
+export const withoutPhases = (raw: string) => raw.replace(PHASE_LINE, "");
+const FOLLOW_UP_NAME = /^\s*x\d+_\w*\s*=/gm;
+
 export interface BuildOptions {
   doc: DocData;
   /** the app being changed; the reply is a patch merged into it */
@@ -62,6 +82,8 @@ export interface BuildOptions {
   onPartial?: (program: string) => void;
   onFirstToken?: (ms: number) => void;
   onRetry?: (why: string) => void;
+  /** what the server is doing after the first reply (new apps only) */
+  onPhase?: (phase: BuildPhase) => void;
 }
 
 export interface BuildResult {
@@ -92,10 +114,23 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     let raw = "";
     let frame = 0;
     let first = false;
+    let told = "";
     const flush = () => {
       frame = 0;
-      const done = completeStatements(extractProgram(raw));
+      const done = completeStatements(extractProgram(withoutPhases(raw)));
       o.onPartial?.(base ? (done ? mergeStatements(base, done) : base) : done);
+      if (base || !o.onPhase) return;
+      // The latest phase line, and how many statements the follow-up has written since.
+      let said: RegExpExecArray | null = null;
+      for (const m of raw.matchAll(PHASE_LINE)) said = m;
+      const added = (done.match(FOLLOW_UP_NAME) ?? []).length;
+      const step = said?.[1] as BuildPhase["step"] | undefined;
+      const phase: BuildPhase | null = step ? { step, gaps: step === "adding" && said?.[2] ? Number(said[2]) : undefined, added: step === "adding" ? added : undefined } : added ? { step: "adding", added } : null;
+      const key = phase ? JSON.stringify(phase) : "";
+      if (phase && key !== told) {
+        told = key;
+        o.onPhase(phase);
+      }
     };
     for (;;) {
       const { done, value } = await reader.read();
@@ -111,7 +146,7 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     if (frame) cancelAnimationFrame(frame);
     if (raw.includes(STREAM_ERROR))
       throw new RetryableError(raw.includes(`${STREAM_ERROR}timeout`) ? "the model took too long to answer" : "the model stopped in the middle of its reply");
-    const patch = extractProgram(raw);
+    const patch = extractProgram(withoutPhases(raw));
     const program = adoptSections(base ? mergeStatements(base, patch) : patch);
     if (base && !patch.trim()) return { program: base, warnings: ["the edit changed nothing"] };
     const check = checkProgram(program);

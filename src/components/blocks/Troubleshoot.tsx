@@ -5,7 +5,7 @@
 import { useEffect, useRef } from "react";
 import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { strings, subs, text } from "@/lib/sub";
-import { useEnter } from "@/lib/app-chrome";
+import { useChrome, useEnter } from "@/lib/app-chrome";
 import { Icon } from "../Icon";
 import { Cite, CiteLine, RegisterCites, useWeak } from "./Cite";
 
@@ -36,6 +36,14 @@ export function TroubleshootTreeView({ title, problems, fallback, fallbackPage, 
     if (acted.current) head.current?.focus({ preventScroll: true });
     acted.current = false;
   }, [walk.problem, walk.cause, walk.solved]);
+
+  // The compare view points at a problem: open it at its first check.
+  const { spot } = useChrome();
+  useEffect(() => {
+    const at = spot?.type === "Problem" && spot.part === sid ? list.findIndex((p) => text(p.symptom) === spot.item) : -1;
+    if (at >= 0) setWalk({ problem: at, cause: 0, solved: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot?.nonce]);
 
   const problem = walk.problem != null ? list[walk.problem] : null;
   const causes = problem ? subs<CauseP>(problem.causes) : [];

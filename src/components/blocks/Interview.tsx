@@ -315,15 +315,54 @@ function AskCard({
   );
 }
 
-/** The form's lines as they stand: a checkbox line is a box, an amount line a figure, each with its source. */
+const lineShown = (o: OutcomeP, v: Value | null) =>
+  v == null ? "—" : typeof v === "boolean" ? (v ? "check the box" : "leave blank") : typeof v === "number" ? formatAmount(v, text(o.unit)) : String(v);
+/** A line counts as filled when it puts something on the form: a ticked box, an amount, a word. */
+const isFilled = (v: Value | null) => v === true || (typeof v === "number" && v !== 0) || (typeof v === "string" && v.trim() !== "");
+
+/**
+ * The form's lines as they stand: a checkbox line is a box, an amount line a figure, each with its
+ * source. On phones the list folds into a bar pinned under the tabs ("Your lines, 3 filled" and the
+ * line that just changed), so the form filling in stays in view; tapping it opens the list.
+ */
 function Lines({ title, lines, vars, done, answered }: { title: string; lines: OutcomeP[]; vars: Record<string, Value>; done: boolean; answered: number }) {
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   const values = lines.map((o) => ({ o, v: tryEvaluate(text(o.formula), vars) }));
-  const copy = values
-    .map(({ o, v }) => `${text(o.label)}: ${v.value == null ? "—" : typeof v.value === "boolean" ? (v.value ? "check the box" : "leave blank") : typeof v.value === "number" ? formatAmount(v.value, text(o.unit)) : v.value}`)
-    .join("\n");
+  const copy = values.map(({ o, v }) => `${text(o.label)}: ${lineShown(o, v.value)}`).join("\n");
+  const filled = values.filter(({ v }) => isFilled(v.value)).length;
+  // The line the last answer changed, for the folded bar.
+  const prev = useRef<Map<string, string> | null>(null);
+  const [latest, setLatest] = useState<{ label: string; value: string } | null>(null);
+  const key = values.map(({ o, v }) => `${text(o.label)}=${lineShown(o, v.value)}`).join("|");
+  useEffect(() => {
+    const now = new Map(values.map(({ o, v }) => [text(o.label), lineShown(o, v.value)] as [string, string]));
+    const before = prev.current;
+    prev.current = now;
+    if (!before) return;
+    const changed = values.find(({ o, v }) => isFilled(v.value) && before.get(text(o.label)) !== now.get(text(o.label)));
+    if (changed) setLatest({ label: text(changed.o.label), value: lineShown(changed.o, changed.v.value) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const short = (label: string) => label.split(":")[0].trim();
   return (
-    <aside className={`mm-interview__lines${done ? " is-final" : ""}`} aria-label={`Your lines for ${title}`} aria-live="polite">
+    <aside className={`mm-interview__lines${done ? " is-final" : ""}${open ? " is-open" : ""}`} aria-label={`Your lines for ${title}`}>
+      <button type="button" className="mm-interview__linesbar" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((v) => !v)}>
+        <span className="mm-interview__linesbar-count">
+          <span className="mm-label">Your lines</span>
+          <span className="mm-num">{filled ? `${filled} filled` : "none yet"}</span>
+        </span>
+        {latest && !open ? (
+          <span className="mm-interview__linesbar-last" key={`${latest.label}=${latest.value}`}>
+            <span>{short(latest.label)}</span>
+            <strong className="mm-num">{latest.value}</strong>
+          </span>
+        ) : (
+          <span className="mm-interview__linesbar-last mm-meta">{open ? "Hide" : "Show all"}</span>
+        )}
+        <Icon name="right" className="mm-icon--sm mm-interview__linesbar-icon" />
+      </button>
       <div className="mm-interview__lines-head">
         <span className="mm-label">{done ? "Your lines" : answered ? "Your lines so far" : "Your lines will appear here"}</span>
         {done ? (
@@ -332,7 +371,7 @@ function Lines({ title, lines, vars, done, answered }: { title: string; lines: O
           </button>
         ) : null}
       </div>
-      <ol className="mm-interview__line-list">
+      <ol className="mm-interview__line-list" id={listId} aria-live="polite">
         {values.map(({ o, v }, i) => (
           <Line key={i} o={o} value={v.value} error={v.error} />
         ))}
