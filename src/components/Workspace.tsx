@@ -6,7 +6,7 @@
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildApp } from "@/lib/build-client";
+import { buildApp, friendlyWhy, RetryableError } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { library } from "@/lib/library";
@@ -81,6 +81,8 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   const [focus, setFocus] = useState<AppChrome["focus"]>(null);
   const [spot, setSpot] = useState<AppChrome["spot"]>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
+  // Parts of the last build that couldn't be built (the rest of the app is kept and can be saved).
+  const [dropped, setDropped] = useState(0);
   const [toast, setToast] = useState<{ text: string; info?: boolean; long?: boolean; ready?: boolean; action?: { label: string; run: () => void } } | null>(null);
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
   const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
@@ -155,7 +157,10 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
     setPhase({ kind: "building", edit });
     setRevised({ sections: new Set(), parts: new Set() });
-    if (!edit) setProgram("");
+    if (!edit) {
+      setProgram("");
+      setDropped(0);
+    }
     try {
       const r = await buildApp({
         doc: d,
@@ -171,6 +176,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
         },
       });
       setProgram(r.program);
+      if (!edit) setDropped(r.dropped ?? 0);
       setStats((s) => ({ ...s, total: r.ms, retried: r.retried }));
       if (r.warnings.length) console.info("[manual-mode] program warnings:", r.warnings);
       console.info(`[manual-mode] ${edit ? "edit" : "build"} done in ${Math.round(r.ms)} ms${r.retried ? " (after one retry)" : ""}`);
@@ -184,7 +190,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       return r;
     } catch (err) {
       if (ctrl.signal.aborted) return null;
-      const message = err instanceof TypeError ? "Couldn’t reach the server." : (err as Error).message;
+      const message = err instanceof TypeError ? "Couldn’t reach the server." : err instanceof RetryableError ? friendlyWhy(err.message) : (err as Error).message;
       setPhase({ kind: "error", message: /^[a-z]/.test(message) ? `The app didn’t come out right: ${message}.` : message, edit, why: "build" });
       if (edit && opts.base) setProgram(opts.base);
       return null;
@@ -230,7 +236,12 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
           return;
         }
         void run(d, { request: source.request }).then((r) => {
-          if (r && alive) setToast({ text: `Your app is ready, built in ${secs(r.ms)}.`, ready: true });
+          if (r && alive)
+            setToast(
+              r.dropped
+                ? { text: `Your app is ready. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true }
+                : { text: `Your app is ready, built in ${secs(r.ms)}.`, ready: true },
+            );
         });
       } catch {
         if (alive) setPhase({ kind: "error", message: "Is it password-protected or damaged? Try another copy of the file.", edit: false, why: "open" });
@@ -601,7 +612,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                       </div>
                       <div className="mm-meta">
                         {doc.pageCount} pages, {KIND_WORD[kind] ?? "document"}
-                        {skipped.length ? <span className="mm-skipped">{`, ${skipped.length} part${skipped.length === 1 ? "" : "s"} skipped`}</span> : null}
+                        {dropped || skipped.length ? <span className="mm-skipped">{`, ${dropped || skipped.length} part${(dropped || skipped.length) === 1 ? "" : "s"} left out`}</span> : null}
                       </div>
                     </div>
                   </div>
@@ -623,12 +634,26 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
                 </>
               ) : null}
               {phase.kind === "error" && !phase.edit ? <ErrorNote phase={phase} onRetry={retry} onHome={onHome} canRetry={!!doc && phase.why !== "notext"} /> : null}
+              {phase.kind === "ready" && dropped && view === "app" ? (
+                <div className="mm-app-note mm-stage__note" role="status">
+                  <h2 className="mm-h3">
+                    <Icon name="info" />
+                    {dropped === 1 ? "1 part couldn’t be built" : `${dropped} parts couldn’t be built`}
+                  </h2>
+                  <p>The rest of the app works, and you can save it. Building again may bring the missing {dropped === 1 ? "part" : "parts"} back.</p>
+                  <div className="mm-row">
+                    <button type="button" className="mm-btn mm-btn--ink" onClick={retry}>
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               {phase.kind === "building" && phase.retry ? (
                 <div className="mm-callout mm-callout--note mm-stage__note" role="status">
                   <Icon name="info" className="mm-icon--lg mm-callout__icon" />
                   <div>
                     <div className="mm-callout__title">That didn’t come out right. Trying once more.</div>
-                    The first answer couldn’t be used ({phase.retry}).
+                    {friendlyWhy(phase.retry)}
                   </div>
                 </div>
               ) : null}

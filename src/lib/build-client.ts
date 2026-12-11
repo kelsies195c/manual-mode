@@ -7,7 +7,18 @@ import { library } from "./library";
 import type { DocData } from "./pdf";
 import { adoptSections, completeStatements, extractProgram, STREAM_ERROR } from "./program-text";
 
-export class RetryableError extends Error {}
+/** A reply worth one more model call. `partial` is the program it carried, when it can still show something. */
+export class RetryableError extends Error {
+  partial?: { program: string; dropped: number; warnings: string[] };
+}
+
+/** What went wrong, in words for the reader (never the program's own names). */
+export function friendlyWhy(why: string): string {
+  if (/too long/i.test(why)) return "The model took too long to answer.";
+  if (/stopped in the middle/i.test(why)) return "The model stopped in the middle of its answer.";
+  if (/never defined|dropped|no root|no Sections|parse/i.test(why)) return "Part of the model’s answer was missing or couldn’t be read.";
+  return why;
+}
 
 const parser = createParser(library.toJSONSchema(), "ManualApp");
 
@@ -16,6 +27,10 @@ export interface Check {
   why: string | null;
   warnings: string[];
   statements: number;
+  /** it has a root with at least one Section, so the parts that are there can be shown */
+  usable: boolean;
+  /** names used but never written: the parts that couldn't be built */
+  missing: string[];
 }
 
 /** Is a finished program usable? Problems big enough to be worth one more model call are fatal. */
@@ -28,7 +43,7 @@ export function checkProgram(program: string): Check {
   else if (!sections.length) why = "ManualApp has no Sections that could be shown";
   else if (r.meta.unresolved.length >= 3) why = `these names are used but never defined: ${r.meta.unresolved.slice(0, 8).join(", ")}`;
   else if (r.meta.errors.length >= 3) why = `components were dropped: ${r.meta.errors.slice(0, 4).map((e) => e.message).join(" | ")}`;
-  return { ok: !why, why, warnings, statements: r.meta.statementCount };
+  return { ok: !why, why, warnings, statements: r.meta.statementCount, usable: !!r.root && sections.length > 0, missing: r.meta.unresolved };
 }
 
 export function docPayload(doc: DocData) {
@@ -52,6 +67,8 @@ export interface BuildResult {
   retried: boolean;
   warnings: string[];
   ms: number;
+  /** parts that couldn't be built (the rest of the app is kept) */
+  dropped?: number;
 }
 
 export async function buildApp(o: BuildOptions): Promise<BuildResult> {
@@ -96,7 +113,11 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     const program = adoptSections(base ? mergeStatements(base, patch) : patch);
     if (base && !patch.trim()) return { program: base, warnings: ["the edit changed nothing"] };
     const check = checkProgram(program);
-    if (!check.ok) throw new RetryableError(check.why ?? "the app did not parse");
+    if (!check.ok) {
+      const err = new RetryableError(check.why ?? "the app did not parse");
+      if (check.usable) err.partial = { program, dropped: Math.max(1, check.missing.length), warnings: check.warnings };
+      throw err;
+    }
     return { program, warnings: check.warnings };
   };
   try {
@@ -106,8 +127,18 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     if (o.signal?.aborted || !(err instanceof RetryableError)) throw err;
     console.info(`[manual-mode] retrying once: ${err.message}`);
     o.onRetry?.(err.message);
-    const r = await attempt(err.message);
-    return { ...r, retried: true, ms: performance.now() - t0 };
+    try {
+      const r = await attempt(err.message);
+      return { ...r, retried: true, ms: performance.now() - t0 };
+    } catch (err2) {
+      if (o.signal?.aborted) throw err2;
+      // Keep what can be shown: the better of the two answers, with the parts that are there.
+      const parts = [err2 instanceof RetryableError ? err2.partial : undefined, err.partial].filter((p): p is NonNullable<RetryableError["partial"]> => !!p);
+      const best = parts.sort((a, b) => a.dropped - b.dropped)[0];
+      // An edit that comes back incomplete is not applied: the app stays as it was.
+      if (!best || base) throw err2;
+      return { program: best.program, warnings: best.warnings, retried: true, ms: performance.now() - t0, dropped: best.dropped };
+    }
   }
 }
 
