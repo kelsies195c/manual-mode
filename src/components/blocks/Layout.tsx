@@ -3,12 +3,13 @@
 // DocSearch. The section tabs render into the workspace's contents rail (desktop) and tab strip
 // (phones) through portals, so the app sheet itself stays one printed page.
 
-import { Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStateField } from "@openuidev/react-lang";
 import { SectionIndexContext, useDoc } from "@/lib/doc-context";
 import { ppLabel, pageRange, useChrome, useEnter } from "@/lib/app-chrome";
 import { usePersisted } from "@/lib/persist";
+import { readRoute, setRoute, shownApp, slug } from "@/lib/route";
 import { text } from "@/lib/sub";
 import { shapeApp, type Node, type Tab } from "@/lib/structure";
 import { Icon, type IconName } from "../Icon";
@@ -21,6 +22,15 @@ const KIND_LABEL: Record<string, string> = {
   rulebook: "Rulebook",
   other: "Document",
 };
+
+/** The app's tabs, for parts that point at another tab ("Go to final scoring"). */
+export const TabsContext = createContext<{ titles: string[][]; open: (i: number) => void } | null>(null);
+
+/** The tab whose title, or one of whose parts' titles, matches; -1 when none does. */
+export function findTab(titles: string[][], re: RegExp): number {
+  const byTab = titles.findIndex((t) => re.test(t[0] ?? ""));
+  return byTab >= 0 ? byTab : titles.findIndex((t) => t.slice(1).some((x) => re.test(x)));
+}
 
 export function ManualAppView({
   title,
@@ -46,6 +56,44 @@ export function ManualAppView({
   const stacked = chrome.building || sections.length < 2;
   const pending = chrome.building ? Math.max(0, chrome.partsTotal - sections.length) : 0;
 
+  // The open tab is in the URL: a tab change adds a history entry, Back and Forward and a reload
+  // open the tab the URL names (only when the URL names this app).
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const slugs = sections.map((t, i) => slug(t.title || `part-${i + 1}`));
+  const slugKey = slugs.join("|");
+  useEffect(() => {
+    if (stacked) return;
+    const apply = () => {
+      const r = readRoute();
+      if (!r.app || r.app !== shownApp() || !r.tab) return;
+      const at = slugs.indexOf(r.tab);
+      if (at >= 0 && at !== activeRef.current) setTab(at);
+    };
+    apply();
+    window.addEventListener("popstate", apply);
+    return () => window.removeEventListener("popstate", apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stacked, slugKey]);
+  // A tab the reader opens goes into the URL. The first time, the URL only gets the tab when it
+  // names none (a tab it names is being opened by the effect above).
+  const prevActive = useRef<number | null>(null);
+  useEffect(() => {
+    if (stacked) return;
+    const r = readRoute();
+    if (!r.app || r.app !== shownApp()) return;
+    const prev = prevActive.current;
+    prevActive.current = active;
+    const want = slugs[active];
+    if (!want) return;
+    if (prev === null) {
+      if (!r.tab || !slugs.includes(r.tab)) setRoute({ app: r.app, tab: want }, true);
+      return;
+    }
+    if (prev !== active && r.tab !== want) setRoute({ app: r.app, tab: want });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, stacked, slugKey]);
+
   // Tell the workspace what was left out (for its status line), once per change.
   const skippedKey = skipped.join("|");
   const onShape = chrome.onShape;
@@ -65,7 +113,17 @@ export function ManualAppView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce]);
 
+  const titleOf = (n: unknown) => text((n as Node | null)?.props?.title);
+  const tabsCtx = {
+    titles: sections.map((t) => [t.title, ...[t, ...(t.more ?? [])].flatMap((x) => (Array.isArray(x.node.props.children) ? (x.node.props.children as unknown[]).map(titleOf) : [titleOf(x.node)]))]),
+    open: (i: number) => {
+      setTab(i);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+  };
+
   return (
+    <TabsContext.Provider value={stacked ? null : tabsCtx}>
     <article className="mm-app" data-kind={docKind}>
       <header className={`mm-app__head${enter}`}>
         <div className="mm-app__kind">
@@ -95,6 +153,7 @@ export function ManualAppView({
       {!stacked && chrome.tabsEl ? createPortal(<SectionTabs variant="strip" sections={sections} active={active} onPick={setTab} />, chrome.tabsEl) : null}
       {stacked && sections.length === 1 && chrome.railEl ? createPortal(<SectionTabs variant="rail" sections={sections} active={0} onPick={() => {}} single />, chrome.railEl) : null}
     </article>
+    </TabsContext.Provider>
   );
 }
 

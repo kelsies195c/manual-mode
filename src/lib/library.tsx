@@ -119,8 +119,16 @@ const CheckItem = defineComponent({
 const Checklist = defineComponent({
   name: "Checklist",
   description: "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\").",
-  props: z.object({ title: z.string(), items: z.array(CheckItem.ref), done: reactive(z.any()).optional() }),
-  component: ({ props, statementId }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} sid={statementId} />,
+  props: z.object({
+    title: z.string(),
+    items: z.array(CheckItem.ref),
+    done: reactive(z.any()).optional(),
+    pick: z
+      .string()
+      .optional()
+      .describe("when the groups are alternatives of one setup (one group per player count, tier or model), the question that picks one, e.g. \"How many players?\"; the app shows a picker and only the chosen group (groups named \"2 players\", \"3 players\"… get it automatically)"),
+  }),
+  component: ({ props, statementId }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} pick={props.pick} sid={statementId} />,
 });
 
 // ── Lookups ──
@@ -158,7 +166,15 @@ const RuleLookup = defineComponent({
 const Option = defineComponent({
   name: "Option",
   description: "One choice of a SelectInput: the label shown and the value the formula reads (a number; a category name as a string also works, e.g. \"Tier 2\").",
-  props: z.object({ label: z.string(), value: z.union([z.number(), z.string()]) }),
+  props: z.object({
+    label: z.string(),
+    value: z.union([z.number(), z.string()]),
+    page: z.number().optional().describe("page of this choice's own row or sentence (optional)"),
+    quote: z
+      .string()
+      .optional()
+      .describe("this choice's own row copied exactly from that page, with the numbers the result shows (e.g. \"Very hard 181+ ppm H4 Every 150 brews or 4 weeks\"); the app shows it under the result while this choice is picked"),
+  }),
   component: () => null,
 });
 
@@ -216,7 +232,16 @@ const FormRule = defineComponent({
   name: "FormRule",
   description:
     "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over this form's field names and numbers from the document (same syntax as Calculator formulas), e.g. amount > 500. No dates, no today(), no other names. quote = the table row or sentence that holds this rule's threshold (a row like \"Level 2  400 mL  Weekly\"), never the table's header row.",
-  props: z.object({ when: z.string(), message: z.string(), page, quote }),
+  props: z.object({
+    when: z.string(),
+    message: z.string(),
+    page,
+    quote,
+    capOf: z
+      .string()
+      .optional()
+      .describe("when this rule is a cap on one number field (an amount over it is not paid), that field's name, e.g. \"meals\" for when = region == \"Tier 2\" && meals > 100; the review then says \"$20 over the $100 cap, reimbursed $100\""),
+  }),
   component: () => null,
 });
 

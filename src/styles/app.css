@@ -617,3 +617,64 @@
   .mm-bar__titled { display: grid; gap: 0; line-height: 1.2; }
   .mm-builtby { padding-left: 0; border-left: 0; font-size: 11px; }
 }
+
+/* Calculator: when the rule's quote is another row, a link to the table's page instead. */
+.mm-calc__see { display: inline-flex; align-items: center; gap: var(--mm-space-2); font-size: var(--mm-text-sm); }
+
+/* A step: the document's instruction as the main text, the model's extra detail as a note. */
+.mm-step__note { max-width: 56ch; color: var(--mm-ink-3); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
+.mm-focus__note { color: var(--mm-ink-3); font-size: var(--mm-text-md); line-height: var(--mm-leading-snug); }
+.mm-step.is-unverified .mm-step__note { color: var(--mm-ink-4); }
+
+/* Checklist alternatives: "How many players? 2 3 4 5" shows one group. */
+.mm-variantpick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2) var(--mm-space-4); margin: var(--mm-space-3) 0 var(--mm-space-2); }
+.mm-variantpick__q { color: var(--mm-ink); font-size: var(--mm-text-md); font-weight: var(--mm-weight-semibold); }
+.mm-variantpick__nums > button { min-width: 48px; font-variant-numeric: tabular-nums; }
+.mm-checklist__pickhint { margin-bottom: var(--mm-space-2); }
+
+/* FormWizard: what is over a cap, the amounts added up, the rules that don't apply folded away. */
+.mm-field__over { display: flex; align-items: flex-start; gap: var(--mm-space-2); color: var(--mm-warning-ink, var(--mm-ink)); font-size: var(--mm-text-sm); font-weight: var(--mm-weight-semibold); }
+.mm-field__over .mm-icon { margin-top: 2px; flex: none; }
+.mm-route__step.is-over .mm-route__why { color: var(--mm-ink); font-weight: var(--mm-weight-semibold); }
+.mm-route__rest > summary { cursor: pointer; color: var(--mm-ink-3); font-size: var(--mm-text-sm); padding: var(--mm-space-2) 0; }
+.mm-route__rest[open] > summary { margin-bottom: var(--mm-space-2); }
+.mm-totals { padding: var(--mm-space-4) var(--mm-space-5); }
+.mm-totals table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.mm-totals th, .mm-totals td { padding: var(--mm-space-2) 0; text-align: right; font-size: var(--mm-text-sm); }
+.mm-totals th:first-child { text-align: left; font-weight: var(--mm-weight-regular); color: var(--mm-ink-2); }
+.mm-totals th small { display: block; color: var(--mm-ink-3); font-size: var(--mm-text-xs); }
+.mm-totals thead th { color: var(--mm-ink-3); font-size: var(--mm-text-xs); font-weight: var(--mm-weight-semibold); border-bottom: 1px solid var(--mm-rule); }
+.mm-totals td { padding-left: var(--mm-space-4); }
+.mm-totals td.is-capped { color: var(--mm-warning-ink, var(--mm-ink)); font-weight: var(--mm-weight-semibold); }
+.mm-totals tfoot th, .mm-totals tfoot td { border-top: 1px solid var(--mm-ink); color: var(--mm-ink); font-weight: var(--mm-weight-bold); }
+.mm-totals__note { display: flex; gap: var(--mm-space-2); margin-top: var(--mm-space-3); color: var(--mm-ink-2); font-size: var(--mm-text-sm); }
+.mm-totals__note .mm-icon { margin-top: 3px; flex: none; }
+
+/* Headings that take focus for screen readers (tabindex=-1) never show a ring: they aren't controls. */
+:where(.mm-root) [tabindex="-1"]:focus,
+:where(.mm-root) [tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
+
+/* The form's Fill in / Review strip: never a scrollbar of its own. */
+.mm-form__steps { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.mm-form__steps::-webkit-scrollbar { display: none; }
+
+/* The sticky Change it bar: a field that takes focus scrolls clear of it, the page ends with room
+   for it, and what scrolls under it fades out instead of showing through around it. */
+html:has(.mm-change) { scroll-padding-bottom: 128px; }
+.mm-work--app .mm-stage { padding-bottom: var(--mm-space-6); }
+.mm-change::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--mm-space-6) * -1) calc(var(--mm-space-4) * -1) calc(var(--mm-space-6) * -1);
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent, var(--mm-paper) 45%);
+  pointer-events: none;
+}
+.mm-change.is-locked .mm-change__box { border-color: var(--mm-rule-2); box-shadow: none; background: var(--mm-sheet); }
+.mm-change.is-locked .mm-change__label { color: var(--mm-ink-3); }
+.mm-change.is-locked .mm-change__box .mm-btn { opacity: 0.35; cursor: default; }
+.mm-change__note--locked { color: var(--mm-ink-3); }
+/* The OpenUI Inspect bubble (development only) would sit on the phone's Change it button. */
+@media (max-width: 700px) {
+  [data-openui-devtools-auto-mount] { display: none; }
+}
