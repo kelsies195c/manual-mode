@@ -1,30 +1,34 @@
 "use client";
-// The build view and the app view: pages column, the streaming app, status line, source drawer,
-// "Change it" (incremental edit), Save, and "Ask a chatbot instead".
+// The build view and the app view. Build: the PDF's pages on the left (the cited page lights up),
+// the app printing in on the right. App: a contents rail with page ranges and the trust meter, the
+// app sheet, and "Change it" under it. Plus the source drawer, Save, and "Ask a chatbot instead".
 
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildApp } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
+import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { library } from "@/lib/library";
 import { adoptSections, sectionTitleAt } from "@/lib/program-text";
-import { ingestPdf, openPdf, type DocData } from "@/lib/pdf";
+import { revisedSections, rootSections, sectionTitles, writtenSections } from "@/lib/revisions";
+import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
-import { BuildingContext } from "./blocks/Layout";
 import { ChatPanel } from "./ChatPanel";
+import { Icon } from "./Icon";
 import { PagesColumn } from "./PagesColumn";
 import { SourceDrawer } from "./SourceDrawer";
 
 export type WorkSource = { kind: "new"; name: string; bytes: ArrayBuffer; request?: string } | { kind: "saved"; app: SavedApp };
 
+type ErrorKind = "notext" | "open" | "build" | "stopped";
 type Phase =
   | { kind: "reading"; done: number; total: number }
   | { kind: "building"; edit: boolean; retry?: string }
   | { kind: "ready" }
-  | { kind: "error"; message: string; edit: boolean };
+  | { kind: "error"; message: string; edit: boolean; why: ErrorKind };
 
 interface Stats {
   firstToken: number | null;
@@ -34,25 +38,44 @@ interface Stats {
   edit: boolean;
 }
 
-const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "Untitled app";
+const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "";
 const appKind = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\([^\n]*?"(manual|procedure|rulebook|other)"/m)?.[1] ?? "other";
+const KIND_WORD: Record<string, string> = { manual: "manual", procedure: "procedure", rulebook: "rulebook", other: "document" };
+const CHANGE_HINT: Record<string, string> = {
+  manual: "Add a checklist for daily cleaning",
+  procedure: "Add a mileage line for my own car",
+  rulebook: "Make it for 3 players",
+  other: "Add a short summary of each page",
+};
+const secs = (ms: number | null) => (ms == null ? "" : `${(ms / 1000).toFixed(1)} s`);
+
+interface CiteEntry {
+  match: QuoteMatch;
+  section: number | null;
+}
 
 export function Workspace({ source, onHome }: { source: WorkSource; onHome: () => void }) {
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
+  const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const bytes = useRef<ArrayBuffer | null>(source.kind === "new" ? source.bytes : null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [program, setProgram] = useState<string>(source.kind === "saved" ? adoptSections(source.app.program) : "");
   const [phase, setPhase] = useState<Phase>(source.kind === "saved" ? { kind: "ready" } : { kind: "reading", done: 0, total: 0 });
   const [stats, setStats] = useState<Stats>({ firstToken: null, firstComponent: null, total: null, retried: false, edit: false });
   const [startedAt, setStartedAt] = useState<number>(0);
   const [now, setNow] = useState(0);
-  const [drawer, setDrawer] = useState<{ page: number; quote?: string; match?: QuoteMatch } | null>(null);
+  const [drawer, setDrawer] = useState<{ page: number; quote?: string; match?: QuoteMatch; id?: string } | null>(null);
   const [savedId, setSavedId] = useState<string | null>(source.kind === "saved" ? source.app.id : null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">(source.kind === "saved" ? "saved" : "idle");
   const [chat, setChat] = useState(false);
-  const [pagesOpen, setPagesOpen] = useState(source.kind === "new");
   const [change, setChange] = useState("");
   const [renderErrors, setRenderErrors] = useState<OpenUIError[]>([]);
+  const [revised, setRevised] = useState<Set<number>>(new Set());
+  const [toast, setToast] = useState<{ text: string; info?: boolean; action?: { label: string; run: () => void } } | null>(null);
+  const [railEl, setRailEl] = useState<HTMLElement | null>(null);
+  const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const appState = useRef<Record<string, unknown>>(source.kind === "saved" ? source.app.state : {});
   // The Renderer re-seeds its store from initialState whenever the program's $declarations change
   // (an edit can add one), so before an edit it gets the current state, not the state at open.
@@ -61,91 +84,96 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   const firstComponentAt = useRef<number | null>(source.kind === "saved" ? 0 : null);
   const buildStart = useRef(0);
 
-  // ── citations registry (pages column + status counts) ──
-  const citeMap = useRef(new Map<string, QuoteMatch>());
+  // ── citations registry (pages column, contents rail, trust meter) ──
+  const citeMap = useRef(new Map<string, CiteEntry>());
   const [citeVersion, setCiteVersion] = useState(0);
-  const [activePage, setActivePage] = useState<number | null>(null);
+  const [lit, setLit] = useState<{ page: number; match: QuoteMatch } | null>(null);
   const bump = useRef(0);
-  const cites: CiteRegistry = useMemo(
-    () => ({
-      add(id, match) {
-        citeMap.current.set(id, match);
-        if (match.page) setActivePage(match.page);
-        if (!bump.current) bump.current = requestAnimationFrame(() => ((bump.current = 0), setCiteVersion((v) => v + 1)));
+  const cites: CiteRegistry = useMemo(() => {
+    const schedule = () => {
+      if (!bump.current) bump.current = requestAnimationFrame(() => ((bump.current = 0), setCiteVersion((v) => v + 1)));
+    };
+    return {
+      add(id, match, section) {
+        citeMap.current.set(id, { match, section });
+        if (match.page) setLit({ page: match.page, match });
+        schedule();
       },
       remove(id) {
         citeMap.current.delete(id);
-        if (!bump.current) bump.current = requestAnimationFrame(() => ((bump.current = 0), setCiteVersion((v) => v + 1)));
+        schedule();
       },
-    }),
-    [],
-  );
+    };
+  }, []);
   const citeStats = useMemo(() => {
     void citeVersion;
     const perPage = new Map<number, number>();
+    const bySection: Set<number>[] = [];
     let verified = 0;
     let weak = 0;
-    for (const m of citeMap.current.values()) {
+    for (const { match: m, section } of citeMap.current.values()) {
+      const p = m.page ?? m.cited;
       if (m.page) perPage.set(m.page, (perPage.get(m.page) ?? 0) + 1);
+      if (section != null && p) (bySection[section] ??= new Set()).add(p);
       if (m.status === "verified" || m.status === "moved") verified++;
       else weak++;
     }
-    return { perPage, verified, weak, total: verified + weak };
+    const sectionPages = Array.from(bySection, (s) => (s ? [...s].sort((a, b) => a - b) : []));
+    return { perPage, verified, weak, total: verified + weak, sectionPages };
   }, [citeVersion]);
 
   const matcher = useMatcher(doc);
   const openSource = useCallback((req: SourceRequest) => {
     const page = req.match.page ?? req.match.cited;
-    if (page) setDrawer({ page, quote: req.quote, match: req.match });
+    if (page) setDrawer({ page, quote: req.quote, match: req.match, id: req.id });
   }, []);
-  const ctx: DocContextValue = useMemo(() => ({ doc, matcher, openSource, cites }), [doc, matcher, openSource, cites]);
+  const ctx: DocContextValue = useMemo(() => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null }), [doc, matcher, openSource, cites, drawer?.id]);
   const toolProvider = useMemo(() => makeToolProvider(doc), [doc]);
 
   // ── build / edit ──
-  const run = useCallback(
-    async (d: DocData, opts: { base?: string; request?: string }) => {
-      abort.current?.abort();
-      const ctrl = new AbortController();
-      abort.current = ctrl;
-      const edit = !!opts.base;
-      if (edit) setInitialState({ ...appState.current });
-      buildStart.current = performance.now();
-      firstComponentAt.current = edit ? 0 : null;
-      setStartedAt(Date.now());
-      setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
-      setPhase({ kind: "building", edit });
-      if (!edit) setProgram("");
-      try {
-        const r = await buildApp({
-          doc: d,
-          base: opts.base,
-          request: opts.request,
-          signal: ctrl.signal,
-          onPartial: (p) => setProgram(p),
-          onFirstToken: (ms) => setStats((s) => ({ ...s, firstToken: ms })),
-          onRetry: (why) => {
-            setPhase({ kind: "building", edit, retry: why });
-            firstComponentAt.current = edit ? 0 : null;
-            if (!edit) setProgram("");
-          },
-        });
-        setProgram(r.program);
-        setStats((s) => ({ ...s, total: r.ms, retried: r.retried }));
-        if (r.warnings.length) console.info("[manual-mode] program warnings:", r.warnings);
-        console.info(`[manual-mode] ${edit ? "edit" : "build"} done in ${Math.round(r.ms)} ms${r.retried ? " (after one retry)" : ""}`);
-        setPhase({ kind: "ready" });
-        if (!edit) setPagesOpen(false);
-        return r.program;
-      } catch (err) {
-        if (ctrl.signal.aborted) return null;
-        const message = err instanceof TypeError ? "Couldn’t reach the server." : (err as Error).message;
-        setPhase({ kind: "error", message: /^[a-z]/.test(message) ? `The app didn’t come out right: ${message}.` : message, edit });
-        if (edit && opts.base) setProgram(opts.base);
-        return null;
-      }
-    },
-    [],
-  );
+  const run = useCallback(async (d: DocData, opts: { base?: string; request?: string }) => {
+    abort.current?.abort();
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    const edit = !!opts.base;
+    if (edit) setInitialState({ ...appState.current });
+    buildStart.current = performance.now();
+    firstComponentAt.current = edit ? 0 : null;
+    setStartedAt(Date.now());
+    setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
+    setPhase({ kind: "building", edit });
+    setRevised(new Set());
+    if (!edit) setProgram("");
+    try {
+      const r = await buildApp({
+        doc: d,
+        base: opts.base,
+        request: opts.request,
+        signal: ctrl.signal,
+        onPartial: (p) => setProgram(p),
+        onFirstToken: (ms) => setStats((s) => ({ ...s, firstToken: ms })),
+        onRetry: (why) => {
+          setPhase({ kind: "building", edit, retry: why });
+          firstComponentAt.current = edit ? 0 : null;
+          if (!edit) setProgram("");
+        },
+      });
+      setProgram(r.program);
+      setStats((s) => ({ ...s, total: r.ms, retried: r.retried }));
+      if (r.warnings.length) console.info("[manual-mode] program warnings:", r.warnings);
+      console.info(`[manual-mode] ${edit ? "edit" : "build"} done in ${Math.round(r.ms)} ms${r.retried ? " (after one retry)" : ""}`);
+      if (edit && opts.base) setRevised(revisedSections(opts.base, r.program));
+      setPhase({ kind: "ready" });
+      window.scrollTo({ top: 0 });
+      return r;
+    } catch (err) {
+      if (ctrl.signal.aborted) return null;
+      const message = err instanceof TypeError ? "Couldn’t reach the server." : (err as Error).message;
+      setPhase({ kind: "error", message: /^[a-z]/.test(message) ? `The app didn’t come out right: ${message}.` : message, edit, why: "build" });
+      if (edit && opts.base) setProgram(opts.base);
+      return null;
+    }
+  }, []);
 
   // Ingest (new documents) then build; saved apps just reopen their PDF for the source drawer.
   useEffect(() => {
@@ -160,18 +188,24 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       }
       try {
         const t0 = performance.now();
-        const { doc: d, pdf: p } = await ingestPdf(source.bytes, source.name, (done, total) => alive && setPhase({ kind: "reading", done, total }));
+        const { doc: d, pdf: p } = await ingestPdf(source.bytes, source.name, (done, total, page) => {
+          if (!alive) return;
+          setPhase({ kind: "reading", done, total });
+          setReadPages((prev) => [...prev, page]);
+        });
         if (!alive) return;
         console.info(`[manual-mode] read ${d.pageCount} pages (${d.chars} chars) in ${Math.round(performance.now() - t0)} ms`);
         setDoc(d);
         setPdf(p);
         if (!d.pages.some((pg) => !pg.scanned)) {
-          setPhase({ kind: "error", message: "This PDF has no readable text (it looks scanned). Manual Mode reads text PDFs only.", edit: false });
+          setPhase({ kind: "error", message: "It looks like a scan. Manual Mode reads text PDFs only. Export it again with selectable text, or choose another file.", edit: false, why: "notext" });
           return;
         }
-        void run(d, { request: source.request });
+        void run(d, { request: source.request }).then((r) => {
+          if (r && alive) setToast({ text: `Your app is ready, built in ${secs(r.ms)}.` });
+        });
       } catch {
-        if (alive) setPhase({ kind: "error", message: "Couldn’t open that PDF. Is it password-protected or damaged?", edit: false });
+        if (alive) setPhase({ kind: "error", message: "Is it password-protected or damaged? Try another copy of the file.", edit: false, why: "open" });
       }
     })();
     return () => {
@@ -180,12 +214,22 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     };
   }, [source, run]);
 
+  // A blob URL of the PDF for "Open the PDF here".
+  useEffect(() => {
+    if (!pdf || !bytes.current) return;
+    const url = URL.createObjectURL(new Blob([bytes.current], { type: "application/pdf" }));
+    setPdfUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pdf]);
+
   // Elapsed-time ticker while building.
   const building = phase.kind === "building";
+  const editing = phase.kind === "building" && phase.edit;
+  const streamingNew = building && !editing;
   useEffect(() => {
     if (!building) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 250);
+    const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [building]);
 
@@ -198,6 +242,52 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     }
   }, []);
 
+  // Keep the newest part in view while streaming, until the reader scrolls on their own.
+  const lastFollow = useRef(0);
+  const readerScrolled = useRef(false);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!streamingNew || !el) return;
+    readerScrolled.current = false;
+    const stop = () => (readerScrolled.current = true);
+    const events = ["wheel", "touchmove", "keydown"] as const;
+    events.forEach((e) => el.addEventListener(e, stop, { passive: true }));
+    return () => events.forEach((e) => el.removeEventListener(e, stop));
+  }, [streamingNew]);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!streamingNew || !el || readerScrolled.current) return;
+    const t = performance.now();
+    if (t - lastFollow.current < 350) return;
+    lastFollow.current = t;
+    // Bring the bottom of the part being written to 80% of the view. Desktop scrolls the column;
+    // phones scroll the page.
+    const secs = el.querySelectorAll<HTMLElement>(".mm-section.is-streaming, .mm-app > .mm-app__body > .mm-section:not(.mm-section--skel)");
+    const sec = secs[secs.length - 1];
+    if (!sec) return;
+    const own = el.scrollHeight > el.clientHeight + 4;
+    const viewBottom = own ? el.getBoundingClientRect().top + el.clientHeight * 0.8 : window.innerHeight * 0.8;
+    const delta = sec.getBoundingClientRect().bottom - viewBottom;
+    if (delta > 8) (own ? el : window).scrollBy({ top: delta, behavior: "smooth" });
+  }, [program, streamingNew]);
+
+  // Compare: open the part of the app that answers the same question (most shared words).
+  const showRelevantPart = useCallback((question: string) => {
+    // Five-letter stems so "descale" meets "Descaling"; a hit in the part's title counts most.
+    const stems = (t: string | null | undefined) => new Set((t?.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).map((w) => w.slice(0, 5)));
+    const asked = [...stems(question)];
+    const panels = [...(mainRef.current?.querySelectorAll<HTMLElement>(".mm-app__panel") ?? [])];
+    let best = -1;
+    let bestScore = 0;
+    panels.forEach((p, i) => {
+      const head = stems(p.querySelector(".mm-section__head")?.textContent);
+      const body = stems(p.textContent);
+      const score = asked.reduce((n, w) => n + (head.has(w) ? 5 : 0) + (body.has(w) ? 1 : 0), 0);
+      if (score > bestScore) (best = i), (bestScore = score);
+    });
+    if (best >= 0) mainRef.current?.querySelector<HTMLElement>(`[role=tab][aria-controls="mm-panel-${best}"]`)?.click();
+  }, []);
+
   // ── save ──
   const persist = useCallback(
     async (id: string) => {
@@ -206,7 +296,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       const t = Date.now();
       await saveApp({
         id,
-        title: appTitle(program),
+        title: appTitle(program) || "Untitled app",
         docKind: appKind(program),
         docName: doc.name,
         program,
@@ -215,15 +305,19 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
         pdf: new Blob([bytes.current], { type: "application/pdf" }),
         createdAt: source.kind === "saved" ? source.app.createdAt : t,
         updatedAt: t,
+        trust: { found: citeStats.verified, total: citeStats.total },
+        parts: sectionTitles(program),
       });
       setSaving("saved");
     },
-    [doc, program, source],
+    [doc, program, source, citeStats.verified, citeStats.total],
   );
   const onSave = async () => {
+    if (saving === "saved" && savedId) return;
     const id = savedId ?? newId();
     setSavedId(id);
     await persist(id);
+    setToast({ text: "Saved to Your apps. It reopens without the model.", action: { label: "Your apps", run: onHome } });
   };
   // Saved apps keep their state and edits: autosave shortly after a change.
   const autosave = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -250,167 +344,370 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     if (!request || !doc || !program || building) return;
     // Tell the model which tab is open, so "add X here" lands in the right place.
     const raw = (appState.current["app:tab"] as { value?: unknown } | undefined)?.value;
-    const tab = sectionTitleAt(program, Number(typeof raw === "string" ? JSON.parse(raw || "0") : raw ?? 0) || 0);
-    const done = await run(doc, { base: program, request: tab ? `${request} (The user is looking at the "${tab}" tab.)` : request });
-    if (done) setChange("");
+    const tab = sectionTitleAt(program, Number(typeof raw === "string" ? JSON.parse(raw || "0") : (raw ?? 0)) || 0);
+    const r = await run(doc, { base: program, request: tab ? `${request} (The user is looking at the "${tab}" tab.)` : request });
+    if (r) {
+      setChange("");
+      setToast(r.program === program ? { text: "Nothing changed. Try saying it another way.", info: true } : { text: `Changed in ${secs(r.ms)}. Your ticks and inputs were kept.` });
+    }
   };
+
+  const stop = () => {
+    abort.current?.abort();
+    setPhase({ kind: "error", message: "The part already written is shown below. Build it again to get the whole app.", edit: false, why: "stopped" });
+  };
+  const retry = () => {
+    if (!doc) return;
+    if (phase.kind === "error" && phase.edit) void run(doc, { base: program, request: change });
+    else void run(doc, { request: source.kind === "new" ? source.request : undefined });
+  };
+
+  // Toasts leave after 4 s.
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // ── what the app needs from the workspace ──
+  const listed = rootSections(program);
+  const written = writtenSections(program);
+  const writtenCount = listed.filter((n) => written.has(n)).length;
+  const title = appTitle(program);
+  const kind = appKind(program);
+  const chrome: AppChrome = useMemo(
+    () => ({
+      building: streamingNew,
+      partsTotal: listed.length,
+      streamingSection: streamingNew ? Math.max(0, writtenCount - 1) : null,
+      sectionPages: citeStats.sectionPages,
+      revised,
+      railEl,
+      tabsEl,
+      openPage: (page: number) => setDrawer({ page }),
+      appTitle: title,
+      goHome: onHome,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [streamingNew, listed.length, writtenCount, citeStats.sectionPages, revised, railEl, tabsEl, title, onHome],
+  );
 
   const elapsed = startedAt ? Math.max(0, (building ? now : Date.now()) - startedAt) / 1000 : 0;
   const realErrors = renderErrors.filter((e) => e.severity !== "warning");
-  const pagesVisible = pagesOpen || phase.kind === "reading" || (building && !(phase.kind === "building" && phase.edit));
+  const failedNew = phase.kind === "error" && !phase.edit;
+  const view: "build" | "app" | "compare" = chat && doc ? "compare" : phase.kind === "reading" || streamingNew || (failedNew && !program) || (failedNew && phase.why === "stopped") ? "build" : "app";
+  const docName = doc?.name ?? (source.kind === "new" ? source.name : "");
+  const pagesForColumn = doc?.pages ?? readPages;
+  const total = doc?.pageCount ?? (phase.kind === "reading" ? phase.total : 0);
+  const progress =
+    phase.kind === "reading" ? (phase.total ? (phase.done / phase.total) * 15 : 2) : streamingNew ? 15 + (80 * Math.max(0, writtenCount - 0.5)) / Math.max(1, listed.length || 4) : 100;
+
+  // The lit page's band: where the quote sits, in % of the page.
+  const band = useMemo(() => {
+    if (!lit || !doc) return null;
+    const info = doc.pages.find((p) => p.n === lit.page);
+    const m = lit.match;
+    if (!info || !info.height || m.page !== lit.page) return null;
+    const boxes = info.items.filter((it) => it.b > m.start && it.a < m.end);
+    if (!boxes.length) return null;
+    const top = Math.min(...boxes.map((b) => b.y));
+    const bottom = Math.max(...boxes.map((b) => b.y + b.h));
+    return { top: (top / info.height) * 100 - 0.6, h: Math.max(2.5, ((bottom - top) / info.height) * 100 + 1.2), key: `${m.page}-${m.start}` };
+  }, [lit, doc]);
 
   return (
     <DocContext.Provider value={ctx}>
-      <div className={`mm-work${pagesVisible ? " has-pages" : ""}${drawer ? " has-drawer" : ""}`}>
-        <header className="mm-topbar">
-          <button type="button" className="mm-brand mm-brand--link" onClick={onHome}>
-            Manual Mode
-          </button>
-          <span className="mm-topbar__doc" title={doc?.name ?? (source.kind === "new" ? source.name : "")}>
-            {doc?.name ?? (source.kind === "new" ? source.name : "")}
-            {doc ? <span className="mm-muted"> · {doc.pageCount} pages</span> : null}
-          </span>
-          <div className="mm-topbar__actions">
-            {doc ? (
-              <button type="button" className="mm-btn mm-btn--ghost mm-only-ready" aria-pressed={pagesOpen} onClick={() => setPagesOpen((v) => !v)} disabled={building}>
-                Pages
+      <AppChromeContext.Provider value={chrome}>
+        <div className={`mm-work mm-work--${view}`}>
+          <header className="mm-bar">
+            <button type="button" className="mm-wordmark" onClick={onHome} aria-label="Manual Mode, back to the home screen">
+              <span className="mm-mark" aria-hidden="true" />
+              <span className="mm-hide-sm">Manual Mode</span>
+            </button>
+            {view === "build" ? (
+              <>
+                <span className="mm-bar__sep mm-hide-sm" aria-hidden="true">
+                  /
+                </span>
+                <BuildStatus phase={phase} docName={docName} elapsed={elapsed} part={writtenCount} parts={listed.length} citing={lit?.page ?? null} waiting={stats.firstToken == null && elapsed > 12} />
+              </>
+            ) : (
+              <nav className="mm-bar__crumbs" aria-label="Breadcrumb">
+                <span className="mm-bar__sep" aria-hidden="true">
+                  /
+                </span>
+                <button type="button" className="mm-btn mm-btn--quiet mm-btn--sm mm-hide-sm" onClick={onHome}>
+                  Your apps
+                </button>
+                <span className="mm-bar__sep mm-hide-sm" aria-hidden="true">
+                  /
+                </span>
+                <strong title={docName}>{title || docName}</strong>
+              </nav>
+            )}
+            <span className="mm-bar__spacer" />
+            <button type="button" className={`mm-toggle${view === "build" ? " mm-hide-sm" : ""}`} role="switch" aria-checked={chat} aria-label="Ask a chatbot instead" onClick={() => setChat((v) => !v)} disabled={!doc}>
+              <span className="mm-toggle__track" aria-hidden="true" />
+              <span className="mm-toggle__label">Ask a chatbot instead</span>
+              <Icon name="chat" className="mm-toggle__icon" />
+            </button>
+            {view === "build" ? (
+              streamingNew || phase.kind === "reading" ? (
+                <button type="button" className="mm-btn mm-btn--sm" onClick={stop}>
+                  Stop
+                </button>
+              ) : null
+            ) : view === "app" ? (
+              <button type="button" className="mm-btn mm-btn--sm" onClick={() => void onSave()} disabled={phase.kind !== "ready" || !program || saving === "saving"} aria-live="polite">
+                <Icon name="save" className={`mm-icon--sm${saving === "saved" ? " mm-icon--filled" : ""}`} />
+                {saving === "saved" ? "Saved" : saving === "saving" ? "Saving…" : "Save app"}
               </button>
             ) : null}
-            <button type="button" className={`mm-btn mm-btn--ghost${chat ? " is-on" : ""}`} aria-pressed={chat} onClick={() => setChat((v) => !v)} disabled={!doc}>
-              {chat ? "Back to the app" : "Ask a chatbot instead"}
-            </button>
-            <button type="button" className="mm-btn" onClick={() => void onSave()} disabled={phase.kind !== "ready" || !program || saving === "saving"}>
-              {saving === "saved" ? "Saved" : saving === "saving" ? "Saving…" : "Save app"}
-            </button>
-          </div>
-        </header>
+            {view === "build" ? (
+              <div className="mm-progress" style={{ ["--mm-progress" as string]: `${Math.min(100, progress).toFixed(1)}%` }} aria-hidden="true">
+                <span />
+              </div>
+            ) : null}
+          </header>
 
-        <StatusLine phase={phase} elapsed={elapsed} stats={stats} cites={citeStats} retryAction={() => doc && void run(doc, phase.kind === "error" && phase.edit ? { base: program, request: change } : { request: source.kind === "new" ? source.request : undefined })} />
+          {view === "app" ? <nav className="mm-tabs" ref={setTabsEl} aria-label="Sections" /> : null}
 
-        <div className="mm-work__body">
-          {pagesVisible && doc ? <PagesColumn doc={doc} perPage={citeStats.perPage} active={building ? activePage : drawer?.page ?? null} onOpen={(n) => setDrawer({ page: n })} /> : null}
-          {pagesVisible && !doc && phase.kind === "reading" ? <div className="mm-pages mm-pages--loading" aria-hidden="true" /> : null}
+          <div className={view === "build" ? "mm-build" : view === "compare" ? "mm-compare mm-compare--live" : "mm-appview"}>
+            {view === "build" ? (
+              <PagesColumn
+                pages={pagesForColumn}
+                total={total}
+                reading={phase.kind === "reading" ? phase.done + 1 : null}
+                perPage={citeStats.perPage}
+                cited={citeStats.perPage.size}
+                lit={streamingNew ? (lit?.page ?? null) : null}
+                band={streamingNew ? band : null}
+                onOpen={(n) => doc && setDrawer({ page: n })}
+              />
+            ) : null}
+            {view === "app" ? (
+              <aside className="mm-contents" aria-label="Contents">
+                {doc ? (
+                  <div className="mm-contents__doc">
+                    <button type="button" className="mm-contents__cover" onClick={() => setDrawer({ page: 1 })} aria-label="Open page 1 of the PDF">
+                      {doc.pages[0]?.thumb ? <img src={doc.pages[0].thumb} alt="" /> : null}
+                    </button>
+                    <div>
+                      <div className="mm-contents__file" title={doc.name}>
+                        {doc.name}
+                      </div>
+                      <div className="mm-meta">
+                        {doc.pageCount} pages, {KIND_WORD[kind] ?? "document"}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+                <nav className="mm-contents__nav" ref={setRailEl} aria-label="Sections" />
+                <Trust verified={citeStats.verified} weak={citeStats.weak} />
+              </aside>
+            ) : null}
+            {view === "compare" && doc ? <ChatPanel doc={doc} kind={kind} onAsk={showRelevantPart} /> : null}
 
-          <main className="mm-stage">
-            <div hidden={chat} className="mm-stage__app">
+            <main key="stage" ref={mainRef} className={view === "build" ? "mm-build__main" : "mm-stage"} aria-busy={streamingNew || undefined}>
+              {view === "compare" ? (
+                <>
+                  <div className="mm-compare__colhead">
+                    <h2>Manual Mode</h2>
+                    <p>The same document, as something you can use</p>
+                  </div>
+                  <nav className="mm-tabs mm-tabs--inline" ref={setTabsEl} aria-label="Sections" />
+                </>
+              ) : null}
+              {phase.kind === "error" && !phase.edit ? <ErrorNote phase={phase} onRetry={retry} onHome={onHome} canRetry={!!doc && phase.why !== "notext"} /> : null}
+              {phase.kind === "building" && phase.retry ? (
+                <div className="mm-callout mm-callout--note mm-stage__note" role="status">
+                  <Icon name="info" className="mm-icon--lg mm-callout__icon" />
+                  <div>
+                    <div className="mm-callout__title">That didn’t come out right. Trying once more.</div>
+                    The first answer couldn’t be used ({phase.retry}).
+                  </div>
+                </div>
+              ) : null}
               {realErrors.length && phase.kind === "ready" ? (
-                <p className="mm-warnbar" role="status">
-                  Part of this app couldn’t be shown ({realErrors.length} issue{realErrors.length === 1 ? "" : "s"}).
-                </p>
+                <div className="mm-callout mm-callout--warning mm-stage__note" role="status">
+                  <Icon name="warn" className="mm-icon--lg mm-callout__icon" />
+                  <div>
+                    <div className="mm-callout__title">Part of this app couldn’t be shown</div>
+                    {realErrors.length} part{realErrors.length === 1 ? "" : "s"} didn’t render. Change it, or build again.
+                  </div>
+                </div>
               ) : null}
               {program ? (
-                <BuildingContext.Provider value={building && !(phase.kind === "building" && phase.edit)}>
-                  <div className={`mm-renderer${building ? " is-building" : ""}`}>
-                    <Renderer
-                      library={library}
-                      response={program}
-                      isStreaming={false}
-                      toolProvider={toolProvider}
-                      initialState={initialState}
-                      onStateUpdate={onStateUpdate}
-                      onParseResult={onParseResult}
-                      onError={setRenderErrors}
-                    >
-                      <Renderer.Content />
-                    </Renderer>
-                  </div>
-                </BuildingContext.Provider>
+                <div className={`mm-renderer${streamingNew ? " is-building" : ""}`}>
+                  <Renderer
+                    library={library}
+                    response={program}
+                    isStreaming={false}
+                    toolProvider={toolProvider}
+                    initialState={initialState}
+                    onStateUpdate={onStateUpdate}
+                    onParseResult={onParseResult}
+                    onError={setRenderErrors}
+                  >
+                    <Renderer.Content />
+                  </Renderer>
+                </div>
+              ) : (phase.kind === "reading" || streamingNew) ? (
+                <SkeletonApp reading={phase.kind === "reading"} />
               ) : null}
-              {building && !(phase.kind === "building" && phase.edit) ? <Skeleton compact={!!program} /> : null}
-              {phase.kind === "reading" ? <Skeleton /> : null}
+              {view === "app" && program && (phase.kind === "ready" || phase.kind === "building" || (phase.kind === "error" && phase.edit)) ? (
+                <form className={`mm-change${editing ? " is-applying" : ""}${phase.kind === "error" && phase.edit ? " is-error" : ""}`} onSubmit={onChange}>
+                  <div className="mm-change__box">
+                    <label className="mm-change__label" htmlFor="mm-change">
+                      Change it
+                    </label>
+                    <input id="mm-change" className="mm-change__input" value={change} onChange={(e) => setChange(e.target.value)} placeholder={CHANGE_HINT[kind] ?? CHANGE_HINT.other} disabled={building} autoComplete="off" />
+                    <button type="submit" className="mm-btn mm-btn--ink mm-btn--icon" aria-label="Apply the change" disabled={building || !change.trim()}>
+                      <Icon name="send" />
+                    </button>
+                  </div>
+                  {editing ? (
+                    <div className="mm-change__note" role="status">
+                      <span className="mm-status__beat" aria-hidden="true" />
+                      Changing your app, {Math.round(elapsed)} s. Your ticks and inputs are kept.
+                    </div>
+                  ) : phase.kind === "error" && phase.edit ? (
+                    <div className="mm-change__note mm-change__note--error" role="alert">
+                      <Icon name="warn" className="mm-icon--sm" />
+                      <span>That change didn’t work. {phase.message}</span>
+                      <button type="button" className="mm-linkbtn" onClick={retry}>
+                        Try again
+                      </button>
+                    </div>
+                  ) : null}
+                </form>
+              ) : null}
+            </main>
+          </div>
+
+          {drawer && doc ? <SourceDrawer doc={doc} pdf={pdf} pdfUrl={pdfUrl} page={drawer.page} quote={drawer.quote} match={drawer.match} onPage={(n) => setDrawer({ page: n })} onClose={() => setDrawer(null)} /> : null}
+          {toast ? (
+            <div className="mm-toast" role="status">
+              <Icon name={toast.info ? "info" : "check"} />
+              <span>{toast.text}</span>
+              {toast.action ? (
+                <button type="button" className="mm-btn mm-btn--sm" onClick={toast.action.run}>
+                  {toast.action.label}
+                </button>
+              ) : null}
             </div>
-            {chat && doc ? <ChatPanel doc={doc} /> : null}
-          </main>
+          ) : null}
         </div>
-
-        {phase.kind === "ready" || (phase.kind === "building" && phase.edit) || (phase.kind === "error" && phase.edit) ? (
-          <form className="mm-change" onSubmit={onChange} hidden={chat}>
-            <label className="mm-sr" htmlFor="mm-change">
-              Change the app
-            </label>
-            <input
-              id="mm-change"
-              className="mm-input"
-              value={change}
-              onChange={(e) => setChange(e.target.value)}
-              placeholder="Change it: “add a checklist for daily cleaning”, “make it for 3 players”"
-              disabled={building}
-            />
-            <button type="submit" className="mm-btn" disabled={building || !change.trim()}>
-              {building ? "Changing…" : "Change it"}
-            </button>
-          </form>
-        ) : null}
-
-        {drawer && doc ? <SourceDrawer doc={doc} pdf={pdf} page={drawer.page} quote={drawer.quote} match={drawer.match} onPage={(n) => setDrawer({ page: n })} onClose={() => setDrawer(null)} /> : null}
-      </div>
+      </AppChromeContext.Provider>
     </DocContext.Provider>
   );
 }
 
-function StatusLine({
-  phase,
-  elapsed,
-  stats,
-  cites,
-  retryAction,
-}: {
-  phase: Phase;
-  elapsed: number;
-  stats: Stats;
-  cites: { verified: number; weak: number; total: number };
-  retryAction: () => void;
-}) {
-  const s = (ms: number | null) => (ms == null ? "" : `${(ms / 1000).toFixed(1)} s`);
-  let text: React.ReactNode;
-  if (phase.kind === "reading") text = phase.total ? `Reading page ${phase.done} of ${phase.total}…` : "Opening the PDF…";
-  else if (phase.kind === "building") {
-    const what = phase.edit ? "Changing your app" : "Building your app";
-    const wait = stats.firstToken == null && elapsed > 12 ? " · the model is taking a while, still waiting" : "";
-    text = (
-      <>
-        {phase.retry ? <span className="mm-status__retry">That didn’t come out right ({phase.retry}). Trying once more… </span> : null}
-        {what}… <span className="mm-status__num">{elapsed.toFixed(0)} s</span>
-        {cites.total ? ` · ${cites.total} citations so far` : ""}
-        {wait}
-      </>
+function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting }: { phase: Phase; docName: string; elapsed: number; part: number; parts: number; citing: number | null; waiting: boolean }) {
+  let head: string;
+  let rest: React.ReactNode = null;
+  let count: React.ReactNode = null;
+  let cls = "";
+  if (phase.kind === "reading") {
+    head = phase.total ? `Reading page ${phase.done} of ${phase.total}` : "Opening the PDF";
+    rest = <span className="mm-hide-sm"> of {docName}</span>;
+  } else if (phase.kind === "building") {
+    head = phase.retry ? "Trying once more" : "Building your app";
+    rest = <span className="mm-hide-sm"> from {docName}</span>;
+    count = parts ? (
+      <span className="mm-status__count">
+        Part {Math.max(1, part)} of {parts}
+        {citing ? <span className="mm-hide-sm">, citing page {citing}</span> : null}
+      </span>
+    ) : (
+      <span className="mm-status__count">{waiting ? "The model is taking a while, still waiting" : `${Math.round(elapsed)} s`}</span>
     );
-  } else if (phase.kind === "ready")
-    text = (
-      <>
-        {stats.total != null
-          ? stats.edit
-            ? `Changed in ${s(stats.total)}, state kept · `
-            : `Built in ${s(stats.total)}${stats.firstComponent != null ? ` · first part after ${s(stats.firstComponent)}` : ""}${stats.retried ? " (after one retry)" : ""} · `
-          : "Opened without the model · "}
-        <span className={cites.weak ? "mm-status__weak" : "mm-status__ok"}>
-          {cites.total} citations, {cites.verified} verified{cites.weak ? `, ${cites.weak} not found in document` : ""}
-        </span>
-      </>
-    );
-  else
-    text = (
-      <>
-        <span className="mm-status__error">{phase.message}</span>{" "}
-        <button type="button" className="mm-btn mm-btn--ghost" onClick={retryAction}>
-          Try again
-        </button>
-      </>
-    );
+  } else if (phase.kind === "error") {
+    cls = " is-error";
+    head = phase.why === "stopped" ? "Stopped" : phase.why === "notext" ? "No text to read" : phase.why === "open" ? "Couldn’t open the PDF" : "The app couldn’t be built";
+    rest = <span className="mm-hide-sm"> {docName}</span>;
+  } else {
+    cls = " is-done";
+    head = "Your app is ready";
+  }
   return (
-    <div className={`mm-status mm-status--${phase.kind}`} role="status" aria-live="polite">
-      {phase.kind === "building" || phase.kind === "reading" ? <span className="mm-status__pulse" aria-hidden="true" /> : null}
-      <span>{text}</span>
+    <div className={`mm-status${cls}`} role="status" aria-live="polite">
+      <span className="mm-status__beat" aria-hidden="true" />
+      <span className="mm-status__text">
+        <strong>{head}</strong>
+        {rest}
+      </span>
+      {count}
     </div>
   );
 }
 
-function Skeleton({ compact }: { compact?: boolean }) {
+function ErrorNote({ phase, onRetry, onHome, canRetry }: { phase: Extract<Phase, { kind: "error" }>; onRetry: () => void; onHome: () => void; canRetry: boolean }) {
+  const title =
+    phase.why === "notext" ? "This PDF has no text to read" : phase.why === "open" ? "Couldn’t open that PDF" : phase.why === "stopped" ? "You stopped the build" : "The app couldn’t be built";
   return (
-    <div className={`mm-skeleton${compact ? " mm-skeleton--compact" : ""}`} aria-hidden="true">
-      {!compact ? <div className="mm-skeleton__title" /> : null}
-      <div className="mm-skeleton__block" />
-      <div className="mm-skeleton__block mm-skeleton__block--short" />
+    <div className={`mm-app-note${phase.why === "stopped" ? "" : " is-error"} mm-stage__note`} role="alert">
+      <h2 className="mm-h3">
+        <Icon name={phase.why === "stopped" ? "info" : "warn"} />
+        {title}
+      </h2>
+      <p>{phase.why === "build" ? `${phase.message} Your PDF is fine and nothing was saved.` : phase.message}</p>
+      <div className="mm-row">
+        {canRetry ? (
+          <button type="button" className="mm-btn mm-btn--ink" onClick={onRetry}>
+            {phase.why === "stopped" ? "Build it again" : "Try again"}
+          </button>
+        ) : null}
+        <button type="button" className={`mm-btn ${canRetry ? "mm-btn--quiet" : "mm-btn--primary"}`} onClick={onHome}>
+          Choose another PDF
+        </button>
+      </div>
     </div>
+  );
+}
+
+/** "31 of 32 quotes found" with one segment per citation (unverified last). */
+function Trust({ verified, weak }: { verified: number; weak: number }) {
+  const total = verified + weak;
+  if (!total) return null;
+  const n = Math.min(total, 48);
+  const bad = weak ? Math.max(1, Math.round((weak / total) * n)) : 0;
+  return (
+    <div className="mm-trust">
+      <div className="mm-trust__line">
+        <Icon name="check" className="mm-icon--sm mm-icon--verified" />
+        {`${verified} of ${total} quotes found`}
+      </div>
+      <div className="mm-trust__meter" aria-hidden="true">
+        {Array.from({ length: n }, (_, i) => (
+          <span key={i} className={i >= n - bad ? "is-unverified" : undefined} />
+        ))}
+      </div>
+      <p>
+        {weak
+          ? `Every item links to its page. The ${weak === 1 ? "one item" : `${weak} items`} the document doesn’t back ${weak === 1 ? "is" : "are"} greyed out.`
+          : "Every item links to its page, and every quote was found in the document."}
+      </p>
+    </div>
+  );
+}
+
+function SkeletonApp({ reading }: { reading: boolean }) {
+  return (
+    <article className="mm-app mm-app--skel" aria-busy="true" aria-label={reading ? "Reading the PDF" : "Building your app"}>
+      <header className="mm-app__head">
+        <span className="mm-skel" style={{ width: 120 }} />
+        <span className="mm-skel mm-skel--title" style={{ width: "62%", height: 34 }} />
+      </header>
+      <section className="mm-section">
+        {reading ? <span className="mm-streamline">Reading the pages. Only their text is sent to build the app.</span> : <span className="mm-streamline">Waiting for the first part</span>}
+        <span className="mm-skel mm-skel--title" />
+        <div>
+          <span className="mm-skel" style={{ width: "86%" }} />
+          <span className="mm-skel" style={{ width: "64%" }} />
+        </div>
+        <span className="mm-skel mm-skel--block" />
+      </section>
+    </article>
   );
 }

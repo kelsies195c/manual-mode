@@ -60,7 +60,7 @@ Defined in `src/lib/library.tsx` (each prop documented there, which is what the 
 | `Table`, `Callout`, `Text`, `PageChip` | Reference and text |
 | `DocReader`, `DocSearch` | Reader fallback for non-manuals; search for long documents |
 
-Styles: `src/styles/tokens.css` holds the theme variables; each component area has its own stylesheet.
+Styles: the design system in `design/` (`tokens.css`, `components.css`, bundled OFL fonts) is imported as is; `src/styles/app.css` adds the live-app layer (workspace layout, interactive parts, phone step mode). Motion follows `design/motion.md` and stops under `prefers-reduced-motion`.
 
 ## Project layout
 

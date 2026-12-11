@@ -1,6 +1,7 @@
 "use client";
 // What every generated component can reach: the document's pages, the quote matcher, the source
-// drawer, and a registry of citations (so the pages column can light up cited pages).
+// drawer, and a registry of citations (so the pages column, the contents rail and the trust meter
+// can follow them).
 
 import { createContext, useContext, useEffect, useMemo } from "react";
 import type { DocData } from "./pdf";
@@ -9,10 +10,12 @@ import { createMatcher, type Matcher, type QuoteMatch } from "./verify";
 export interface SourceRequest {
   quote: string;
   match: QuoteMatch;
+  /** the citation that asked, so its chip can show as open */
+  id?: string;
 }
 
 export interface CiteRegistry {
-  add(id: string, match: QuoteMatch): void;
+  add(id: string, match: QuoteMatch, section: number | null): void;
   remove(id: string): void;
 }
 
@@ -21,6 +24,8 @@ export interface DocContextValue {
   matcher: Matcher;
   openSource(req: SourceRequest): void;
   cites: CiteRegistry;
+  /** id of the citation whose page is open in the source drawer */
+  activeCite: string | null;
 }
 
 const noop: DocContextValue = {
@@ -28,10 +33,14 @@ const noop: DocContextValue = {
   matcher: createMatcher([]),
   openSource: () => {},
   cites: { add: () => {}, remove: () => {} },
+  activeCite: null,
 };
 
 export const DocContext = createContext<DocContextValue>(noop);
 export const useDoc = () => useContext(DocContext);
+
+/** Index of the Section (tab) a component is rendered in, so citations can be counted per section. */
+export const SectionIndexContext = createContext<number | null>(null);
 
 export function useMatcher(doc: DocData | null): Matcher {
   return useMemo(() => createMatcher(doc?.pages ?? []), [doc]);
@@ -41,19 +50,21 @@ let seq = 0;
 
 /**
  * Verify one citation and register it while mounted. Returns the match; `weak` is true when the
- * quote could not be found (the owning item renders de-emphasized).
+ * quote could not be found (the owning item renders de-emphasized). Only the chip registers, so an
+ * item that both greys itself out and shows a chip is counted once.
  */
-export function useCite(page: unknown, quote: unknown): { match: QuoteMatch; weak: boolean; quote: string } {
+export function useCite(page: unknown, quote: unknown, register = true): { match: QuoteMatch; weak: boolean; quote: string; id: string } {
   const { matcher, cites } = useDoc();
+  const section = useContext(SectionIndexContext);
   const q = typeof quote === "string" ? quote : "";
   const p = typeof page === "number" ? page : typeof page === "string" && /^\d+$/.test(page) ? Number(page) : null;
   const match = useMemo(() => matcher.match(p, q), [matcher, p, q]);
   const id = useMemo(() => `c${++seq}`, []);
   useEffect(() => {
-    if (match.status === "missing" && match.cited == null) return;
-    cites.add(id, match);
+    if (!register || (match.status === "missing" && match.cited == null)) return;
+    cites.add(id, match, section);
     return () => cites.remove(id);
-  }, [cites, id, match]);
+  }, [cites, id, match, section, register]);
   // A page with no quote can't be checked, so it is treated like a quote that wasn't found.
-  return { match, weak: match.status === "not-found" || (match.status === "missing" && match.cited != null), quote: q };
+  return { match, weak: match.status === "not-found" || (match.status === "missing" && match.cited != null), quote: q, id };
 }

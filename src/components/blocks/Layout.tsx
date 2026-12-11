@@ -1,15 +1,17 @@
 "use client";
-// App shell blocks: ManualApp (title + tabbed sections), Section, Callout, DocReader, DocSearch.
+// App shell blocks: ManualApp (title + sections as tabs), Section, Callout, Text, Table, DocReader,
+// DocSearch. The section tabs render into the workspace's contents rail (desktop) and tab strip
+// (phones) through portals, so the app sheet itself stays one printed page.
 
-import { createContext, useContext, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useStateField } from "@openuidev/react-lang";
-import { useDoc } from "@/lib/doc-context";
+import { SectionIndexContext, useDoc } from "@/lib/doc-context";
+import { ppLabel, pageRange, useChrome, useEnter } from "@/lib/app-chrome";
 import { usePersisted } from "@/lib/persist";
 import { text } from "@/lib/sub";
-import { Cite, useWeak } from "./Cite";
-
-/** True while the model is still writing the app: sections are stacked so each part appears as it streams. */
-export const BuildingContext = createContext(false);
+import { Icon, type IconName } from "../Icon";
+import { Cite, CiteLine, useWeak } from "./Cite";
 
 const KIND_LABEL: Record<string, string> = {
   manual: "Manual",
@@ -31,117 +33,214 @@ export function ManualAppView({
   sections: { title: string; node: unknown }[];
   renderSection: (node: unknown) => ReactNode;
 }) {
-  const building = useContext(BuildingContext);
+  const chrome = useChrome();
+  // A part placed straight in the app (not inside a Section) still gets a section heading.
+  const render = (node: unknown, title: string) =>
+    (node as { typeName?: string }).typeName === "Section" ? renderSection(node) : <SectionView title={title}>{renderSection(node)}</SectionView>;
   const [tab, setTab] = usePersisted<number>("app:tab", undefined, 0);
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const active = Math.min(tab, Math.max(0, sections.length - 1));
-  const onKey = (e: KeyboardEvent) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const next = (active + d + sections.length) % sections.length;
-    setTab(next);
-    tabs.current[next]?.focus();
-  };
-  const stacked = building || sections.length < 2;
+  const enter = useEnter();
+  const stacked = chrome.building || sections.length < 2;
+  const pending = chrome.building ? Math.max(0, chrome.partsTotal - sections.length) : 0;
+
   return (
     <article className="mm-app" data-kind={docKind}>
-      <header className="mm-app__head">
-        <span className="mm-app__kind">{KIND_LABEL[docKind] ?? "Document"}</span>
-        <h1 className="mm-app__title">{title}</h1>
-        {subtitle ? <p className="mm-app__subtitle">{subtitle}</p> : null}
-      </header>
-      {!stacked ? (
-        <div className="mm-tabs" role="tablist" aria-label="Sections" onKeyDown={onKey}>
-          {sections.map((s, i) => (
-            <button
-              key={i}
-              ref={(el) => {
-                tabs.current[i] = el;
-              }}
-              role="tab"
-              id={`mm-tab-${i}`}
-              aria-selected={i === active}
-              aria-controls={`mm-panel-${i}`}
-              tabIndex={i === active ? 0 : -1}
-              className="mm-tabs__tab"
-              onClick={() => setTab(i)}
-            >
-              {s.title || `Part ${i + 1}`}
-            </button>
-          ))}
+      <header className={`mm-app__head${enter}`}>
+        <div className="mm-app__kind">
+          <span className="mm-tag">{KIND_LABEL[docKind] ?? "Document"}</span>
+          {subtitle ? <span>{subtitle}</span> : null}
         </div>
-      ) : null}
+        <h1 className="mm-h1">{title}</h1>
+      </header>
+      {docKind === "other" && !chrome.building ? <NotAManual /> : null}
       <div className="mm-app__body">
         {stacked
           ? sections.map((s, i) => (
-              <div key={i} className="mm-app__part">
-                {renderSection(s.node)}
-              </div>
+              <SectionIndexContext.Provider key={i} value={i}>
+                {render(s.node, s.title)}
+              </SectionIndexContext.Provider>
             ))
           : sections.map((s, i) => (
-              <div key={i} role="tabpanel" id={`mm-panel-${i}`} aria-labelledby={`mm-tab-${i}`} hidden={i !== active} className="mm-app__part">
-                {renderSection(s.node)}
+              <div key={i} role="tabpanel" id={`mm-panel-${i}`} aria-labelledby={`mm-tab-rail-${i}`} hidden={i !== active} className="mm-app__panel">
+                <SectionIndexContext.Provider value={i}>{render(s.node, s.title)}</SectionIndexContext.Provider>
               </div>
             ))}
+        {Array.from({ length: pending }, (_, i) => (
+          <SkeletonSection key={`skel-${i}`} />
+        ))}
       </div>
+      {!stacked && chrome.railEl ? createPortal(<SectionTabs variant="rail" sections={sections} active={active} onPick={setTab} />, chrome.railEl) : null}
+      {!stacked && chrome.tabsEl ? createPortal(<SectionTabs variant="strip" sections={sections} active={active} onPick={setTab} />, chrome.tabsEl) : null}
+      {stacked && sections.length === 1 && chrome.railEl ? createPortal(<SectionTabs variant="rail" sections={sections} active={0} onPick={() => {}} single />, chrome.railEl) : null}
     </article>
   );
 }
 
-export function SectionView({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
+/** The section list as tabs: a dotted-leader contents list on desktop, a pill strip on phones. */
+function SectionTabs({ variant, sections, active, onPick, single }: { variant: "rail" | "strip"; sections: { title: string }[]; active: number; onPick: (i: number) => void; single?: boolean }) {
+  const { sectionPages } = useChrome();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const rail = variant === "rail";
+  if (single)
+    return (
+      <div className="mm-contents__list">
+        <span className="mm-contents__item" aria-current="true">
+          {sections[0]?.title || "Part 1"}
+          {sectionPages[0]?.length ? <span className="mm-contents__pp">{pageRange(sectionPages[0])}</span> : null}
+        </span>
+      </div>
+    );
+  const onKey = (e: KeyboardEvent) => {
+    const prev = rail ? "ArrowUp" : "ArrowLeft";
+    const next = rail ? "ArrowDown" : "ArrowRight";
+    const n = sections.length;
+    const to = e.key === next ? (active + 1) % n : e.key === prev ? (active - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    onPick(to);
+    refs.current[to]?.focus();
+  };
   return (
-    <section className="mm-section">
-      {title ? <h2 className="mm-section__title">{title}</h2> : null}
-      {intro ? <p className="mm-section__intro">{intro}</p> : null}
-      <div className="mm-section__body">{children}</div>
+    <div className={rail ? "mm-contents__list" : "mm-tabs__list"} role="tablist" aria-label="Sections" aria-orientation={rail ? "vertical" : "horizontal"} onKeyDown={onKey}>
+      {sections.map((s, i) => (
+        <button
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          type="button"
+          role="tab"
+          id={`mm-tab-${variant}-${i}`}
+          aria-selected={i === active}
+          aria-controls={`mm-panel-${i}`}
+          aria-current={i === active ? "true" : undefined}
+          tabIndex={i === active ? 0 : -1}
+          className={rail ? "mm-contents__item" : "mm-tabs__tab"}
+          onClick={() => {
+            onPick(i);
+            if (!rail) window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
+          <span className="mm-contents__name">{s.title || `Part ${i + 1}`}</span>
+          {rail && sectionPages[i]?.length ? <span className="mm-contents__pp">{pageRange(sectionPages[i])}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SkeletonSection() {
+  return (
+    <section className="mm-section mm-section--skel" aria-busy="true" aria-label="Still being written">
+      <span className="mm-skel mm-skel--title" />
+      <div>
+        <span className="mm-skel" style={{ width: "86%" }} />
+        <span className="mm-skel" style={{ width: "64%" }} />
+      </div>
+      <span className="mm-skel mm-skel--block" />
     </section>
   );
 }
 
+function NotAManual() {
+  const { goHome } = useChrome();
+  return (
+    <div className="mm-app-note mm-app-note--top" role="note">
+      <h2 className="mm-h3">
+        <Icon name="page" />
+        This doesn’t read like a manual
+      </h2>
+      <p>There are no steps, codes or rules here to turn into tools, so Manual Mode made a reader with every page instead.</p>
+      {goHome ? (
+        <div className="mm-row">
+          <button type="button" className="mm-btn mm-btn--quiet" onClick={goHome}>
+            Choose another PDF
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function SectionView({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
+  const i = useContext(SectionIndexContext);
+  const chrome = useChrome();
+  const enter = useEnter();
+  const pages = i != null ? (chrome.sectionPages[i] ?? []) : [];
+  const streaming = chrome.building && i != null && chrome.streamingSection === i;
+  const revised = i != null && chrome.revised.has(i);
+  return (
+    <section className={`mm-section${streaming ? " is-streaming" : ""}${revised ? " mm-revised" : ""}${enter}`} id={i != null ? `mm-sec-${i}` : undefined} aria-busy={streaming || undefined}>
+      <div className="mm-section__head">
+        <h2 className="mm-h2">{title}</h2>
+        {pages.length ? (
+          <button type="button" className={`mm-chip mm-chip--range${streaming ? " is-pending" : ""}`} onClick={() => chrome.openPage(pages[0])} aria-label={`This part cites ${ppLabel(pages).replace("pp.", "pages").replace("p.", "page")}. Open page ${pages[0]}`}>
+            {ppLabel(pages)}
+          </button>
+        ) : null}
+      </div>
+      {intro ? <p className="mm-section__intro">{intro}</p> : null}
+      {children}
+      {streaming ? <span className="mm-streamline">Writing this part</span> : null}
+    </section>
+  );
+}
+
+const DANGER = /\b(stop|danger|never|fire|shock|electric|burn|scald|unplug)\b/i;
+
 export function CalloutView({ kind, title, body, page, quote }: { kind: string; title: string; body?: string; page?: number; quote?: string }) {
   const weak = useWeak(page, quote);
-  const k = ["warning", "tip", "note"].includes(kind) ? kind : "note";
+  const enter = useEnter();
+  const base = ["warning", "tip", "note"].includes(kind) ? kind : "note";
+  // The library has three kinds; a warning about immediate harm reads as danger.
+  const k = base === "warning" && DANGER.test(title) ? "danger" : base;
+  const icon: IconName = k === "danger" ? "stop" : k === "warning" ? "warn" : k === "tip" ? "tip" : "info";
   return (
-    <aside className={`mm-callout mm-callout--${k}${weak ? " is-weak" : ""}`} role={k === "warning" ? "alert" : "note"}>
-      <div className="mm-callout__head">
-        <span className="mm-callout__kind">{k === "warning" ? "Warning" : k === "tip" ? "Tip" : "Note"}</span>
-        <strong className="mm-callout__title">{title}</strong>
-        <Cite page={page} quote={quote} />
+    <aside className={`mm-callout mm-callout--${k}${weak ? " is-unverified" : ""}${enter}`} role="note" aria-label={`${k === "tip" ? "Tip" : k === "note" ? "Note" : "Warning"}: ${title}`}>
+      <Icon name={icon} className="mm-icon--lg mm-callout__icon" />
+      <div>
+        <div className="mm-callout__title">{title}</div>
+        {body ? <p className="mm-callout__body">{body}</p> : null}
+        {page != null ? (
+          <div className="mm-callout__foot">
+            <CiteLine page={page} quote={quote} showQuote={!body} />
+          </div>
+        ) : null}
       </div>
-      {body ? <p className="mm-callout__body">{body}</p> : null}
     </aside>
   );
 }
 
 export function TextView({ content, tone }: { content: string; tone?: string }) {
-  return <p className={`mm-text mm-text--${tone ?? "body"}`}>{content}</p>;
+  const enter = useEnter();
+  return <p className={`mm-text mm-text--${tone ?? "body"}${enter}`}>{content}</p>;
 }
 
 /** Reads the extracted document page by page: the honest fallback for documents that aren't manuals. */
 export function DocReaderView({ title }: { title: string }) {
   const { doc } = useDoc();
+  const enter = useEnter();
   const [n, setN] = usePersisted<number>("reader:page", undefined, 1);
   if (!doc) return null;
   const page = doc.pages.find((p) => p.n === n) ?? doc.pages[0];
   if (!page) return null;
   return (
-    <div className="mm-reader">
+    <div className={`mm-reader mm-panel${enter}`}>
       <div className="mm-reader__bar">
-        <strong>{title}</strong>
+        <h3 className="mm-h3">{title}</h3>
         <div className="mm-reader__nav">
-          <button type="button" className="mm-btn mm-btn--ghost" disabled={page.n <= 1} onClick={() => setN(page.n - 1)}>
-            Previous
+          <button type="button" className="mm-btn mm-btn--icon" disabled={page.n <= 1} onClick={() => setN(page.n - 1)} aria-label="Previous page">
+            <Icon name="left" />
           </button>
-          <span aria-live="polite">
+          <span className="mm-meta mm-num" aria-live="polite">
             Page {page.n} of {doc.pageCount}
           </span>
-          <button type="button" className="mm-btn mm-btn--ghost" disabled={page.n >= doc.pageCount} onClick={() => setN(page.n + 1)}>
-            Next
+          <button type="button" className="mm-btn mm-btn--icon" disabled={page.n >= doc.pageCount} onClick={() => setN(page.n + 1)} aria-label="Next page">
+            <Icon name="right" />
           </button>
         </div>
       </div>
-      {page.scanned ? <p className="mm-scanned">Scanned page: its text is not readable here.</p> : <div className="mm-reader__text">{page.text}</div>}
+      {page.scanned ? <p className="mm-codes__empty">This page is a scan: its text can’t be read here.</p> : <div className="mm-reader__text">{page.text}</div>}
     </div>
   );
 }
@@ -154,52 +253,59 @@ interface Hit {
 /** Search box + results, wired to the search_doc Query through a $binding. */
 export function DocSearchView({ title, query, results }: { title: string; query: unknown; results: unknown }) {
   const field = useStateField("search:q", query);
+  const enter = useEnter();
   const [draft, setDraft] = useState<string>(text(field.value));
   const hits: Hit[] = Array.isArray(results) ? (results as Hit[]).filter((h) => h && typeof h.page === "number") : [];
+  const asked = text(field.value);
   return (
-    <div className="mm-search">
+    <div className={`mm-rules${enter}`}>
+      <h3 className="mm-h3">{title}</h3>
       <form
-        className="mm-search__form"
+        className="mm-search mm-search--submit"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
           field.setValue(draft);
         }}
       >
-        <label className="mm-label" htmlFor="mm-doc-search">
+        <Icon name="search" className="mm-search__icon" />
+        <label className="mm-sr" htmlFor="mm-doc-search">
           {title}
         </label>
-        <div className="mm-search__row">
-          <input id="mm-doc-search" className="mm-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a word or phrase" />
-          <button className="mm-btn" type="submit">
-            Search
-          </button>
-        </div>
+        <input id="mm-doc-search" className="mm-input" type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a word or phrase" />
+        <button className="mm-btn mm-btn--ink mm-btn--sm mm-search__go" type="submit">
+          Search
+        </button>
       </form>
-      {text(field.value) && !hits.length ? <p className="mm-empty">No pages mention that.</p> : null}
-      <ul className="mm-search__hits">
-        {hits.map((h, i) => (
-          <li key={i} className="mm-search__hit">
-            <p>{h.snippet}</p>
-            <Cite page={h.page} quote={h.snippet} />
-          </li>
-        ))}
-      </ul>
+      {asked && !hits.length ? <p className="mm-codes__empty">No page mentions “{asked}”. Try a shorter word.</p> : null}
+      {hits.length ? (
+        <ul className="mm-rules__list">
+          {hits.map((h, i) => (
+            <li key={i} className="mm-rule">
+              <p className="mm-rule__a">{h.snippet}</p>
+              <div className="mm-rule__foot">
+                <Cite page={h.page} quote={h.snippet} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
 
 export function TableView({ title, headers, rows, page, quote }: { title?: string; headers: string[]; rows: string[][]; page?: number; quote?: string }) {
   const weak = useWeak(page, quote);
+  const enter = useEnter();
   return (
-    <figure className={`mm-table${weak ? " is-weak" : ""}`}>
+    <figure className={`mm-table${weak ? " is-unverified" : ""}${enter}`}>
       {title || page ? (
-        <figcaption className="mm-table__cap">
-          {title ? <strong>{title}</strong> : null}
+        <figcaption className="mm-blockhead">
+          {title ? <h3 className="mm-h3">{title}</h3> : <span />}
           <Cite page={page} quote={quote} />
         </figcaption>
       ) : null}
-      <div className="mm-table__scroll">
+      <div className="mm-table__scroll" tabIndex={0} role="region" aria-label={title || "Table"}>
         <table>
           {headers.length ? (
             <thead>
@@ -215,7 +321,15 @@ export function TableView({ title, headers, rows, page, quote }: { title?: strin
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                {r.map((c, j) => (j === 0 ? <th key={j} scope="row">{c}</th> : <td key={j}>{c}</td>))}
+                {r.map((c, j) =>
+                  j === 0 ? (
+                    <th key={j} scope="row">
+                      {c}
+                    </th>
+                  ) : (
+                    <td key={j}>{c}</td>
+                  ),
+                )}
               </tr>
             ))}
           </tbody>

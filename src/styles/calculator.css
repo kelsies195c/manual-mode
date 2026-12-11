@@ -1,9 +1,0 @@
-/* Calculator */
-.mm-calc__inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.mm-calc__result { display: grid; gap: 2px; padding: 14px; border-radius: var(--mm-radius-sm); background: var(--mm-ink); color: var(--mm-paper); }
-.mm-calc__label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.8; }
-.mm-calc__value { font: 700 30px/1.1 var(--mm-font-head); font-variant-numeric: tabular-nums; }
-.mm-calc__unit { font-size: 18px; font-weight: 400; }
-.mm-calc__pending { font-size: 16px; opacity: 0.85; }
-.mm-calc__rule { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mm-muted); }
-.mm-calc__warn { font-size: 13px; color: var(--mm-bad); background: var(--mm-bad-soft); padding: 8px 10px; border-radius: var(--mm-radius-sm); }

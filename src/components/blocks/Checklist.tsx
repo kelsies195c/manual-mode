@@ -1,9 +1,12 @@
 "use client";
 // Checklist: ticks persist with the saved app (in the Renderer state, via $binding when given).
+// When every item of a group cites the same page, the group head carries one chip for all of them.
 
 import { keyOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
-import { Cite, useWeak } from "./Cite";
+import { useEnter } from "@/lib/app-chrome";
+import { useCite } from "@/lib/doc-context";
+import { Cite } from "./Cite";
 
 interface ItemP {
   label?: unknown;
@@ -13,9 +16,11 @@ interface ItemP {
 }
 
 const itemKey = (label: string) => label.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 80);
+const pageOf = (it: ItemP) => (typeof it.page === "number" ? it.page : Number(it.page) || null);
 
 export function ChecklistView({ title, items, done }: { title: string; items: unknown; done?: unknown }) {
   const list = subs<ItemP>(items);
+  const enter = useEnter();
   const [ticked, setTicked] = usePersisted<string[]>(keyOf("check", title), done, []);
   const set = new Set(ticked);
   const groups: { name: string; items: ItemP[] }[] = [];
@@ -25,51 +30,85 @@ export function ChecklistView({ title, items, done }: { title: string; items: un
     if (last && last.name === g) last.items.push(it);
     else groups.push({ name: g, items: [it] });
   }
-  const count = list.filter((it) => set.has(itemKey(text(it.label)))).length;
+  const isOn = (it: ItemP) => set.has(itemKey(text(it.label)));
+  const count = list.filter(isOn).length;
   const toggle = (label: string) => {
     const k = itemKey(label);
     setTicked((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   };
+  const named = groups.some((g) => g.name);
+  const clear = count ? (
+    <button type="button" className="mm-btn mm-btn--quiet mm-btn--sm" onClick={() => setTicked([])}>
+      Clear ticks
+    </button>
+  ) : null;
 
   return (
-    <div className="mm-checklist">
-      <div className="mm-checklist__bar">
-        <h3 className="mm-block-title">{title}</h3>
-        <span className="mm-checklist__count" aria-live="polite">
-          {count} of {list.length} done
-        </span>
-        {count ? (
-          <button type="button" className="mm-btn mm-btn--ghost" onClick={() => setTicked([])}>
-            Clear
-          </button>
-        ) : null}
-      </div>
-      <div className="mm-progress" aria-hidden="true">
-        <span style={{ width: list.length ? `${(count / list.length) * 100}%` : "0%" }} />
-      </div>
+    <div className={`mm-checklist${enter}`}>
+      {named ? (
+        <div className="mm-blockhead">
+          <h3 className="mm-h3">{title}</h3>
+          <span className="mm-blockhead__side">
+            <span className="mm-checklist__count" aria-live="polite">
+              {count} of {list.length} done
+            </span>
+            {clear}
+          </span>
+        </div>
+      ) : null}
       {groups.map((g, gi) => (
-        <fieldset key={gi} className="mm-checklist__group">
-          {g.name ? <legend>{g.name}</legend> : null}
-          <ul>
-            {g.items.map((it, i) => (
-              <CheckRow key={i} it={it} checked={set.has(itemKey(text(it.label)))} onToggle={() => toggle(text(it.label))} />
-            ))}
-          </ul>
-        </fieldset>
+        <Group key={gi} name={named ? g.name : title} items={g.items} sub={named} isOn={isOn} toggle={toggle} extra={named ? null : clear} />
       ))}
     </div>
   );
 }
 
-function CheckRow({ it, checked, onToggle }: { it: ItemP; checked: boolean; onToggle: () => void }) {
-  const weak = useWeak(it.page, it.quote);
+function Group({ name, items, sub, isOn, toggle, extra }: { name: string; items: ItemP[]; sub: boolean; isOn: (it: ItemP) => boolean; toggle: (label: string) => void; extra: React.ReactNode }) {
+  const n = items.filter(isOn).length;
+  const first = pageOf(items[0] ?? {});
+  const shared = items.length > 1 && first != null && items.every((it) => pageOf(it) === first);
+  const headId = `mm-cl-${keyOf("g", name)}`;
   return (
-    <li className={`mm-checklist__item${checked ? " is-checked" : ""}${weak ? " is-weak" : ""}`}>
-      <label>
-        <input type="checkbox" checked={checked} onChange={onToggle} />
-        <span>{text(it.label)}</span>
-      </label>
-      <Cite page={it.page} quote={it.quote} compact />
-    </li>
+    <div className={`mm-checklist__group${n === items.length && items.length ? " is-complete" : ""}`} role="group" aria-labelledby={headId}>
+      <div className="mm-checklist__group-head">
+        {sub ? (
+          <h4 id={headId} className="mm-checklist__gname">
+            {name || "Other"}
+          </h4>
+        ) : (
+          <h3 id={headId} className="mm-h3">
+            {name}
+          </h3>
+        )}
+        <span>
+          <span className="mm-checklist__count" aria-live="polite">
+            {n} of {items.length}
+          </span>
+          {shared ? <Cite page={items[0].page} quote={items[0].quote} register={false} /> : null}
+          {extra}
+        </span>
+      </div>
+      {items.map((it, i) => (
+        <CheckRow key={i} it={it} checked={isOn(it)} onToggle={() => toggle(text(it.label))} shared={shared} />
+      ))}
+    </div>
+  );
+}
+
+function CheckRow({ it, checked, onToggle, shared }: { it: ItemP; checked: boolean; onToggle: () => void; shared: boolean }) {
+  // Registered here (once per item) whether or not the row shows its own chip.
+  const c = useCite(it.page, it.quote, shared);
+  // Rows in a shared-page group show a chip only when their own quote fails.
+  const ownChip = !shared || c.weak;
+  return (
+    <div className={`mm-check${checked ? " is-checked" : ""}${c.weak ? " is-unverified" : ""}`}>
+      <button type="button" role="checkbox" aria-checked={checked} className="mm-check__btn" onClick={onToggle}>
+        <span className="mm-check__box" aria-hidden="true" />
+        <span className="mm-check__text">
+          <span>{text(it.label)}</span>
+        </span>
+      </button>
+      {ownChip ? <Cite page={it.page} quote={it.quote} register={!shared} /> : null}
+    </div>
   );
 }

@@ -1,15 +1,35 @@
 "use client";
-// The source drawer: the cited page rendered from the PDF, with the quoted passage highlighted
-// over the page (from pdf.js text boxes) and as a text snippet underneath.
+// The source drawer: the cited page rendered from the PDF with the quoted passage highlighted (from
+// pdf.js text boxes), the quote, and whether it was found. A side panel on desktop, a bottom sheet
+// on phones. Zoom re-renders the page sharper; the highlight is placed in % so it follows.
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 import { boxesFor, renderPage, type DocData, type TextItemBox } from "@/lib/pdf";
 import type { QuoteMatch } from "@/lib/verify";
+import { Icon } from "./Icon";
+
+const ZOOMS = [1, 1.5, 2, 3];
+
+/** One box per printed line: pdf.js splits lines into many items. */
+function lineBoxes(items: TextItemBox[]): TextItemBox[] {
+  const lines: TextItemBox[] = [];
+  for (const b of [...items].sort((a, c) => a.y - c.y || a.x - c.x)) {
+    const line = lines.find((l) => Math.abs(l.y - b.y) < Math.max(2, b.h * 0.5));
+    if (line) {
+      const x2 = Math.max(line.x + line.w, b.x + b.w);
+      line.x = Math.min(line.x, b.x);
+      line.w = x2 - line.x;
+      line.h = Math.max(line.h, b.h);
+    } else lines.push({ ...b });
+  }
+  return lines;
+}
 
 export function SourceDrawer({
   doc,
   pdf,
+  pdfUrl,
   page,
   quote,
   match,
@@ -18,6 +38,7 @@ export function SourceDrawer({
 }: {
   doc: DocData;
   pdf: PDFDocumentProxy | null;
+  pdfUrl: string | null;
   page: number;
   quote?: string;
   match?: QuoteMatch;
@@ -25,92 +46,147 @@ export function SourceDrawer({
   onClose: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const wrap = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const [scale, setScale] = useState(0);
+  const [drawn, setDrawn] = useState(0);
+  const [zoom, setZoom] = useState(1);
   const info = doc.pages.find((p) => p.n === page);
-  const found = match && (match.status === "verified" || match.status === "moved") && match.page === page;
+  const ok = !!match && (match.status === "verified" || match.status === "moved");
+  const found = ok && match.page === page;
   const ranges: [number, number][] = found ? (match.parts ?? [[match.start, match.end]]) : [];
-  const boxes: TextItemBox[] = info ? ranges.flatMap(([a, b]) => boxesFor(info, a, b)) : [];
+  const boxes = info ? lineBoxes(ranges.flatMap(([a, b]) => boxesFor(info, a, b))) : [];
 
+  // Focus in, Escape out, Tab stays inside, focus goes back to the chip on close.
   useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
     close.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "Tab" && box.current) {
+        const f = box.current.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], [tabindex='0']");
+        if (!f.length) return;
+        const first = f[0];
+        const last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) (e.preventDefault(), last.focus());
+        else if (!e.shiftKey && document.activeElement === last) (e.preventDefault(), first.focus());
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    };
   }, [onClose]);
 
   useEffect(() => {
-    if (!pdf || !canvas.current || !wrap.current) return;
+    if (!pdf || !canvas.current || !scroller.current) return;
     let alive = true;
-    const width = Math.min(wrap.current.clientWidth, 720);
-    setScale(0);
-    renderPage(pdf, page, canvas.current, width).then((s) => alive && setScale(s), () => {});
+    const pad = parseFloat(getComputedStyle(scroller.current).paddingLeft) * 2 || 0;
+    const width = Math.max(200, (scroller.current.clientWidth - pad) * zoom);
+    setDrawn(0);
+    renderPage(pdf, page, canvas.current, width).then(
+      () => alive && setDrawn(width),
+      () => {},
+    );
     return () => {
       alive = false;
     };
-  }, [pdf, page]);
+  }, [pdf, page, zoom]);
 
-  // Scroll the highlight into view once the page is drawn.
+  // Bring the highlight into view once the page is drawn.
   useEffect(() => {
-    if (!scale || !boxes.length) return;
-    wrap.current?.querySelector(".mm-drawer__mark")?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [scale, boxes.length]);
+    if (!drawn || !boxes.length) return;
+    const hl = scroller.current?.querySelector<HTMLElement>(".mm-hl");
+    const sc = scroller.current;
+    if (!hl || !sc) return;
+    const r = hl.getBoundingClientRect();
+    const s = sc.getBoundingClientRect();
+    sc.scrollBy({ top: r.top - s.top - s.height / 3, left: zoom > 1 ? r.left - s.left - s.width / 4 : 0, behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn, boxes.length]);
 
   const status = !match
     ? null
     : match.status === "verified"
-      ? { cls: "ok", text: match.parts ? "Quote found on this page, in parts (each sentence is on the page)." : match.fuzzy ? "Quote found on this page (small differences in wording)." : "Quote found on this page, word for word." }
+      ? { ok: true, text: `Quote found on page ${page}`, detail: match.parts ? "Found sentence by sentence." : match.fuzzy ? "Found, with small differences in wording." : "Found word for word." }
       : match.status === "moved"
-        ? { cls: "ok", text: `Quote found on page ${match.page}. The app cited page ${match.cited}.` }
+        ? { ok: true, text: `Quote found on page ${match.page}`, detail: `The app cited page ${match.cited}; the words are on page ${match.page}.` }
         : match.status === "missing"
-          ? { cls: "weak", text: "This item has no quote, so it can’t be checked. Treat it with care." }
-          : { cls: "weak", text: "This quote was not found anywhere in the document. Treat this item with care." };
+          ? { ok: false, text: "No quote to check", detail: "This item gives a page but no quote, so it can’t be checked. Treat it with care." }
+          : { ok: false, text: `Quote not found on page ${match.cited ?? page}`, detail: "Nothing in the document matches. The item stays in the app, greyed out, so you know not to rely on it." };
 
-  const snippet = found && info ? { before: info.text.slice(Math.max(0, match.start - 160), match.start), hit: info.text.slice(match.start, match.end), after: info.text.slice(match.end, match.end + 160) } : null;
-
+  const zi = ZOOMS.indexOf(zoom);
   return (
-    <div className="mm-drawer" role="dialog" aria-modal="false" aria-label={`Source: page ${page}`}>
-      <div className="mm-drawer__head">
-        <strong>Page {page}</strong>
-        <span className="mm-muted"> of {doc.pageCount}</span>
-        <div className="mm-drawer__nav">
-          <button type="button" className="mm-btn mm-btn--ghost" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
-            ‹
+    <>
+      <div className="mm-scrim" onClick={onClose} aria-hidden="true" />
+      <aside ref={box} className="mm-drawer" role="dialog" aria-modal="true" aria-labelledby="mm-drawer-title">
+        <span className="mm-drawer__grab" aria-hidden="true" />
+        <header className="mm-drawer__head">
+          <h2 id="mm-drawer-title" className="mm-drawer__title">
+            Page {page} <span>of {doc.pageCount}</span>
+          </h2>
+          <div className="mm-drawer__zoom" role="group" aria-label="Zoom">
+            <button type="button" className="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" disabled={zi <= 0} onClick={() => setZoom(ZOOMS[zi - 1])} aria-label="Zoom out">
+              <Icon name="minus" />
+            </button>
+            <span className="mm-meta mm-num" aria-live="polite">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button type="button" className="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" disabled={zi >= ZOOMS.length - 1} onClick={() => setZoom(ZOOMS[zi + 1])} aria-label="Zoom in">
+              <Icon name="plus" />
+            </button>
+          </div>
+          <button type="button" className="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
+            <Icon name="left" />
           </button>
-          <button type="button" className="mm-btn mm-btn--ghost" disabled={page >= doc.pageCount} onClick={() => onPage(page + 1)} aria-label="Next page">
-            ›
+          <button type="button" className="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" disabled={page >= doc.pageCount} onClick={() => onPage(page + 1)} aria-label="Next page">
+            <Icon name="right" />
           </button>
-          <button ref={close} type="button" className="mm-btn mm-btn--ghost" onClick={onClose}>
-            Close
+          <button ref={close} type="button" className="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm" onClick={onClose} aria-label="Close">
+            <Icon name="x" />
           </button>
+        </header>
+        <div className="mm-drawer__scroll" ref={scroller} tabIndex={0} aria-label={`Page ${page} of the PDF`}>
+          {info?.scanned ? <p className="mm-codes__empty">This page is a scan: its text can’t be read, so quotes on it can’t be checked.</p> : null}
+          <div className={`mm-drawer__pagewrap${drawn ? " is-drawn" : ""}`} style={zoom > 1 ? { width: `${zoom * 100}%` } : undefined}>
+            <canvas ref={canvas} role="img" aria-label={`Page ${page}${found && quote ? `, with the quote highlighted: ${quote}` : ""}`} />
+            {drawn && info
+              ? boxes.map((b, i) => (
+                  <span
+                    key={`${page}-${i}`}
+                    className="mm-hl"
+                    style={{
+                      ["--x" as string]: `${(b.x / info.width) * 100 - 0.4}%`,
+                      ["--y" as string]: `${(b.y / info.height) * 100 - 0.2}%`,
+                      ["--w" as string]: `${(b.w / info.width) * 100 + 0.8}%`,
+                      ["--h" as string]: `${(b.h / info.height) * 100 * 1.25 + 0.3}%`,
+                    }}
+                  />
+                ))
+              : null}
+            {!drawn ? <span className="mm-drawer__loading mm-skel mm-skel--block" aria-hidden="true" /> : null}
+          </div>
         </div>
-      </div>
-      {status ? <p className={`mm-drawer__status mm-drawer__status--${status.cls}`}>{status.text}</p> : null}
-      {quote ? <blockquote className="mm-drawer__quote">“{quote}”</blockquote> : null}
-      <div className="mm-drawer__page" ref={wrap}>
-        {info?.scanned ? <p className="mm-scanned">Scanned page: its text is not readable, so quotes on it can’t be checked.</p> : null}
-        <div className="mm-drawer__canvas">
-          <canvas ref={canvas} aria-label={`Page ${page} of the PDF`} />
-          {scale
-            ? boxes.map((b, i) => (
-                <span
-                  key={i}
-                  className="mm-drawer__mark"
-                  style={{ left: b.x * scale - 2, top: b.y * scale - 1, width: b.w * scale + 4, height: b.h * scale * 1.25 + 2 }}
-                />
-              ))
-            : null}
-          {!pdf ? <p className="mm-muted">Loading page…</p> : null}
-        </div>
-      </div>
-      {snippet ? (
-        <p className="mm-drawer__snippet">
-          …{snippet.before}
-          <mark>{snippet.hit}</mark>
-          {snippet.after}…
-        </p>
-      ) : null}
-    </div>
+        <footer className="mm-drawer__foot">
+          {status ? (
+            <div className={`mm-drawer__status${status.ok ? "" : " is-unverified"}`}>
+              <Icon name={status.ok ? "check" : "x"} />
+              {status.text}
+            </div>
+          ) : null}
+          {quote ? <blockquote className={`mm-drawer__quote${ok ? "" : " is-unverified"}`}>{quote}</blockquote> : null}
+          <div className="mm-drawer__nav">
+            <span className="mm-meta">{status ? status.detail : `${doc.name}, page ${page}`}</span>
+            {pdfUrl ? (
+              <a className="mm-btn mm-btn--sm" href={`${pdfUrl}#page=${page}`} target="_blank" rel="noopener noreferrer">
+                <Icon name="open" className="mm-icon--sm" />
+                Open the PDF here
+              </a>
+            ) : null}
+          </div>
+        </footer>
+      </aside>
+    </>
   );
 }
