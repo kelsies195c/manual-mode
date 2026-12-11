@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildApp } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { library } from "@/lib/library";
-import { adoptSections } from "@/lib/program-text";
+import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { ingestPdf, openPdf, type DocData } from "@/lib/pdf";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
@@ -54,7 +54,9 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
   const [change, setChange] = useState("");
   const [renderErrors, setRenderErrors] = useState<OpenUIError[]>([]);
   const appState = useRef<Record<string, unknown>>(source.kind === "saved" ? source.app.state : {});
-  const initialState = useMemo(() => (source.kind === "saved" ? source.app.state : undefined), [source]);
+  // The Renderer re-seeds its store from initialState whenever the program's $declarations change
+  // (an edit can add one), so before an edit it gets the current state, not the state at open.
+  const [initialState, setInitialState] = useState<Record<string, unknown> | undefined>(source.kind === "saved" ? source.app.state : undefined);
   const abort = useRef<AbortController | null>(null);
   const firstComponentAt = useRef<number | null>(source.kind === "saved" ? 0 : null);
   const buildStart = useRef(0);
@@ -106,6 +108,7 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
       const ctrl = new AbortController();
       abort.current = ctrl;
       const edit = !!opts.base;
+      if (edit) setInitialState({ ...appState.current });
       buildStart.current = performance.now();
       firstComponentAt.current = edit ? 0 : null;
       setStartedAt(Date.now());
@@ -245,7 +248,10 @@ export function Workspace({ source, onHome }: { source: WorkSource; onHome: () =
     e.preventDefault();
     const request = change.trim();
     if (!request || !doc || !program || building) return;
-    const done = await run(doc, { base: program, request });
+    // Tell the model which tab is open, so "add X here" lands in the right place.
+    const raw = (appState.current["app:tab"] as { value?: unknown } | undefined)?.value;
+    const tab = sectionTitleAt(program, Number(typeof raw === "string" ? JSON.parse(raw || "0") : raw ?? 0) || 0);
+    const done = await run(doc, { base: program, request: tab ? `${request} (The user is looking at the "${tab}" tab.)` : request });
     if (done) setChange("");
   };
 

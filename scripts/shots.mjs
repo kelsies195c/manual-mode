@@ -91,7 +91,7 @@ try {
     await page.getByRole("button", { name: "Save app" }).click();
     await page.waitForSelector("button:has-text('Saved')", { timeout: 10_000 });
     console.log("saved app");
-    const chip = page.locator(".mm-chip--verified").first();
+    const chip = page.locator(".mm-chip--verified:visible").first();
     if (await chip.count()) {
       await chip.click();
       await page.waitForSelector(".mm-drawer canvas", { timeout: 15_000 });
@@ -143,10 +143,29 @@ try {
       }
       const tabs = page.locator(".mm-tabs__tab");
       const n = await tabs.count();
+      let weakShot = false;
       for (let i = 1; i < n; i++) {
         await tabs.nth(i).click();
         await page.waitForTimeout(300);
-        await shot(`tab-${i + 1}`, true);
+        await shot(`tab-${i + 1}`);
+        if (await page.locator(".mm-turns__add:visible").count()) {
+          for (const name of ["Ada", "Bo", "Cy"]) {
+            await page.fill("#mm-turns-name", name);
+            await page.getByRole("button", { name: "Add player" }).click();
+          }
+          await page.locator(".mm-turns .mm-btn", { hasText: "Next" }).first().click();
+          await page.waitForTimeout(300);
+          await shot(`tab-${i + 1}-turns`);
+        }
+        const weak = page.locator(".mm-chip--not-found:visible").first();
+        if (!weakShot && (await weak.count())) {
+          weakShot = true;
+          await weak.scrollIntoViewIfNeeded();
+          await weak.click();
+          await page.waitForTimeout(1200);
+          await shot("drawer-notfound");
+          await page.keyboard.press("Escape");
+        }
       }
     } else if (flow === "edit") {
       if (args.TAB) await page.getByRole("tab", { name: args.TAB }).click();

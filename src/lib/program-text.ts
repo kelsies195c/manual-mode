@@ -83,3 +83,11 @@ export function adoptSections(program: string): string {
   const fixed = root.replace(/\s*\]\s*\)\s*$/, (m) => `${/\[\s*\]\s*\)\s*$/.test(root) ? "" : ", "}${orphans.join(", ")}])`);
   return program.replace(root, fixed);
 }
+
+/** Title of the n-th Section listed in root (the tab the user is looking at). */
+export function sectionTitleAt(program: string, index: number): string | null {
+  const list = program.match(/^\s*root\s*=\s*ManualApp\(.*\[([^\]]*)\]\s*\)\s*$/m)?.[1];
+  const name = list?.split(",").map((x) => x.trim())[index];
+  if (!name) return null;
+  return program.match(new RegExp(`^\\s*${name}\\s*=\\s*Section\\(\\s*"((?:[^"\\\\]|\\\\.)*)"`, "m"))?.[1] ?? null;
+}
