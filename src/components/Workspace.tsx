@@ -72,6 +72,12 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const [startedAt, setStartedAt] = useState<number>(0);
   const [now, setNow] = useState(0);
   const [drawer, setDrawer] = useState<{ page: number; quote?: string; match?: QuoteMatch; id?: string } | null>(null);
+  // Back or Forward to another tab closes the page sheet, so it never sits over the new tab.
+  useEffect(() => {
+    const close = () => setDrawer(null);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
   const [savedId, setSavedId] = useState<string | null>(source.kind === "saved" ? source.app.id : null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">(source.kind === "saved" ? "saved" : "idle");
   const [chat, setChat] = useState(false);
