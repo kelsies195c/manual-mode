@@ -1,0 +1,1104 @@
+{
+  "root": "ManualApp",
+  "components": {
+    "ManualApp": {
+      "signature": "ManualApp(title: string, subtitle: string, docKind: \"manual\" | \"procedure\" | \"rulebook\" | \"other\", sections: Section[])",
+      "description": "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | rulebook | other. sections = 2-5 Sections, shown as tabs, most urgent task first."
+    },
+    "Section": {
+      "signature": "Section(title: string, children: (StepWizard | TroubleshootTree | Checklist | CodeLookup | RuleLookup | Calculator | FormWizard | TurnTracker | Table | Callout | Text | PageChip | DocReader | DocSearch)[], intro?: string)",
+      "description": "One tab of the app (e.g. \"Fix a problem\", \"Descale\", \"Daily use\"). title is 1-3 words. intro = optional one-line description."
+    },
+    "TroubleshootTree": {
+      "signature": "TroubleshootTree(title: string, problems: Problem[], fallback?: string, fallbackPage?: number, fallbackQuote?: string)",
+      "description": "Interactive troubleshooting: the user picks a symptom, then walks its causes one at a time (That fixed it / Still not working). fallback = what the document says to do when nothing works (e.g. contact service), with its page and quote."
+    },
+    "Problem": {
+      "signature": "Problem(symptom: string, causes: Cause[], page?: number, quote?: string)",
+      "description": "A symptom the user can see, with its causes in the order the document lists them."
+    },
+    "Cause": {
+      "signature": "Cause(check: string, fix: string[], page: number, quote: string)",
+      "description": "One thing to check for a problem, phrased as a question, with the fix steps from the document."
+    },
+    "StepWizard": {
+      "signature": "StepWizard(title: string, steps: Step[], doneText?: string, current?: any)",
+      "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished."
+    },
+    "Step": {
+      "signature": "Step(title: string, detail?: string, page: number, quote: string, caution?: string)",
+      "description": "One step of a procedure: a short imperative title, optional detail, optional caution."
+    },
+    "Checklist": {
+      "signature": "Checklist(title: string, items: CheckItem[], done?: any)",
+      "description": "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\")."
+    },
+    "CheckItem": {
+      "signature": "CheckItem(label: string, page: number, quote: string, group?: string)",
+      "description": "One checklist line. group = optional heading that consecutive items share."
+    },
+    "CodeLookup": {
+      "signature": "CodeLookup(title: string, codes: Code[], placeholder?: string)",
+      "description": "Searchable list of error codes, status lights or symbols. Include every code the document lists."
+    },
+    "Code": {
+      "signature": "Code(code: string, meaning: string, action: string, page: number, quote: string)",
+      "description": "One error/status code or indicator: the code exactly as displayed, what it means, what to do."
+    },
+    "RuleLookup": {
+      "signature": "RuleLookup(title: string, rules: Rule[], placeholder?: string)",
+      "description": "Searchable rules Q&A (game rules, policy rules, FAQs, edge cases)."
+    },
+    "Rule": {
+      "signature": "Rule(question: string, answer: string, page: number, quote: string, topic?: string)",
+      "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer. topic = optional short tag."
+    },
+    "Calculator": {
+      "signature": "Calculator(title: string, inputs: (NumberInput | SelectInput)[], formula: string, resultLabel: string, unit?: string, page: number, quote: string)",
+      "description": "Computes one value from inputs with a rule stated in the document. For a lookup table (a value per level/category), use one SelectInput whose Option values ARE the table's numbers and formula = that input's name. Otherwise formula = expression over input names: + - * / ( ), comparisons, && ||, cond ? a : b, min() max() round(x, digits) ceil() floor(); strings in double quotes are allowed as results. The formula may only use the input names. Every constant must appear on the cited page (the app checks). page/quote = where the rule is."
+    },
+    "NumberInput": {
+      "signature": "NumberInput(name: string, label: string, unit?: string, min?: number, max?: number, initial?: number)",
+      "description": "A number the user types. name = identifier used in the formula (letters, digits, _)."
+    },
+    "SelectInput": {
+      "signature": "SelectInput(name: string, label: string, options: Option[])",
+      "description": "A choice from a list (e.g. a level or category from the document). name = identifier used in the formula."
+    },
+    "Option": {
+      "signature": "Option(label: string, value: number)",
+      "description": "One choice of a SelectInput: the label shown and the number used in the formula."
+    },
+    "FormWizard": {
+      "signature": "FormWizard(title: string, fields: Field[], rules?: FormRule[], submitLabel?: string)",
+      "description": "A form the document asks the user to fill (a claim, a request, a registration): fields with the document's limits, then a review with the summary and the FormRules that apply."
+    },
+    "Field": {
+      "signature": "Field(name: string, label: string, kind: \"text\" | \"number\" | \"date\" | \"select\" | \"yesno\", options?: string[], max?: number, unit?: string, page?: number, quote?: string, help?: string)",
+      "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = limit from the document (numbers only). name = identifier used in FormRule conditions."
+    },
+    "FormRule": {
+      "signature": "FormRule(when: string, message: string, page: number, quote: string)",
+      "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over field names (same syntax as Calculator formulas), e.g. amount > 500."
+    },
+    "TurnTracker": {
+      "signature": "TurnTracker(title: string, phases: Phase[], minPlayers?: number, maxPlayers?: number, endCondition?: string, endPage?: number, endQuote?: string)",
+      "description": "For games: players, round counter and the phases of a turn, stepped one at a time. minPlayers/maxPlayers from the rules. endCondition = how the game ends, with its page/quote."
+    },
+    "Phase": {
+      "signature": "Phase(name: string, detail: string, page: number, quote: string)",
+      "description": "One phase of a turn, in order: name and a one-line summary of what the player does."
+    },
+    "Table": {
+      "signature": "Table(title: string, headers: string[], rows: string[][], page?: number, quote?: string)",
+      "description": "A small reference table copied from the document (limits by category, settings by level). rows are arrays of cell strings; the first cell of each row is its label."
+    },
+    "Callout": {
+      "signature": "Callout(kind: \"warning\" | \"tip\" | \"note\", title: string, body?: string, page?: number, quote?: string)",
+      "description": "A boxed warning, tip or note from the document (safety warnings, important exceptions)."
+    },
+    "Text": {
+      "signature": "Text(content: string, tone?: \"body\" | \"muted\" | \"lead\")",
+      "description": "One or two short sentences of plain text (an intro or a summary). Not for steps or rules: those need a cited component."
+    },
+    "PageChip": {
+      "signature": "PageChip(page: number, quote: string)",
+      "description": "A standalone page citation. The app checks the quote against the PDF and opens the page on click."
+    },
+    "DocReader": {
+      "signature": "DocReader(title: string)",
+      "description": "Reads the extracted document page by page. Use it for documents that are not manuals, procedures or rulebooks."
+    },
+    "DocSearch": {
+      "signature": "DocSearch(title: string, query: $binding<string>, results: any)",
+      "description": "Search box with page-cited results. query = a $binding; results = the search_doc Query's results field. Only when the search_doc tool is listed."
+    }
+  },
+  "componentGroups": [
+    {
+      "name": "App",
+      "components": [
+        "ManualApp",
+        "Section"
+      ]
+    },
+    {
+      "name": "Interactive tools (the heart of the app)",
+      "components": [
+        "TroubleshootTree",
+        "Problem",
+        "Cause",
+        "StepWizard",
+        "Step",
+        "Checklist",
+        "CheckItem",
+        "CodeLookup",
+        "Code",
+        "RuleLookup",
+        "Rule"
+      ],
+      "notes": [
+        "- Every Cause, Step, CheckItem, Code and Rule carries page and quote."
+      ]
+    },
+    {
+      "name": "Numbers",
+      "components": [
+        "Calculator",
+        "NumberInput",
+        "SelectInput",
+        "Option",
+        "FormWizard",
+        "Field",
+        "FormRule"
+      ],
+      "notes": [
+        "- Limits, rates and thresholds come only from the document; the quote must contain the number."
+      ]
+    },
+    {
+      "name": "Games",
+      "components": [
+        "TurnTracker",
+        "Phase"
+      ]
+    },
+    {
+      "name": "Reference and text",
+      "components": [
+        "Table",
+        "Callout",
+        "Text",
+        "PageChip"
+      ]
+    },
+    {
+      "name": "Reading",
+      "components": [
+        "DocReader",
+        "DocSearch"
+      ]
+    }
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "ManualApp": {
+        "$ref": "#/$defs/ManualApp"
+      },
+      "Section": {
+        "$ref": "#/$defs/Section"
+      },
+      "TroubleshootTree": {
+        "$ref": "#/$defs/TroubleshootTree"
+      },
+      "Problem": {
+        "$ref": "#/$defs/Problem"
+      },
+      "Cause": {
+        "$ref": "#/$defs/Cause"
+      },
+      "StepWizard": {
+        "$ref": "#/$defs/StepWizard"
+      },
+      "Step": {
+        "$ref": "#/$defs/Step"
+      },
+      "Checklist": {
+        "$ref": "#/$defs/Checklist"
+      },
+      "CheckItem": {
+        "$ref": "#/$defs/CheckItem"
+      },
+      "CodeLookup": {
+        "$ref": "#/$defs/CodeLookup"
+      },
+      "Code": {
+        "$ref": "#/$defs/Code"
+      },
+      "RuleLookup": {
+        "$ref": "#/$defs/RuleLookup"
+      },
+      "Rule": {
+        "$ref": "#/$defs/Rule"
+      },
+      "Calculator": {
+        "$ref": "#/$defs/Calculator"
+      },
+      "NumberInput": {
+        "$ref": "#/$defs/NumberInput"
+      },
+      "SelectInput": {
+        "$ref": "#/$defs/SelectInput"
+      },
+      "Option": {
+        "$ref": "#/$defs/Option"
+      },
+      "FormWizard": {
+        "$ref": "#/$defs/FormWizard"
+      },
+      "Field": {
+        "$ref": "#/$defs/Field"
+      },
+      "FormRule": {
+        "$ref": "#/$defs/FormRule"
+      },
+      "TurnTracker": {
+        "$ref": "#/$defs/TurnTracker"
+      },
+      "Phase": {
+        "$ref": "#/$defs/Phase"
+      },
+      "Table": {
+        "$ref": "#/$defs/Table"
+      },
+      "Callout": {
+        "$ref": "#/$defs/Callout"
+      },
+      "Text": {
+        "$ref": "#/$defs/Text"
+      },
+      "PageChip": {
+        "$ref": "#/$defs/PageChip"
+      },
+      "DocReader": {
+        "$ref": "#/$defs/DocReader"
+      },
+      "DocSearch": {
+        "$ref": "#/$defs/DocSearch"
+      }
+    },
+    "required": [
+      "ManualApp",
+      "Section",
+      "TroubleshootTree",
+      "Problem",
+      "Cause",
+      "StepWizard",
+      "Step",
+      "Checklist",
+      "CheckItem",
+      "CodeLookup",
+      "Code",
+      "RuleLookup",
+      "Rule",
+      "Calculator",
+      "NumberInput",
+      "SelectInput",
+      "Option",
+      "FormWizard",
+      "Field",
+      "FormRule",
+      "TurnTracker",
+      "Phase",
+      "Table",
+      "Callout",
+      "Text",
+      "PageChip",
+      "DocReader",
+      "DocSearch"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "ManualApp": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "docKind": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "procedure",
+              "rulebook",
+              "other"
+            ]
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Section"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "subtitle",
+          "docKind",
+          "sections"
+        ],
+        "additionalProperties": false,
+        "description": "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | rulebook | other. sections = 2-5 Sections, shown as tabs, most urgent task first."
+      },
+      "Section": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StepWizard"
+                },
+                {
+                  "$ref": "#/$defs/TroubleshootTree"
+                },
+                {
+                  "$ref": "#/$defs/Checklist"
+                },
+                {
+                  "$ref": "#/$defs/CodeLookup"
+                },
+                {
+                  "$ref": "#/$defs/RuleLookup"
+                },
+                {
+                  "$ref": "#/$defs/Calculator"
+                },
+                {
+                  "$ref": "#/$defs/FormWizard"
+                },
+                {
+                  "$ref": "#/$defs/TurnTracker"
+                },
+                {
+                  "$ref": "#/$defs/Table"
+                },
+                {
+                  "$ref": "#/$defs/Callout"
+                },
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/PageChip"
+                },
+                {
+                  "$ref": "#/$defs/DocReader"
+                },
+                {
+                  "$ref": "#/$defs/DocSearch"
+                }
+              ]
+            }
+          },
+          "intro": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "One tab of the app (e.g. \"Fix a problem\", \"Descale\", \"Daily use\"). title is 1-3 words. intro = optional one-line description."
+      },
+      "StepWizard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Step"
+            }
+          },
+          "doneText": {
+            "type": "string"
+          },
+          "current": {}
+        },
+        "required": [
+          "title",
+          "steps"
+        ],
+        "additionalProperties": false,
+        "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished."
+      },
+      "Step": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "caution": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One step of a procedure: a short imperative title, optional detail, optional caution."
+      },
+      "TroubleshootTree": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Problem"
+            }
+          },
+          "fallback": {
+            "type": "string"
+          },
+          "fallbackPage": {
+            "type": "number"
+          },
+          "fallbackQuote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "problems"
+        ],
+        "additionalProperties": false,
+        "description": "Interactive troubleshooting: the user picks a symptom, then walks its causes one at a time (That fixed it / Still not working). fallback = what the document says to do when nothing works (e.g. contact service), with its page and quote."
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "symptom": {
+            "type": "string"
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Cause"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "symptom",
+          "causes"
+        ],
+        "additionalProperties": false,
+        "description": "A symptom the user can see, with its causes in the order the document lists them."
+      },
+      "Cause": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "fix",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One thing to check for a problem, phrased as a question, with the fix steps from the document."
+      },
+      "Checklist": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CheckItem"
+            }
+          },
+          "done": {}
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\")."
+      },
+      "CheckItem": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One checklist line. group = optional heading that consecutive items share."
+      },
+      "CodeLookup": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Code"
+            }
+          },
+          "placeholder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "codes"
+        ],
+        "additionalProperties": false,
+        "description": "Searchable list of error codes, status lights or symbols. Include every code the document lists."
+      },
+      "Code": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "meaning": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "meaning",
+          "action",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One error/status code or indicator: the code exactly as displayed, what it means, what to do."
+      },
+      "RuleLookup": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Rule"
+            }
+          },
+          "placeholder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "rules"
+        ],
+        "additionalProperties": false,
+        "description": "Searchable rules Q&A (game rules, policy rules, FAQs, edge cases)."
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer. topic = optional short tag."
+      },
+      "Calculator": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NumberInput"
+                },
+                {
+                  "$ref": "#/$defs/SelectInput"
+                }
+              ]
+            }
+          },
+          "formula": {
+            "type": "string"
+          },
+          "resultLabel": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "inputs",
+          "formula",
+          "resultLabel",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "Computes one value from inputs with a rule stated in the document. For a lookup table (a value per level/category), use one SelectInput whose Option values ARE the table's numbers and formula = that input's name. Otherwise formula = expression over input names: + - * / ( ), comparisons, && ||, cond ? a : b, min() max() round(x, digits) ceil() floor(); strings in double quotes are allowed as results. The formula may only use the input names. Every constant must appear on the cited page (the app checks). page/quote = where the rule is."
+      },
+      "NumberInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "initial": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "label"
+        ],
+        "additionalProperties": false,
+        "description": "A number the user types. name = identifier used in the formula (letters, digits, _)."
+      },
+      "SelectInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Option"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "options"
+        ],
+        "additionalProperties": false,
+        "description": "A choice from a list (e.g. a level or category from the document). name = identifier used in the formula."
+      },
+      "Option": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One choice of a SelectInput: the label shown and the number used in the formula."
+      },
+      "FormWizard": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Field"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/FormRule"
+            }
+          },
+          "submitLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "description": "A form the document asks the user to fill (a claim, a request, a registration): fields with the document's limits, then a review with the summary and the FormRules that apply."
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "select",
+              "yesno"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "help": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "description": "One form field. kind: text | number | date | select | yesno. options = choices for select. max = limit from the document (numbers only). name = identifier used in FormRule conditions."
+      },
+      "FormRule": {
+        "type": "object",
+        "properties": {
+          "when": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "when",
+          "message",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over field names (same syntax as Calculator formulas), e.g. amount > 500."
+      },
+      "TurnTracker": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Phase"
+            }
+          },
+          "minPlayers": {
+            "type": "number"
+          },
+          "maxPlayers": {
+            "type": "number"
+          },
+          "endCondition": {
+            "type": "string"
+          },
+          "endPage": {
+            "type": "number"
+          },
+          "endQuote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "phases"
+        ],
+        "additionalProperties": false,
+        "description": "For games: players, round counter and the phases of a turn, stepped one at a time. minPlayers/maxPlayers from the rules. endCondition = how the game ends, with its page/quote."
+      },
+      "Phase": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "detail",
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "One phase of a turn, in order: name and a one-line summary of what the player does."
+      },
+      "Table": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "headers",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "A small reference table copied from the document (limits by category, settings by level). rows are arrays of cell strings; the first cell of each row is its label."
+      },
+      "Callout": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "tip",
+              "note"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title"
+        ],
+        "additionalProperties": false,
+        "description": "A boxed warning, tip or note from the document (safety warnings, important exceptions)."
+      },
+      "Text": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "body",
+              "muted",
+              "lead"
+            ]
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "additionalProperties": false,
+        "description": "One or two short sentences of plain text (an intro or a summary). Not for steps or rules: those need a cited component."
+      },
+      "PageChip": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "quote"
+        ],
+        "additionalProperties": false,
+        "description": "A standalone page citation. The app checks the quote against the PDF and opens the page on click."
+      },
+      "DocReader": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "description": "Reads the extracted document page by page. Use it for documents that are not manuals, procedures or rulebooks."
+      },
+      "DocSearch": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "results": {}
+        },
+        "required": [
+          "title",
+          "query",
+          "results"
+        ],
+        "additionalProperties": false,
+        "description": "Search box with page-cited results. query = a $binding; results = the search_doc Query's results field. Only when the search_doc tool is listed."
+      }
+    }
+  }
+}

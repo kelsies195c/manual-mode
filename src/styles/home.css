@@ -1,0 +1,38 @@
+/* Home: drop zone, sample cards, saved apps shelf. */
+.mm-home { max-width: 980px; margin: 0 auto; padding: 40px 20px 64px; display: grid; gap: 32px; }
+.mm-home__head { display: grid; gap: 12px; }
+.mm-home__title { font: 700 clamp(32px, 5vw, 52px)/1.05 var(--mm-font-head); }
+.mm-home__lead { font-size: 18px; color: var(--mm-ink-2); max-width: 640px; }
+
+.mm-drop {
+  display: grid; gap: 12px; justify-items: center; text-align: center;
+  padding: 40px 20px; border: 2px dashed var(--mm-line-strong); border-radius: var(--mm-radius);
+  background: var(--mm-surface);
+  transition: border-color 0.15s, background 0.15s;
+}
+.mm-drop.is-over { border-color: var(--mm-accent); background: var(--mm-accent-soft); }
+.mm-drop__title { font: 700 22px/1.2 var(--mm-font-head); }
+.mm-drop__hint { color: var(--mm-muted); font-size: 14px; }
+.mm-drop__focus { display: grid; gap: 4px; width: min(100%, 440px); text-align: left; font-size: 14px; color: var(--mm-ink-2); margin-top: 8px; }
+
+.mm-home__section { display: grid; gap: 12px; }
+.mm-home__section h2 { font: 700 20px/1.2 var(--mm-font-head); }
+.mm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mm-card {
+  display: grid; gap: 6px; text-align: left; padding: 18px;
+  border: 1px solid var(--mm-line); border-radius: var(--mm-radius);
+  background: var(--mm-surface); box-shadow: var(--mm-shadow); cursor: pointer;
+  transition: transform 0.15s var(--mm-ease), border-color 0.15s;
+}
+.mm-card:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--mm-accent); }
+.mm-card:disabled { opacity: 0.55; cursor: default; }
+.mm-card__kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mm-accent); }
+.mm-card__title { font: 700 18px/1.25 var(--mm-font-head); }
+.mm-card__blurb { color: var(--mm-ink-2); font-size: 14px; }
+
+.mm-shelf { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mm-shelf__item { display: flex; align-items: center; gap: 8px; border: 1px solid var(--mm-line); border-radius: var(--mm-radius); background: var(--mm-surface); padding-right: 8px; }
+.mm-shelf__open { flex: 1; display: flex; gap: 12px; align-items: center; padding: 10px; border: 0; background: none; text-align: left; cursor: pointer; }
+.mm-shelf__thumb { width: 40px; height: 54px; object-fit: cover; border: 1px solid var(--mm-line); background: var(--mm-sunk); border-radius: 3px; flex: none; }
+.mm-shelf__text { display: grid; gap: 2px; }
+.mm-shelf__text span { color: var(--mm-muted); font-size: 13px; }

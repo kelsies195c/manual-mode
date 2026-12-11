@@ -1,0 +1,56 @@
+/* Base elements, buttons, inputs, utilities. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--mm-paper);
+  color: var(--mm-ink);
+  font: 16px/1.5 var(--mm-font);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+p { margin: 0; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: none; box-shadow: var(--mm-focus); border-radius: var(--mm-radius-sm); }
+[hidden] { display: none !important; }
+
+.mm-brand { font: 700 15px/1 var(--mm-font); letter-spacing: 0.02em; text-transform: uppercase; }
+.mm-brand--link { background: none; border: 0; padding: 6px 0; cursor: pointer; }
+
+.mm-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 8px 16px;
+  border: 1px solid var(--mm-ink); border-radius: var(--mm-radius-sm);
+  background: var(--mm-ink); color: var(--mm-paper);
+  font-weight: 600; font-size: 15px; cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.mm-btn:hover:not(:disabled) { background: var(--mm-accent); border-color: var(--mm-accent); color: var(--mm-accent-ink); }
+.mm-btn:disabled { opacity: 0.45; cursor: default; }
+.mm-btn--secondary { background: var(--mm-surface); color: var(--mm-ink); }
+.mm-btn--ghost { background: transparent; color: var(--mm-ink); border-color: var(--mm-line-strong); }
+.mm-btn--ghost.is-on { background: var(--mm-ink); color: var(--mm-paper); }
+.mm-icon-btn {
+  width: 32px; height: 32px; border: 0; border-radius: var(--mm-radius-sm);
+  background: transparent; color: var(--mm-muted); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.mm-icon-btn:hover { background: var(--mm-sunk); color: var(--mm-ink); }
+
+.mm-input {
+  width: 100%; min-height: 42px; padding: 8px 12px;
+  border: 1px solid var(--mm-line-strong); border-radius: var(--mm-radius-sm);
+  background: var(--mm-surface); color: var(--mm-ink); font: inherit;
+}
+.mm-input:focus { outline: none; border-color: var(--mm-accent); box-shadow: var(--mm-focus); }
+.mm-label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.mm-label__unit { font-weight: 400; color: var(--mm-muted); }
+
+.mm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mm-muted { color: var(--mm-muted); }
+.mm-empty { color: var(--mm-muted); padding: 8px 0; }
+.mm-error { color: var(--mm-bad); font-weight: 600; }
+.mm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mm-scanned { padding: 12px; border: 1px dashed var(--mm-line-strong); border-radius: var(--mm-radius-sm); color: var(--mm-muted); background: var(--mm-sunk); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

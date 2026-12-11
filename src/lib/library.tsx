@@ -1,0 +1,364 @@
+// Manual Mode's OpenUI component library. The model builds every app from these components only.
+// Arguments are positional: the key order of each props object is the order in the program.
+
+import { createLibrary, defineComponent, reactive } from "@openuidev/react-lang";
+import { z } from "zod/v4";
+import { Cite } from "../components/blocks/Cite";
+import { CalloutView, DocReaderView, DocSearchView, ManualAppView, SectionView, TableView, TextView } from "../components/blocks/Layout";
+import { TroubleshootTreeView } from "../components/blocks/Troubleshoot";
+import { StepWizardView } from "../components/blocks/StepWizard";
+import { ChecklistView } from "../components/blocks/Checklist";
+import { CodeLookupView, RuleLookupView } from "../components/blocks/Lookup";
+import { CalculatorView } from "../components/blocks/Calculator";
+import { FormWizardView } from "../components/blocks/FormWizard";
+import { TurnTrackerView } from "../components/blocks/TurnTracker";
+
+const page = z.number().describe("page number from the [[pN]] marker");
+const quote = z.string().describe("short verbatim quote (5-25 words) copied exactly from that page");
+const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : []);
+const rows = (v: unknown) => (Array.isArray(v) ? v.map((r) => strs(r)) : []);
+
+// ── Citations and text ──
+
+const PageChip = defineComponent({
+  name: "PageChip",
+  description: "A standalone page citation. The app checks the quote against the PDF and opens the page on click.",
+  props: z.object({ page, quote }),
+  component: ({ props }) => <Cite page={props.page} quote={props.quote} />,
+});
+
+const Text = defineComponent({
+  name: "Text",
+  description: "One or two short sentences of plain text (an intro or a summary). Not for steps or rules: those need a cited component.",
+  props: z.object({ content: z.string(), tone: z.enum(["body", "muted", "lead"]).optional() }),
+  component: ({ props }) => <TextView content={str(props.content)} tone={props.tone} />,
+});
+
+const Callout = defineComponent({
+  name: "Callout",
+  description: "A boxed warning, tip or note from the document (safety warnings, important exceptions).",
+  props: z.object({
+    kind: z.enum(["warning", "tip", "note"]),
+    title: z.string(),
+    body: z.string().optional(),
+    page: page.optional(),
+    quote: quote.optional(),
+  }),
+  component: ({ props }) => <CalloutView kind={props.kind} title={str(props.title)} body={props.body} page={props.page} quote={props.quote} />,
+});
+
+const Table = defineComponent({
+  name: "Table",
+  description: "A small reference table copied from the document (limits by category, settings by level). rows are arrays of cell strings; the first cell of each row is its label.",
+  props: z.object({
+    title: z.string(),
+    headers: z.array(z.string()),
+    rows: z.array(z.array(z.string())),
+    page: page.optional(),
+    quote: quote.optional(),
+  }),
+  component: ({ props }) => <TableView title={str(props.title)} headers={strs(props.headers)} rows={rows(props.rows)} page={props.page} quote={props.quote} />,
+});
+
+// ── Troubleshooting ──
+
+const Cause = defineComponent({
+  name: "Cause",
+  description: "One thing to check for a problem, phrased as a question, with the fix steps from the document.",
+  props: z.object({ check: z.string(), fix: z.array(z.string()), page, quote }),
+  component: () => null,
+});
+
+const Problem = defineComponent({
+  name: "Problem",
+  description: "A symptom the user can see, with its causes in the order the document lists them.",
+  props: z.object({ symptom: z.string(), causes: z.array(Cause.ref), page: page.optional(), quote: quote.optional() }),
+  component: () => null,
+});
+
+const TroubleshootTree = defineComponent({
+  name: "TroubleshootTree",
+  description:
+    "Interactive troubleshooting: the user picks a symptom, then walks its causes one at a time (That fixed it / Still not working). fallback = what the document says to do when nothing works (e.g. contact service), with its page and quote.",
+  props: z.object({
+    title: z.string(),
+    problems: z.array(Problem.ref),
+    fallback: z.string().optional(),
+    fallbackPage: page.optional(),
+    fallbackQuote: quote.optional(),
+  }),
+  component: ({ props }) => (
+    <TroubleshootTreeView title={str(props.title)} problems={props.problems} fallback={props.fallback} fallbackPage={props.fallbackPage} fallbackQuote={props.fallbackQuote} />
+  ),
+});
+
+// ── Procedures ──
+
+const Step = defineComponent({
+  name: "Step",
+  description: "One step of a procedure: a short imperative title, optional detail, optional caution.",
+  props: z.object({ title: z.string(), detail: z.string().optional(), page, quote, caution: z.string().optional() }),
+  component: () => null,
+});
+
+const StepWizard = defineComponent({
+  name: "StepWizard",
+  description: "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished.",
+  props: z.object({ title: z.string(), steps: z.array(Step.ref), doneText: z.string().optional(), current: reactive(z.any()).optional() }),
+  component: ({ props }) => <StepWizardView title={str(props.title)} steps={props.steps} doneText={props.doneText} current={props.current} />,
+});
+
+const CheckItem = defineComponent({
+  name: "CheckItem",
+  description: "One checklist line. group = optional heading that consecutive items share.",
+  props: z.object({ label: z.string(), page, quote, group: z.string().optional() }),
+  component: () => null,
+});
+
+const Checklist = defineComponent({
+  name: "Checklist",
+  description: "Tickable checklist; ticks are saved with the app. done = a $binding declared as \"\" (e.g. $setupDone = \"\").",
+  props: z.object({ title: z.string(), items: z.array(CheckItem.ref), done: reactive(z.any()).optional() }),
+  component: ({ props }) => <ChecklistView title={str(props.title)} items={props.items} done={props.done} />,
+});
+
+// ── Lookups ──
+
+const Code = defineComponent({
+  name: "Code",
+  description: "One error/status code or indicator: the code exactly as displayed, what it means, what to do.",
+  props: z.object({ code: z.string(), meaning: z.string(), action: z.string(), page, quote }),
+  component: () => null,
+});
+
+const CodeLookup = defineComponent({
+  name: "CodeLookup",
+  description: "Searchable list of error codes, status lights or symbols. Include every code the document lists.",
+  props: z.object({ title: z.string(), codes: z.array(Code.ref), placeholder: z.string().optional() }),
+  component: ({ props }) => <CodeLookupView title={str(props.title)} codes={props.codes} placeholder={props.placeholder} />,
+});
+
+const Rule = defineComponent({
+  name: "Rule",
+  description: "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer. topic = optional short tag.",
+  props: z.object({ question: z.string(), answer: z.string(), page, quote, topic: z.string().optional() }),
+  component: () => null,
+});
+
+const RuleLookup = defineComponent({
+  name: "RuleLookup",
+  description: "Searchable rules Q&A (game rules, policy rules, FAQs, edge cases).",
+  props: z.object({ title: z.string(), rules: z.array(Rule.ref), placeholder: z.string().optional() }),
+  component: ({ props }) => <RuleLookupView title={str(props.title)} rules={props.rules} placeholder={props.placeholder} />,
+});
+
+// ── Calculators and forms ──
+
+const Option = defineComponent({
+  name: "Option",
+  description: "One choice of a SelectInput: the label shown and the number used in the formula.",
+  props: z.object({ label: z.string(), value: z.number() }),
+  component: () => null,
+});
+
+const NumberInput = defineComponent({
+  name: "NumberInput",
+  description: "A number the user types. name = identifier used in the formula (letters, digits, _).",
+  props: z.object({ name: z.string(), label: z.string(), unit: z.string().optional(), min: z.number().optional(), max: z.number().optional(), initial: z.number().optional() }),
+  component: () => null,
+});
+
+const SelectInput = defineComponent({
+  name: "SelectInput",
+  description: "A choice from a list (e.g. a level or category from the document). name = identifier used in the formula.",
+  props: z.object({ name: z.string(), label: z.string(), options: z.array(Option.ref) }),
+  component: () => null,
+});
+
+const Calculator = defineComponent({
+  name: "Calculator",
+  description:
+    "Computes one value from inputs with a rule stated in the document. For a lookup table (a value per level/category), use one SelectInput whose Option values ARE the table's numbers and formula = that input's name. Otherwise formula = expression over input names: + - * / ( ), comparisons, && ||, cond ? a : b, min() max() round(x, digits) ceil() floor(); strings in double quotes are allowed as results. The formula may only use the input names. Every constant must appear on the cited page (the app checks). page/quote = where the rule is.",
+  props: z.object({
+    title: z.string(),
+    inputs: z.array(z.union([NumberInput.ref, SelectInput.ref])),
+    formula: z.string(),
+    resultLabel: z.string(),
+    unit: z.string().optional(),
+    page,
+    quote,
+  }),
+  component: ({ props }) => (
+    <CalculatorView title={str(props.title)} inputs={props.inputs} formula={str(props.formula)} resultLabel={str(props.resultLabel)} unit={props.unit} page={props.page} quote={props.quote} />
+  ),
+});
+
+const Field = defineComponent({
+  name: "Field",
+  description: "One form field. kind: text | number | date | select | yesno. options = choices for select. max = limit from the document (numbers only). name = identifier used in FormRule conditions.",
+  props: z.object({
+    name: z.string(),
+    label: z.string(),
+    kind: z.enum(["text", "number", "date", "select", "yesno"]),
+    options: z.array(z.string()).optional(),
+    max: z.number().optional(),
+    unit: z.string().optional(),
+    page: page.optional(),
+    quote: quote.optional(),
+    help: z.string().optional(),
+  }),
+  component: () => null,
+});
+
+const FormRule = defineComponent({
+  name: "FormRule",
+  description: "A rule shown in the review when its condition is true, e.g. who must approve. when = expression over field names (same syntax as Calculator formulas), e.g. amount > 500.",
+  props: z.object({ when: z.string(), message: z.string(), page, quote }),
+  component: () => null,
+});
+
+const FormWizard = defineComponent({
+  name: "FormWizard",
+  description: "A form the document asks the user to fill (a claim, a request, a registration): fields with the document's limits, then a review with the summary and the FormRules that apply.",
+  props: z.object({ title: z.string(), fields: z.array(Field.ref), rules: z.array(FormRule.ref).optional(), submitLabel: z.string().optional() }),
+  component: ({ props }) => <FormWizardView title={str(props.title)} fields={props.fields} rules={props.rules} submitLabel={props.submitLabel} />,
+});
+
+// ── Games ──
+
+const Phase = defineComponent({
+  name: "Phase",
+  description: "One phase of a turn, in order: name and a one-line summary of what the player does.",
+  props: z.object({ name: z.string(), detail: z.string(), page, quote }),
+  component: () => null,
+});
+
+const TurnTracker = defineComponent({
+  name: "TurnTracker",
+  description: "For games: players, round counter and the phases of a turn, stepped one at a time. minPlayers/maxPlayers from the rules. endCondition = how the game ends, with its page/quote.",
+  props: z.object({
+    title: z.string(),
+    phases: z.array(Phase.ref),
+    minPlayers: z.number().optional(),
+    maxPlayers: z.number().optional(),
+    endCondition: z.string().optional(),
+    endPage: page.optional(),
+    endQuote: quote.optional(),
+  }),
+  component: ({ props }) => (
+    <TurnTrackerView title={str(props.title)} phases={props.phases} minPlayers={props.minPlayers} maxPlayers={props.maxPlayers} endCondition={props.endCondition} endPage={props.endPage} endQuote={props.endQuote} />
+  ),
+});
+
+// ── Reading ──
+
+const DocReader = defineComponent({
+  name: "DocReader",
+  description: "Reads the extracted document page by page. Use it for documents that are not manuals, procedures or rulebooks.",
+  props: z.object({ title: z.string() }),
+  component: ({ props }) => <DocReaderView title={str(props.title)} />,
+});
+
+const DocSearch = defineComponent({
+  name: "DocSearch",
+  description: "Search box with page-cited results. query = a $binding; results = the search_doc Query's results field. Only when the search_doc tool is listed.",
+  props: z.object({ title: z.string(), query: reactive(z.string()), results: z.any() }),
+  component: ({ props }) => <DocSearchView title={str(props.title)} query={props.query} results={props.results} />,
+});
+
+const blockRefs = [
+  StepWizard.ref,
+  TroubleshootTree.ref,
+  Checklist.ref,
+  CodeLookup.ref,
+  RuleLookup.ref,
+  Calculator.ref,
+  FormWizard.ref,
+  TurnTracker.ref,
+  Table.ref,
+  Callout.ref,
+  Text.ref,
+  PageChip.ref,
+  DocReader.ref,
+  DocSearch.ref,
+] as const;
+
+const Section = defineComponent({
+  name: "Section",
+  description: "One tab of the app (e.g. \"Fix a problem\", \"Descale\", \"Daily use\"). title is 1-3 words. intro = optional one-line description.",
+  props: z.object({ title: z.string(), children: z.array(z.union(blockRefs)), intro: z.string().optional() }),
+  component: ({ props, renderNode }) => (
+    <SectionView title={str(props.title)} intro={props.intro}>
+      {renderNode(props.children)}
+    </SectionView>
+  ),
+});
+
+const ManualApp = defineComponent({
+  name: "ManualApp",
+  description:
+    "The whole app. title = what the app is for (e.g. \"<Product> helper\"), subtitle = one line naming the source document. docKind: manual | procedure | rulebook | other. sections = 2-5 Sections, shown as tabs, most urgent task first.",
+  props: z.object({
+    title: z.string(),
+    subtitle: z.string(),
+    docKind: z.enum(["manual", "procedure", "rulebook", "other"]),
+    sections: z.array(Section.ref),
+  }),
+  component: ({ props, renderNode }) => {
+    const sections = (Array.isArray(props.sections) ? props.sections : [])
+      .filter((s) => !!s && typeof s === "object")
+      .map((s) => ({ title: str((s as { props?: { title?: unknown } }).props?.title), node: s }));
+    return <ManualAppView title={str(props.title)} subtitle={str(props.subtitle)} docKind={str(props.docKind)} sections={sections} renderSection={(n) => renderNode(n)} />;
+  },
+});
+
+export const library = createLibrary({
+  root: "ManualApp",
+  components: [
+    ManualApp,
+    Section,
+    TroubleshootTree,
+    Problem,
+    Cause,
+    StepWizard,
+    Step,
+    Checklist,
+    CheckItem,
+    CodeLookup,
+    Code,
+    RuleLookup,
+    Rule,
+    Calculator,
+    NumberInput,
+    SelectInput,
+    Option,
+    FormWizard,
+    Field,
+    FormRule,
+    TurnTracker,
+    Phase,
+    Table,
+    Callout,
+    Text,
+    PageChip,
+    DocReader,
+    DocSearch,
+  ],
+  componentGroups: [
+    { name: "App", components: ["ManualApp", "Section"] },
+    {
+      name: "Interactive tools (the heart of the app)",
+      components: ["TroubleshootTree", "Problem", "Cause", "StepWizard", "Step", "Checklist", "CheckItem", "CodeLookup", "Code", "RuleLookup", "Rule"],
+      notes: ["- Every Cause, Step, CheckItem, Code and Rule carries page and quote."],
+    },
+    {
+      name: "Numbers",
+      components: ["Calculator", "NumberInput", "SelectInput", "Option", "FormWizard", "Field", "FormRule"],
+      notes: ["- Limits, rates and thresholds come only from the document; the quote must contain the number."],
+    },
+    { name: "Games", components: ["TurnTracker", "Phase"] },
+    { name: "Reference and text", components: ["Table", "Callout", "Text", "PageChip"] },
+    { name: "Reading", components: ["DocReader", "DocSearch"] },
+  ],
+});
