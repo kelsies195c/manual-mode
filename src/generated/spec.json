@@ -23,7 +23,7 @@
     },
     "StepWizard": {
       "signature": "StepWizard(title: string, steps: Step[], doneText?: string, current?: any)",
-      "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished."
+      "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting): 2 or more steps in the document's order (a single piece of advice is a Callout). doneText = one line shown when finished."
     },
     "Step": {
       "signature": "Step(title: string, page: number, quote: string, detail?: string, caution?: string)",
@@ -51,7 +51,7 @@
     },
     "Rule": {
       "signature": "Rule(question: string, answer: string, page: number, quote: string, topic?: string)",
-      "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer. topic = optional short tag."
+      "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag."
     },
     "Calculator": {
       "signature": "Calculator(title: string, inputs: (NumberInput | SelectInput)[], formula: string, resultLabel: string, unit?: string, page: number, quote: string)",
@@ -95,7 +95,7 @@
     },
     "Ask": {
       "signature": "Ask(name: string, question: string, kind: \"yesno\" | \"number\" | \"select\", options?: string[], showIf?: string, help?: string, unit?: string, page?: number, quote?: string)",
-      "description": "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+      "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
     },
     "Outcome": {
       "signature": "Outcome(label: string, formula: string, page: number, quote: string, unit?: string, showIf?: string, field?: string)",
@@ -107,7 +107,7 @@
     },
     "Question": {
       "signature": "Question(question: string, choices: string[], answer: string, explain: string, page: number, quote: string, topic?: string)",
-      "description": "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly); answer = the right choice copied exactly; explain = one sentence why; page/quote = the document's words that give the answer (they are shown after answering). topic = optional short tag."
+      "description": "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly, never something the quote states); answer = the right choice copied exactly, saying what the quote says; explain = one sentence why; page/quote = the sentence that states the answer, about the thing the question asks (shown after answering). topic = optional short tag."
     },
     "BettingTracker": {
       "signature": "BettingTracker(title: string, rounds: BetRound[], minPlayers?: number, maxPlayers?: number, showdown?: string, showPage?: number, showQuote?: string, page?: number, quote?: string)",
@@ -566,7 +566,7 @@
           "kind"
         ],
         "additionalProperties": false,
-        "description": "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+        "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
       },
       "Outcome": {
         "type": "object",
@@ -662,7 +662,7 @@
           "quote"
         ],
         "additionalProperties": false,
-        "description": "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly); answer = the right choice copied exactly; explain = one sentence why; page/quote = the document's words that give the answer (they are shown after answering). topic = optional short tag."
+        "description": "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly, never something the quote states); answer = the right choice copied exactly, saying what the quote says; explain = one sentence why; page/quote = the sentence that states the answer, about the thing the question asks (shown after answering). topic = optional short tag."
       },
       "BettingTracker": {
         "type": "object",
@@ -759,7 +759,7 @@
           "steps"
         ],
         "additionalProperties": false,
-        "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished."
+        "description": "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting): 2 or more steps in the document's order (a single piece of advice is a Callout). doneText = one line shown when finished."
       },
       "Step": {
         "type": "object",
@@ -1020,7 +1020,7 @@
           "quote"
         ],
         "additionalProperties": false,
-        "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer. topic = optional short tag."
+        "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag."
       },
       "Calculator": {
         "type": "object",

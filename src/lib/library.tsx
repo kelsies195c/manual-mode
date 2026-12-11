@@ -111,7 +111,7 @@ const Step = defineComponent({
 
 const StepWizard = defineComponent({
   name: "StepWizard",
-  description: "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting). Steps in the document's order. doneText = one line shown when finished.",
+  description: "A procedure shown one step at a time with progress (setup, cleaning, descaling, submitting): 2 or more steps in the document's order (a single piece of advice is a Callout). doneText = one line shown when finished.",
   props: z.object({ title: z.string(), steps: z.array(Step.ref), doneText: z.string().optional(), current: reactive(z.any()).optional() }),
   component: ({ props, statementId }) => <StepWizardView title={str(props.title)} steps={props.steps} doneText={props.doneText} current={props.current} sid={statementId} />,
 });
@@ -156,7 +156,7 @@ const CodeLookup = defineComponent({
 
 const Rule = defineComponent({
   name: "Rule",
-  description: "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer. topic = optional short tag.",
+  description: "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag.",
   props: z.object({ question: z.string(), answer: z.string(), page, quote, topic: z.string().optional() }),
   component: () => null,
 });
@@ -304,7 +304,7 @@ const TurnTracker = defineComponent({
 const Ask = defineComponent({
   name: "Ask",
   description:
-    "One question of an Interview, in the form's order. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document.",
+    "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document.",
   props: z.object({
     name: z.string(),
     question: z.string(),
@@ -340,7 +340,7 @@ const Interview = defineComponent({
 const Question = defineComponent({
   name: "Question",
   description:
-    "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly); answer = the right choice copied exactly; explain = one sentence why; page/quote = the document's words that give the answer (they are shown after answering). topic = optional short tag.",
+    "One practice question about a fact of the document. choices = 3-4 short answers, the right one and plausible wrong ones (the document's other values or rules, never silly, never something the quote states); answer = the right choice copied exactly, saying what the quote says; explain = one sentence why; page/quote = the sentence that states the answer, about the thing the question asks (shown after answering). topic = optional short tag.",
   props: z.object({
     question: z.string(),
     choices: z.array(z.string()),
