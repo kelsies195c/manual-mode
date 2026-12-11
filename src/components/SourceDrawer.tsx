@@ -30,7 +30,8 @@ export function SourceDrawer({
   const [scale, setScale] = useState(0);
   const info = doc.pages.find((p) => p.n === page);
   const found = match && (match.status === "verified" || match.status === "moved") && match.page === page;
-  const boxes: TextItemBox[] = found && info ? boxesFor(info, match.start, match.end) : [];
+  const ranges: [number, number][] = found ? (match.parts ?? [[match.start, match.end]]) : [];
+  const boxes: TextItemBox[] = info ? ranges.flatMap(([a, b]) => boxesFor(info, a, b)) : [];
 
   useEffect(() => {
     close.current?.focus();
@@ -59,7 +60,7 @@ export function SourceDrawer({
   const status = !match
     ? null
     : match.status === "verified"
-      ? { cls: "ok", text: match.fuzzy ? "Quote found on this page (small differences in wording)." : "Quote found on this page, word for word." }
+      ? { cls: "ok", text: match.parts ? "Quote found on this page, in parts (each sentence is on the page)." : match.fuzzy ? "Quote found on this page (small differences in wording)." : "Quote found on this page, word for word." }
       : match.status === "moved"
         ? { cls: "ok", text: `Quote found on page ${match.page}. The app cited page ${match.cited}.` }
         : match.status === "missing"

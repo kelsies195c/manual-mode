@@ -20,6 +20,8 @@ export interface QuoteMatch {
   end: number;
   /** true when the match needed the fuzzy pass */
   fuzzy: boolean;
+  /** when the quote was found as several verbatim sentences of one page: each part's range */
+  parts?: [number, number][];
 }
 
 interface Norm {
@@ -142,9 +144,47 @@ export function createMatcher(pages: PageTextLike[]): Matcher {
           }
         }
       }
+      // 3. several sentences of the same page joined into one quote: every part must be there.
+      if (!result) result = matchParts(quote ?? "", cited, order, norm, found);
       result ??= { status: "not-found", cited, page: cited, start: 0, end: 0, fuzzy: false };
       cache.set(key, result);
       return result;
     },
   };
+}
+
+function matchParts(
+  quote: string,
+  cited: number | null,
+  order: number[],
+  norm: (n: number) => Norm,
+  found: (cited: number | null, n: number, s: number, e: number, fuzzy: boolean) => QuoteMatch,
+): QuoteMatch | null {
+  const parts = quote
+    .split(/(?<=[.;:!?])\s+|\s*(?:\.\.\.|…)\s*/)
+    .map((x) => normalizeQuote(x))
+    .filter((x) => x.length >= 12);
+  if (parts.length < 2) return null;
+  for (const n of order.slice(0, 3)) {
+    const t = norm(n).s;
+    const ranges: [number, number][] = [];
+    for (const q of parts) {
+      let i = t.indexOf(q);
+      let e = i + q.length;
+      if (i < 0) {
+        const k = budget(q.length);
+        const r = k ? approxEnd(q, t, k) : null;
+        if (!r) break;
+        i = approxStart(q, t, r.end, k);
+        e = r.end;
+      }
+      ranges.push([i, e]);
+    }
+    if (ranges.length !== parts.length) continue;
+    const first = found(cited, n, ranges[0][0], ranges[0][1], true);
+    const map = norm(n).map;
+    first.parts = ranges.map(([a, b]) => [map[a] ?? 0, (map[Math.max(a, b - 1)] ?? 0) + 1]);
+    return first;
+  }
+  return null;
 }

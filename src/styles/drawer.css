@@ -6,7 +6,7 @@
   overflow-y: auto; animation: mm-drawer-in 0.22s var(--mm-ease);
 }
 @keyframes mm-drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.mm-drawer__head { display: flex; align-items: baseline; gap: 4px; }
+.mm-drawer__head { display: flex; align-items: baseline; gap: 4px; position: sticky; top: -14px; z-index: 2; margin: -14px -16px 0; padding: 14px 16px 8px; background: var(--mm-surface); border-bottom: 1px solid var(--mm-line); }
 .mm-drawer__nav { margin-left: auto; display: flex; gap: 6px; }
 .mm-drawer__nav .mm-btn { min-height: 34px; padding: 4px 10px; }
 .mm-drawer__status { padding: 8px 10px; border-radius: var(--mm-radius-sm); font-size: 14px; font-weight: 600; }
