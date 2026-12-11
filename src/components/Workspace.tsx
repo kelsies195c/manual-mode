@@ -14,6 +14,7 @@ import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
 import { findPart } from "@/lib/search";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
+import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
 import { newId, saveApp, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
@@ -152,7 +153,24 @@ export function Workspace({ source, onHome, onSaved }: { source: WorkSource; onH
     const page = req.match.page ?? req.match.cited;
     if (page) setDrawer({ page, quote: req.quote, match: req.match, id: req.id });
   }, []);
-  const ctx: DocContextValue = useMemo(() => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null }), [doc, matcher, openSource, cites, drawer?.id]);
+  // Fillable fields: read with the PDF (apps saved before forms were read get them once the PDF is open).
+  const [lateFields, setLateFields] = useState<FormField[] | null>(null);
+  useEffect(() => {
+    if (!pdf || !doc || doc.fields) return;
+    let alive = true;
+    void readFormFields(pdf, doc.pages)
+      .catch(() => [])
+      .then((f) => alive && setLateFields(f));
+    return () => {
+      alive = false;
+    };
+  }, [pdf, doc]);
+  const fields = useMemo(() => doc?.fields ?? lateFields ?? [], [doc, lateFields]);
+  const pdfBytes = useCallback(() => bytes.current, []);
+  const ctx: DocContextValue = useMemo(
+    () => ({ doc, matcher, openSource, cites, activeCite: drawer?.id ?? null, fields, pdfBytes }),
+    [doc, matcher, openSource, cites, drawer?.id, fields, pdfBytes],
+  );
   const toolProvider = useMemo(() => makeToolProvider(doc), [doc]);
 
   // ── build / edit ──

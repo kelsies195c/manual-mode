@@ -54,7 +54,8 @@ export function pdfjs(): Promise<PdfJs> {
 export async function openPdf(bytes: ArrayBuffer): Promise<PDFDocumentProxy> {
   const m = await pdfjs();
   // pdf.js transfers the buffer to its worker: give it a copy so the caller keeps the original.
-  return m.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+  // Standard fonts: for PDFs that don't embed them, and for the appearance of filled form fields.
+  return m.getDocument({ data: new Uint8Array(bytes.slice(0)), standardFontDataUrl: "/pdf-fonts/" }).promise;
 }
 
 const THUMB_W = 132;

@@ -63,7 +63,10 @@ function valueFor(line: FillLine, f: FormField, pages: PageInfo[]): string | boo
   return fieldText(v, pages);
 }
 
-const fits = (line: FillLine, f: FormField) => (line.choice || typeof line.value === "boolean" ? isTick(f) : !isTick(f));
+/** A yes/no goes into a box, an amount or a word into a text field; a choice ticks its box or is written out. */
+const fits = (line: FillLine, f: FormField) => (line.choice ? isTick(f) ? matchesOption(f, line.value) : typeof line.value === "string" : typeof line.value === "boolean" ? isTick(f) : !isTick(f));
+/** for the later passes: a choice that found no box of its own is written as words */
+const fitsText = (line: FillLine, f: FormField) => (line.choice ? !isTick(f) && typeof line.value === "string" : fits(line, f));
 
 /** The field each line goes into. */
 export function placeLines(lines: FillLine[], fields: FormField[], pages: PageInfo[], matcher: Matcher): Placed[] {
@@ -89,7 +92,7 @@ export function placeLines(lines: FillLine[], fields: FormField[], pages: PageIn
     if (p.field || !p.line.field) continue;
     const want = p.line.field.trim();
     const f = fields.find((x) => (x.key === want || x.name === want) && fits(p.line, x) && !taken.has(x));
-    if (f && !(p.line.choice && !matchesOption(f, p.line.value))) put(p, f, "named");
+    if (f) put(p, f, "named");
   }
   // 3. a chosen option: the box printed with that option's words
   for (const p of out) {
@@ -99,14 +102,14 @@ export function placeLines(lines: FillLine[], fields: FormField[], pages: PageIn
   }
   // 4. a field whose printed label says the line's words
   for (const p of out) {
-    if (p.field || p.line.choice) continue;
+    if (p.field) continue;
     const want = wordsOf(p.line.label.replace(/^[^:]*\d[^:]*:\s*/, ""));
     if (!want.length) continue;
     let best: FormField | null = null;
     let bestScore = 0;
     let tie = false;
     for (const f of fields) {
-      if (taken.has(f) || !fits(p.line, f)) continue;
+      if (taken.has(f) || !fitsText(p.line, f)) continue;
       const have = new Set(wordsOf(f.label));
       if (!have.size) continue;
       const shared = want.filter((w) => have.has(w)).length;
@@ -119,7 +122,7 @@ export function placeLines(lines: FillLine[], fields: FormField[], pages: PageIn
   }
   // 5. the box at the end of the line's quote
   for (const p of out) {
-    if (p.field || p.line.choice || !p.line.quote) continue;
+    if (p.field || !p.line.quote) continue;
     const f = nearQuote(p.line, fields, pages, matcher, taken);
     if (f) put(p, f, "near");
   }
@@ -153,7 +156,7 @@ function nearQuote(line: FillLine, fields: FormField[], pages: PageInfo[], match
   let best: FormField | null = null;
   let bestScore = Infinity;
   for (const f of fields) {
-    if (f.page !== page.n || taken.has(f) || !fits(line, f)) continue;
+    if (f.page !== page.n || taken.has(f) || !fitsText(line, f)) continue;
     const fy = f.y + f.h / 2;
     if (fy < top - 2) continue; // above the quote
     const dy = fy - cy;
@@ -212,9 +215,9 @@ export function leftForYou(fields: FormField[], placed: Placed[], pages: PageInf
     const picked = ticks.some((f) => filled.has(f));
     const parts: string[] = [];
     if (texts.length) parts.push(uniq(texts.map((f) => short(f.label))).join(", "));
-    if (ticks.length > 1 && !picked) parts.push(`tick one box: ${uniq(ticks.map((f) => short(f.label))).join(", ")}`);
+    if (ticks.length > 1 && !picked) parts.push(`tick one box: ${uniq(ticks.map((f) => `“${short(f.label)}”`)).join(", ")}`);
     if (parts.length) items.push({ where, what: parts.join("; and ") });
-    else if (ticks.length === 1 && !picked) items.push({ where, what: `the box, only if it applies to you`, optional: true });
+    else if (ticks.length === 1 && !picked) items.push({ where, what: "Tick the box only if it applies to you.", optional: true });
   }
   // where to sign: the printed "signature" on the filled pages (a signature field, or a line with none)
   for (const p of pages) {

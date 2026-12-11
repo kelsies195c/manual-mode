@@ -8,12 +8,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formulaNumbers, printedOn, tryEvaluate, type Value } from "@/lib/expr";
 import { keysOf, usePersisted } from "@/lib/persist";
-import { strings, text } from "@/lib/sub";
+import { numOr, strings, text } from "@/lib/sub";
 import { useCite, useDoc } from "@/lib/doc-context";
 import { useEnter } from "@/lib/app-chrome";
 import { devNote, formatAmount, unitLeads } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites } from "./Cite";
+import { FilledDoc } from "./FilledDoc";
+import type { FillLine } from "@/lib/fill";
 
 interface AskP {
   name?: unknown;
@@ -37,6 +39,7 @@ interface OutcomeP {
   showIf?: unknown;
   page?: unknown;
   quote?: unknown;
+  field?: unknown;
 }
 
 const varName = (v: unknown) => text(v).replace(/[^\w]/g, "_");
@@ -118,6 +121,15 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   // Lines are worked out in order; a line can add earlier lines by their statement names (out1 + out2).
   const lineVars = linesVars(outs, vars);
   const lines = outs.filter((o) => applies(o.showIf, lineVars));
+  // What goes into the PDF when it is a fillable form: each line's value, and each chosen option
+  // (a box printed with that option's words).
+  const fill: FillLine[] = [
+    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined })),
+    ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)]).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
+  ];
+  const fillKey = JSON.stringify(fill);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fillLines = useMemo(() => fill, [fillKey]);
 
   return (
     <div className={`mm-interview${st.done ? " is-done" : ""}${enter}`}>
@@ -131,6 +143,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
           <span key={varName(a.name)} className={st.done || k < idx ? "is-done" : undefined} aria-current={!st.done && k === idx ? "step" : undefined} />
         ))}
       </div>
+      {st.done ? <FilledDoc title={title} lines={fillLines} /> : null}
       <div className="mm-interview__grid">
         <div className="mm-interview__main">
           {cur ? (

@@ -5,6 +5,7 @@
 
 import { createContext, useContext, useEffect, useMemo } from "react";
 import type { DocData } from "./pdf";
+import type { FormField } from "./form-fields";
 import { createMatcher, type Matcher, type QuoteMatch } from "./verify";
 
 export interface SourceRequest {
@@ -26,6 +27,10 @@ export interface DocContextValue {
   cites: CiteRegistry;
   /** id of the citation whose page is open in the source drawer */
   activeCite: string | null;
+  /** the PDF's fillable fields ([] when it has none) */
+  fields: FormField[];
+  /** the original PDF file, for filling in (null until it is loaded) */
+  pdfBytes(): ArrayBuffer | null;
 }
 
 const noop: DocContextValue = {
@@ -34,6 +39,8 @@ const noop: DocContextValue = {
   openSource: () => {},
   cites: { add: () => {}, remove: () => {} },
   activeCite: null,
+  fields: [],
+  pdfBytes: () => null,
 };
 
 export const DocContext = createContext<DocContextValue>(noop);

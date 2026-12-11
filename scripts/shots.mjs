@@ -13,6 +13,7 @@
 //   upload    choose PDF=<path> through the file picker (one model call unless it has no text); NAME=...
 //   drop      drag a non-PDF over the drop zone and drop it (no model call)
 //   ready     open the ready-made SAMPLE app from its card (no model call): main tab and its story parts
+//   fill      ready-made SAMPLE Interview answered with ANSWERS=Yes,2,1,1200,,50: the filled-PDF done screen, download to PDF_OUT
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
@@ -361,6 +362,44 @@ try {
       await wait(300);
       await shot(`revised-${tag}`);
     }
+  } else if (flow === "fill") {
+    // The ready-made SAMPLE app's Interview answered with ANSWERS (comma separated, in question order:
+    // Yes/No for a yes/no, a number, or empty to skip), then the done screen with the filled PDF:
+    // screenshots, and the downloaded file saved to PDF_OUT.
+    const answers = (args.ANSWERS ?? "Yes,2,1,1200,,50").split(",");
+    const card = page.locator(".mm-sample, .mm-rail__cell", { hasText: CARD[SAMPLE] }).first();
+    await card.getByRole("button", { name: /ready-made/i }).first().click();
+    await page.waitForSelector(".mm-work--app .mm-app:not(.mm-app--skel)", { timeout: 20_000 });
+    const iv = page.locator(".mm-interview").first();
+    await iv.waitFor({ timeout: 10_000 });
+    for (const a of answers) {
+      if (await iv.locator(".mm-interview__answers").count()) break;
+      const num = iv.locator(".mm-interview__num-in input").first();
+      if (await num.count()) {
+        await num.fill(a);
+        await num.press("Enter");
+      } else if (/^(yes|no)$/i.test(a)) await iv.locator(".mm-interview__opt", { hasText: new RegExp(`^${a}$`, "i") }).first().click();
+      else await iv.locator(".mm-interview__opt", { hasText: a }).first().click();
+      await wait(300);
+    }
+    await page.waitForSelector(".mm-filled__sheet.is-ready", { timeout: 20_000 });
+    await wait(600);
+    const filled = page.locator(".mm-filled").first();
+    await filled.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.evaluate((y) => window.scrollBy(0, -y), phone ? 140 : 90);
+    await page.locator(".mm-stage").evaluate((el, y) => el.scrollBy(0, -y), phone ? 140 : 90).catch(() => {});
+    await wait(400);
+    await shot(`done${args.SUFFIX ?? ""}`);
+    if (phone) {
+      await page.locator(".mm-filled__preview").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await wait(300);
+      await shot(`done${args.SUFFIX ?? ""}-preview`);
+    }
+    console.log("left for you:", await page.locator(".mm-filled__left").innerText().catch(() => "(none)"));
+    const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }), page.locator(".mm-filled__actions a[download]").first().click()]);
+    const outPdf = args.PDF_OUT ?? path.join(SCRATCH, `filled-${tag}.pdf`);
+    await dl.saveAs(outPdf);
+    console.log("downloaded", dl.suggestedFilename(), "->", outPdf);
   }
 } catch (e) {
   console.error("FAILED:", e.message);

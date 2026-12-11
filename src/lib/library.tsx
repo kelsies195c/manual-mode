@@ -18,6 +18,10 @@ import { BettingTrackerView } from "../components/blocks/BettingTracker";
 
 const page = z.number().describe("page number from the [[pN]] marker");
 const quote = z.string().describe("6-15 consecutive words copied exactly from that page (every word kept, no rewording)");
+const formField = z
+  .string()
+  .optional()
+  .describe("only when the document lists FILLABLE FIELDS: the key of the field this fills (e.g. \"f1_06\"), the one whose label is this line");
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 const strs = (v: unknown) => (Array.isArray(v) ? v.map(str) : []);
 const rows = (v: unknown) => (Array.isArray(v) ? v.map((r) => strs(r)) : []);
@@ -227,6 +231,7 @@ const Field = defineComponent({
     page: page.optional(),
     quote: quote.optional(),
     help: z.string().optional(),
+    field: formField,
   }),
   component: () => null,
 });
@@ -318,7 +323,7 @@ const Outcome = defineComponent({
   name: "Outcome",
   description:
     "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies.",
-  props: z.object({ label: z.string(), formula: z.string(), page, quote, unit: z.string().optional(), showIf: z.string().optional() }),
+  props: z.object({ label: z.string(), formula: z.string(), page, quote, unit: z.string().optional(), showIf: z.string().optional(), field: formField }),
   component: () => null,
 });
 
