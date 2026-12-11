@@ -620,3 +620,8 @@
 
 /* Calculator: when the rule's quote is another row, a link to the table's page instead. */
 .mm-calc__see { display: inline-flex; align-items: center; gap: var(--mm-space-2); font-size: var(--mm-text-sm); }
+
+/* A step: the document's instruction as the main text, the model's extra detail as a note. */
+.mm-step__note { max-width: 56ch; color: var(--mm-ink-3); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
+.mm-focus__note { color: var(--mm-ink-3); font-size: var(--mm-text-md); line-height: var(--mm-leading-snug); }
+.mm-step.is-unverified .mm-step__note { color: var(--mm-ink-4); }

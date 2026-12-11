@@ -1,25 +1,35 @@
 "use client";
 // Checklist: ticks persist with the saved app (in the Renderer state, via $binding when given).
 // When every item of a group cites the same page, the group head carries one chip for all of them.
+// A "group" that reads as a sentence ("None are dishwasher-safe.") is a note on its item, shown as
+// body text under the label, not a heading.
 
 import { keyOf, keysOf, usePersisted } from "@/lib/persist";
 import { subs, text } from "@/lib/sub";
 import { useEnter } from "@/lib/app-chrome";
 import { useCite } from "@/lib/doc-context";
 import { Cite } from "./Cite";
+import { countsOf } from "./Players";
 
 interface ItemP {
   label?: unknown;
   page?: unknown;
   quote?: unknown;
   group?: unknown;
+  /** the group text, when it is a note on this item rather than a heading */
+  note?: string;
 }
+
+/** A variant heading: a player count ("3 players") or a level of something ("Tier 2", "Level 3"). */
+const isVariant = (g: string) => countsOf(g) != null || /^(tier|level|zone|region|class|grade|size|mode)\s*[\w-]{1,4}$/i.test(g.trim());
+/** A heading is a short label; a sentence (ends in a stop, or runs past six words) is a note. */
+const isNote = (g: string) => !!g.trim() && !isVariant(g) && (/[.!?;]$/.test(g.trim()) || g.trim().split(/\s+/).length > 6);
 
 const itemKey = (label: string) => label.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 80);
 const pageOf = (it: ItemP) => (typeof it.page === "number" ? it.page : Number(it.page) || null);
 
 export function ChecklistView({ title, items, done, sid }: { title: string; items: unknown; done?: unknown; sid?: string }) {
-  const list = subs<ItemP>(items);
+  const list = subs<ItemP>(items).map((it) => (isNote(text(it.group)) ? { ...it, note: text(it.group), group: "" } : it));
   const enter = useEnter();
   const [ticked, setTicked] = usePersisted<string[]>(keysOf("check", title, sid), done, []);
   const set = new Set(ticked);
@@ -106,6 +116,7 @@ function CheckRow({ it, checked, onToggle, shared }: { it: ItemP; checked: boole
         <span className="mm-check__box" aria-hidden="true" />
         <span className="mm-check__text">
           <span>{text(it.label)}</span>
+          {it.note ? <span className="mm-check__detail">{it.note}</span> : null}
         </span>
       </button>
       {ownChip ? <Cite page={it.page} quote={it.quote} register={!shared} /> : null}

@@ -1,6 +1,7 @@
 "use client";
 // StepWizard: numbered steps shown one at a time, with segmented progress and keyboard navigation.
-// On phones it opens a full-screen step mode with Back and Done under the thumb.
+// On phones it opens a full-screen step mode with Back and Done under the thumb. The document's own
+// words (the quote) are the step's instruction; the model's detail is a smaller note under it.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keyOf, keysOf, usePersisted } from "@/lib/persist";
@@ -8,6 +9,7 @@ import { subs, text } from "@/lib/sub";
 import { useChrome, useEnter } from "@/lib/app-chrome";
 import { PHONE, useMedia } from "@/lib/use-media";
 import { Icon } from "../Icon";
+import { normalizeQuote } from "@/lib/verify";
 import { CiteLine, RegisterCites, useWeak } from "./Cite";
 
 interface StepP {
@@ -104,6 +106,15 @@ export function StepWizardView({ title, steps, doneText, current, sid }: { title
   );
 }
 
+/** The instruction (the quote when there is one) and a secondary note (the detail, unless it repeats it). */
+function stepText(s: StepP): { main: string; note: string } {
+  const quote = text(s.quote).trim();
+  const detail = text(s.detail).trim();
+  if (!quote) return { main: detail, note: "" };
+  const same = !detail || normalizeQuote(quote).includes(normalizeQuote(detail));
+  return { main: quote, note: same ? "" : detail };
+}
+
 function Track({ title, total, at, short }: { title: string; total: number; at: number; short?: boolean }) {
   return (
     <div className="mm-wizard__track">
@@ -125,6 +136,7 @@ function Track({ title, total, at, short }: { title: string; total: number; at: 
 function StepCard({ s, n, total, dir, headRef }: { s: StepP; n: number; total: number; dir: 1 | -1; headRef: React.RefObject<HTMLHeadingElement | null> }) {
   const weak = useWeak(s.page, s.quote);
   const caution = text(s.caution);
+  const { main, note } = stepText(s);
   return (
     <div className={`mm-step ${dir > 0 ? "mm-step--fwd" : "mm-step--back"}${weak ? " is-unverified" : ""}`}>
       <div className="mm-step__num" aria-hidden="true">
@@ -138,10 +150,11 @@ function StepCard({ s, n, total, dir, headRef }: { s: StepP; n: number; total: n
           </span>
           {text(s.title)}
         </h4>
-        {text(s.detail) ? <p className="mm-step__text">{text(s.detail)}</p> : null}
+        {main ? <p className="mm-step__text">{main}</p> : null}
+        {note ? <p className="mm-step__note">{note}</p> : null}
         {caution ? <Caution>{caution}</Caution> : null}
         <div className="mm-step__foot">
-          <CiteLine page={s.page} quote={s.quote} register={false} />
+          <CiteLine page={s.page} quote={s.quote} showQuote={false} register={false} />
         </div>
       </div>
     </div>
@@ -280,6 +293,7 @@ function StepMode({ title, list, at, dir, go, doneText, onClose }: { title: stri
 
 function FocusStep({ s, n, total, dir, next, headRef }: { s: StepP; n: number; total: number; dir: 1 | -1; next?: StepP; headRef: React.RefObject<HTMLHeadingElement | null> }) {
   const weak = useWeak(s.page, s.quote);
+  const { main, note } = stepText(s);
   return (
     <section className={`mm-focus__step ${dir > 0 ? "mm-step--fwd" : "mm-step--back"}${weak ? " is-unverified" : ""}`} aria-live="polite">
       <div className="mm-focus__num" aria-hidden="true">
@@ -292,8 +306,9 @@ function FocusStep({ s, n, total, dir, next, headRef }: { s: StepP; n: number; t
         </span>
         {text(s.title)}
       </h1>
-      {text(s.detail) ? <p className="mm-focus__text">{text(s.detail)}</p> : null}
-      <CiteLine page={s.page} quote={s.quote} register={false} />
+      {main ? <p className="mm-focus__text">{main}</p> : null}
+      {note ? <p className="mm-focus__note">{note}</p> : null}
+      <CiteLine page={s.page} quote={s.quote} showQuote={false} register={false} />
       {next ? (
         <p className="mm-wizard__upnext">
           Next: <b>{text(next.title)}</b>
