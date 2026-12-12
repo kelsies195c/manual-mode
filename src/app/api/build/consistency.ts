@@ -345,7 +345,8 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
     res.problems.push(`${item}: ${why}`);
     if (opts.dry) return;
     if (opts.final) {
-      p.remove(item);
+      // a list left empty (a lookup whose only rule failed) goes too, never shown as an empty tool
+      for (const o of p.remove(item)) if (p.types.get(o) !== "Section" && p.types.get(o) !== "ManualApp" && /\[\s*\]/.test(p.latest.get(o) ?? "") && !/\[\s*[A-Za-z_]/.test(p.latest.get(o) ?? "")) p.remove(o);
       res.dropped.push(item);
       res.notes.push(`${item} left out of ${owner}: ${why}`);
     } else res.gaps.push({ owner: item, kind: "rewrite", item: "", have: 0, want: 1, detail: `${why}. ${ask}` });
@@ -424,7 +425,9 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
       } else fail(item, owner, `it describes a picture the document doesn't describe (${look.join(", ")})`, "Ask it by the caption printed under the sign, copied exactly");
       continue;
     }
-    const why = ruleFault(question, answer, quote);
+    // an answer copied from the passage the quote starts: its numbers may be in the sentences after it
+    const passage = `${quote} ${(ctx.pages.get(where.page) ?? "").slice(Math.max(0, where.end), Math.max(0, where.end) + 1500)}`;
+    const why = ruleFault(question, answer, coverage(answer, passage) >= 0.9 ? passage : quote);
     if (why) {
       const nums = numbersOf(answer);
       const again = opts.dry ? null : requote(ctx, [where.page, p.num(item, "page")], (s) => !ruleFault(question, answer, s) && coverage(question, s) > 0, [...stems(question), ...nums.map(String)]);
@@ -456,11 +459,11 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
         if (!where.found || where.page == null || quote.split(" ").length > 14 || /[.!?]["”’)]*$/.test(quote)) continue;
         const group = signGroup(ctx, where.page, where.end);
         if (!group) continue;
-        const pageText = ctx.pages.get(where.page) ?? "";
         const set: Record<string, string> = {};
         for (const k of says) {
           const v = p.str(item, k) ?? "";
-          if (!v.trim() || coverage(v, `${pageText} ${quote}`) >= 0.8) continue;
+          // the caption and its group's heading are all the page says about one sign
+          if (!v.trim() || coverage(v, `${quote} ${group}`) >= 0.8) continue;
           set[k] = lit(k === "action" ? "" : `${group.replace(/[.\s]*$/, "")}.`);
         }
         if (!Object.keys(set).length) continue;
@@ -510,6 +513,13 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
   // the lines they govern are filled only when they hold. A condition asked only in some case (the
   // only-one-form rule, asked when there is more than one job) holds in the other cases.
   if (!opts.dry) conditionAsks(p, doc, fixed);
+
+  // a lookup, quiz or checklist with nothing left in it is not shown
+  if (!opts.dry)
+    for (const [name, type] of [...p.types]) {
+      const prop = { RuleLookup: "rules", CodeLookup: "codes", Quiz: "questions", Checklist: "items" }[type];
+      if (prop && p.raw(name, prop) != null && !p.list(name, prop).length && p.remove(name).length) res.notes.push(`${name}: nothing left in it, not shown`);
+    }
 
   res.statements = opts.dry ? [] : p.statements();
   return res;

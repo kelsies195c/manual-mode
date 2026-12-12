@@ -496,7 +496,8 @@ async function main() {
       console.log(`[prebuild] ${s.id} try ${i + 1} replayed through the current route: ${line(r)}`);
     }
     attempts.push(...mine);
-    const done = mine.filter((a) => a.check);
+    // replayed: the program as the current route sends it comes before the saved one
+    const done = mine.filter((a) => a.check).sort((x, y) => Number(!!y.log?.endsWith("(replayed)")) - Number(!!x.log?.endsWith("(replayed)")));
     const pick = done.find((a) => a.check?.qualifies) ?? [...done].sort((x, y) => rank(y.check as Check) - rank(x.check as Check))[0];
     if (!pick?.check) {
       console.log(`[prebuild] ${s.id}: no usable run, public/prebuilt/${s.id}.json left as it was`);
@@ -520,7 +521,7 @@ async function main() {
       firstPart: c.firstPart,
       // the route's answer-quote check on this build: repaired from the page, or left out
       answerChecks: (() => {
-        const m = pick.routeLog?.match(/answers: (\d+) repaired, (\d+) left out \((.*?)\)(?:, [a-z]+ ?[a-z]*:|$)/);
+        const m = pick.routeLog?.match(/answers: (\d+) repaired, (\d+) left out/);
         return m ? { repaired: Number(m[1]), leftOut: Number(m[2]) } : { repaired: 0, leftOut: 0 };
       })(),
       qualifies: c.qualifies,
