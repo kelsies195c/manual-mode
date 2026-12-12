@@ -7,7 +7,7 @@ import { fetchPrebuilt } from "@/lib/prebuilt";
 import { readRoute, setRoute, setShownApp } from "@/lib/route";
 import { loadApp } from "@/lib/store";
 import { Home } from "./Home";
-import { Workspace, type WorkSource } from "./Workspace";
+import { Workspace, type OpenAt, type WorkSource } from "./Workspace";
 
 /** The URL name of an app: ready-made apps by sample, saved apps by id, unsaved builds as "new". */
 const routeId = (s: WorkSource) => (s.kind === "prebuilt" ? `sample:${s.prebuilt.sample}` : s.kind === "saved" ? s.app.id : "new");
@@ -35,6 +35,7 @@ async function restore(app: string): Promise<WorkSource | null> {
 export function ManualModeApp() {
   const [source, setSource] = useState<WorkSource | null>(null);
   const [key, setKey] = useState(0);
+  const [at, setAt] = useState<OpenAt | undefined>(undefined);
   // Until the URL's app is reopened (or found gone), show nothing rather than flash the home screen.
   const [restoring, setRestoring] = useState(true);
   const current = useRef<string | null>(null);
@@ -56,7 +57,10 @@ export function ManualModeApp() {
       if (!app) return show(null);
       const s = await restore(app);
       if (!alive) return;
-      if (s) show(s);
+      if (s) {
+        setAt(undefined);
+        show(s);
+      }
       else {
         setRoute({ app: null, tab: null }, true);
         show(null);
@@ -71,11 +75,13 @@ export function ManualModeApp() {
     };
   }, [show]);
 
-  const open = (s: WorkSource) => {
+  const open = (s: WorkSource, where?: OpenAt) => {
     setRoute({ app: routeId(s), tab: null });
+    setAt(where);
     show(s);
   };
   const home = () => {
+    setAt(undefined);
     setRoute({ app: null, tab: null });
     show(null);
   };
@@ -94,5 +100,5 @@ export function ManualModeApp() {
   };
 
   if (restoring && !source) return null;
-  return source ? <Workspace key={key} source={source} onHome={home} onSaved={saved} onUnsaved={unsaved} /> : <Home onOpen={open} />;
+  return source ? <Workspace key={key} source={source} at={at} onHome={home} onSaved={saved} onUnsaved={unsaved} /> : <Home onOpen={open} />;
 }

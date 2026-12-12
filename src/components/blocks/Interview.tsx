@@ -187,6 +187,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
                 })}
               </ol>
               <div className="mm-row">
+                <CopyButton text={shown.map((a) => `${text(a.question)} ${shownValue(a, st.values[varName(a.name)] ?? "")}`).join("\n")} label="Copy answers" />
                 <button type="button" className="mm-btn" onClick={() => go(Math.max(0, shown.length - 1))}>
                   <Icon name="left" />
                   Back
@@ -406,14 +407,36 @@ function Lines({ title, lines, vars, done, answered }: { title: string; lines: O
       </div>
       <ol className="mm-interview__line-list" id={listId} aria-live="polite">
         {values.map(({ o, v }, i) => (
-          <Line key={i} o={o} value={v.value} error={v.error} />
+          <Line key={i} o={o} value={v.value} error={v.error} copy={done && isFilled(v.value) ? lineShown(o, v.value) : null} />
         ))}
       </ol>
     </aside>
   );
 }
 
-function Line({ o, value, error }: { o: OutcomeP; value: Value | null; error: string | null }) {
+/** Copies a line or the answers; says so for a moment. */
+export function CopyButton({ text: value, label, icon }: { text: string; label: string; icon?: boolean }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(false), 1600);
+    return () => clearTimeout(t);
+  }, [done]);
+  return (
+    <button
+      type="button"
+      className={`mm-btn mm-btn--quiet${icon ? " mm-btn--icon mm-btn--sm mm-copy" : ""}`}
+      aria-label={icon ? label : undefined}
+      title={icon ? label : undefined}
+      onClick={() => void navigator.clipboard?.writeText(value).then(() => setDone(true))}
+    >
+      <Icon name={done ? "check" : "copy"} className="mm-icon--sm" />
+      {icon ? null : done ? "Copied" : label}
+    </button>
+  );
+}
+
+function Line({ o, value, error, copy }: { o: OutcomeP; value: Value | null; error: string | null; copy?: string | null }) {
   const { doc } = useDoc();
   const cite = useCite(o.page, o.quote, false);
   const pageText = (doc?.pages.find((p) => p.n === (cite.match.page ?? cite.match.cited))?.text ?? "").replace(/,(?=\d{3})/g, "");
@@ -444,6 +467,7 @@ function Line({ o, value, error }: { o: OutcomeP; value: Value | null; error: st
       <span className="mm-interview__line-label">{text(o.label)}</span>
       {shown}
       <span className="mm-interview__line-src">
+        {copy ? <CopyButton text={copy} label={`Copy ${text(o.label).split(":")[0]}: ${copy}`} icon /> : null}
         <Cite page={o.page} quote={o.quote} register={false} />
         {unbacked.length ? <span className="mm-tag mm-tag--warning">Check against the form</span> : null}
       </span>

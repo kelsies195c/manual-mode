@@ -17,6 +17,7 @@ import { useEffect } from "react";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites, useWeak } from "./Cite";
 import { FilledDoc } from "./FilledDoc";
+import { fmtDate, isIsoDate } from "@/lib/deadline";
 import type { FillLine } from "@/lib/fill";
 
 interface FieldP {
@@ -217,7 +218,7 @@ export function FormWizardView({ title, fields, rules, submitLabel, sid }: { tit
                     <div key={i} className={overLimit(f) || cap ? "is-over" : !v ? "is-empty" : ""}>
                       <dt>{text(f.label)}</dt>
                       <dd>
-                        {v ? (text(f.kind) === "number" ? fmt(Number(v), unit) : text(f.kind) === "yesno" ? (v === "yes" ? "Yes" : "No") : v) : "Not filled in"}
+                        {v ? (text(f.kind) === "number" ? fmt(Number(v), unit) : text(f.kind) === "yesno" ? (v === "yes" ? "Yes" : "No") : text(f.kind) === "date" && isIsoDate(v) ? fmtDate(v) : v) : "Not filled in"}
                         {overLimit(f) ? (
                           <span className="mm-tag mm-tag--warning">Over the {fmt(limitOf(f) as number, unit)} limit</span>
                         ) : cap && typeof n === "number" ? (

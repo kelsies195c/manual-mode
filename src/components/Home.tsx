@@ -1,14 +1,18 @@
 "use client";
-// Home: the promise, the drop zone, the sample documents (covers rendered from each PDF's
-// first page) and the "Your apps" shelf. On a phone with saved apps, the shelf comes first.
+// Home. First visit: the promise, the drop zone and the sample documents (covers rendered from each
+// PDF's first page). With saved documents it opens on the desk: "Next up" across them, each
+// document's progress and next step, "Your details", then a smaller drop zone and the samples.
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
-import { deleteApp, listApps, loadApp, type SavedSummary } from "@/lib/store";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { deleteApp, listFull, loadApp, patchState, type SavedApp } from "@/lib/store";
+import { loadDeskTicks, nextUp, saveDeskTick, summarize, type DeskItem } from "@/lib/desk";
+import { fmtDate } from "@/lib/deadline";
 import { renderCover } from "@/lib/pdf";
 import { fetchLive, fetchPrebuilt } from "@/lib/prebuilt";
 import { PHONE, useMedia } from "@/lib/use-media";
 import { Icon } from "./Icon";
-import type { WorkSource } from "./Workspace";
+import type { OpenAt, WorkSource } from "./Workspace";
+import { DocCard, NextUp, ProfileCard } from "./Desk";
 
 interface Sample {
   file: string;
@@ -41,19 +45,11 @@ const fetchSample = (file: string) => {
   return sampleBytes.get(file) as Promise<ArrayBuffer | null>;
 };
 
-function when(t: number) {
-  const d = new Date(t);
-  const today = new Date();
-  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000);
-  if (days === 0) return `Today, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-  if (days === 1) return "Yesterday";
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
+export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void }) {
   const [samples, setSamples] = useState<Sample[] | null>(null);
   const [covers, setCovers] = useState<Record<string, { url: string | null; pages: number }>>(() => Object.fromEntries(coverCache));
-  const [apps, setApps] = useState<SavedSummary[] | null>(null);
+  const [apps, setApps] = useState<SavedApp[] | null>(null);
+  const [ticks, setTicks] = useState<Set<string>>(() => loadDeskTicks());
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<{ title: string; text: string } | null>(null);
   const [focus, setFocus] = useState("");
@@ -86,7 +82,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
       })
       .catch(() => alive && setSamples([]));
     void fetchLive().then((l) => alive && setLive(l));
-    listApps()
+    listFull()
       .then((a) => alive && setApps(a))
       .catch(() => alive && setApps([]));
     return () => {
@@ -125,16 +121,32 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
   const canBuild = live === true;
   const primary = (s: Sample) => (s.prebuilt ? openPrebuilt(s) : openSample(s));
 
-  const openSaved = async (a: SavedSummary) => {
-    const app = await loadApp(a.id);
-    if (app) onOpen({ kind: "saved", app });
+  const openSaved = async (id: string, at?: OpenAt) => {
+    const app = await loadApp(id);
+    if (app) onOpen({ kind: "saved", app }, at);
   };
 
-  const removeSaved = async (a: SavedSummary) => {
-    if (!confirm(`Delete “${a.title}” from Your apps?`)) return;
+  const removeSaved = async (a: SavedApp) => {
+    if (!confirm(`Delete “${a.title}” from your desk? Its answers and ticks go with it.`)) return;
     await deleteApp(a.id);
     setApps((prev) => prev?.filter((x) => x.id !== a.id) ?? null);
   };
+
+  // The desk: each document's progress, and the merged to-do list.
+  const sums = useMemo(() => (apps ?? []).map((app) => ({ app, sum: summarize(app, ticks) })), [apps, ticks]);
+  const up = useMemo(() => nextUp(sums), [sums]);
+  const tick = useCallback(async (it: DeskItem) => {
+    if (!it.tick) return;
+    if ("desk" in it.tick) {
+      saveDeskTick(it.id, true);
+      setTicks(loadDeskTicks());
+      return;
+    }
+    const next = await patchState(it.appId, it.tick.state);
+    if (next) setApps((prev) => (prev ? [next, ...prev.filter((x) => x.id !== next.id)] : prev));
+  }, []);
+  const soonest = up.items.find((i) => i.due)?.due;
+  const openCount = up.items.length + [...up.more.values()].reduce((a, b) => a + b, 0);
 
   const dragProps = {
     onDragOver: (e: DragEvent) => {
@@ -164,7 +176,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
       Say what you need first
     </button>
   );
-  const shelfFirst = phone && !!apps?.length;
+  const hasDesk = !!apps?.length;
   // Two saves of the same app get told apart: the older ones are numbered by when they were made.
   const copyNo = new Map<string, number>();
   if (apps) {
@@ -174,45 +186,74 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
       seen.set(k, (seen.get(k) ?? 0) + 1);
       copyNo.set(a.id, seen.get(k) as number);
     }
-    for (const a of apps) if ([...apps].filter((b) => b.title === a.title && b.docName === a.docName).length < 2) copyNo.delete(a.id);
+    for (const a of apps) if (apps.filter((b) => b.title === a.title && b.docName === a.docName).length < 2) copyNo.delete(a.id);
   }
 
-  const shelf =
-    apps === null ? null : !apps.length ? (
-      <div className="mm-shelf is-empty">Apps you save show up here and open instantly, without a rebuild or a model call.</div>
-    ) : (
-      <ul className="mm-shelf">
-        {apps.map((a) => (
-          <li key={a.id} className="mm-shelf__row">
-            <button type="button" className="mm-shelf__item" onClick={() => void openSaved(a)}>
-              <span className="mm-shelf__thumb">{a.thumb ? <img src={a.thumb} alt="" /> : null}</span>
-              <span className="mm-shelf__who">
-                <span className="mm-shelf__name">
-                  {a.title}
-                  {copyNo.has(a.id) ? <span className="mm-shelf__copy">{` (${copyNo.get(a.id)})`}</span> : null}
-                </span>
-                <span className="mm-meta">{a.docName}</span>
-              </span>
-              <span className="mm-shelf__parts">{a.parts?.length ? a.parts.join(", ") : `${a.pages} pages`}</span>
-              <span className="mm-shelf__trust">
-                {a.trust?.total ? (
-                  <>
-                    <Icon name={a.trust.found / a.trust.total >= 0.8 ? "check" : "warn"} className={`mm-icon--sm${a.trust.found / a.trust.total >= 0.8 ? " mm-icon--verified" : " mm-icon--low"}`} />
-                    <span>{`${a.trust.found} of ${a.trust.total} quotes found`}</span>
-                  </>
+  const samplesGrid = (
+    <div className="mm-samples">
+      {(samples ?? []).map((s) => (
+        <div key={s.file} className="mm-sample mm-sample--card" aria-busy={opening === s.file}>
+          <button type="button" className="mm-sample__open" onClick={() => void primary(s)} aria-label={s.prebuilt ? `Open the ready-made app: ${s.title}` : `Build the app: ${s.title}`}>
+            <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt={`${s.title} cover`} /> : null}</span>
+          </button>
+          <span className="mm-sample__body">
+            <span className="mm-sample__title">{s.title}</span>
+            <span className="mm-sample__moment">
+              {s.moment ?? s.blurb}
+              {covers[s.file]?.pages ? ` ${covers[s.file].pages} pages.` : ""}
+            </span>
+            {s.becomes?.length ? (
+              <ul className="mm-sample__becomes">
+                {s.becomes.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            ) : null}
+            {s.credit ? <span className="mm-sample__credit">{s.credit}</span> : null}
+            {s.prebuilt ? (
+              <span className="mm-sample__actions">
+                <button type="button" className="mm-btn mm-btn--primary mm-btn--sm" onClick={() => void openPrebuilt(s)} disabled={opening === s.file}>
+                  {opening === s.file ? "Opening…" : "Open the ready-made app"}
+                </button>
+                {canBuild ? (
+                  <button type="button" className="mm-linkbtn mm-sample__live" onClick={() => void openSample(s)} disabled={opening === s.file}>
+                    Build it live
+                  </button>
                 ) : null}
               </span>
-              <span className="mm-shelf__when">{phone ? <Icon name="right" /> : when(a.updatedAt)}</span>
-            </button>
-            <button type="button" className="mm-btn mm-btn--quiet mm-btn--icon mm-btn--sm mm-shelf__del" aria-label={`Delete ${a.title}`} onClick={() => void removeSaved(a)}>
-              <Icon name="x" className="mm-icon--sm" />
-            </button>
-          </li>
-        ))}
-      </ul>
-    );
+            ) : (
+              <button type="button" className="mm-linkbtn mm-sample__cta" onClick={() => void openSample(s)}>
+                {opening === s.file ? "Opening…" : "Build this app"}
+              </button>
+            )}
+          </span>
+        </div>
+      ))}
+      {samples && !samples.length ? <p className="mm-meta">No samples found.</p> : null}
+    </div>
+  );
 
-  if (shelfFirst)
+  const samplesRail = (
+    <div className="mm-rail">
+      {(samples ?? []).map((s) => (
+        <div key={s.file} className="mm-rail__cell">
+          <button type="button" className="mm-rail__item" onClick={() => void primary(s)} aria-busy={opening === s.file} aria-label={s.prebuilt ? `Open the ready-made app: ${s.title}` : `Build the app: ${s.title}`}>
+            <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt="" /> : null}</span>
+            <span className="mm-label">{s.kind}</span>
+            <span className="mm-meta">{(s.becomes ?? []).slice(0, 2).join(", ")}</span>
+            {s.prebuilt ? <span className="mm-rail__cta">Open the ready-made app</span> : null}
+          </button>
+          {s.prebuilt && canBuild ? (
+            <button type="button" className="mm-linkbtn mm-rail__live" onClick={() => void openSample(s)}>
+              Build it live
+            </button>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+
+  if (hasDesk && apps)
     return (
       <div className="mm-homepage" {...dragProps}>
         <header className="mm-bar mm-bar--bare">
@@ -221,51 +262,65 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
             Manual Mode
           </span>
           <span className="mm-bar__spacer" />
+          <a className="mm-btn mm-btn--quiet mm-btn--sm mm-hide-sm" href="#details">
+            <Icon name="user" className="mm-icon--sm" />
+            Your details
+          </a>
           <button type="button" className="mm-btn mm-btn--primary mm-btn--sm" onClick={() => input.current?.click()}>
             <Icon name="plus" className="mm-icon--sm" />
-            New app
+            <span className="mm-hide-sm">Add a document</span>
+            <span className="mm-show-sm">Add</span>
           </button>
         </header>
-        <main className="mm-home mm-home--phone">
-          <h1 className="mm-h1">Your apps</h1>
-          {shelf}
-          <div className={`mm-drop mm-drop--compact${drag ? " is-dragover" : ""}${error ? " is-error" : ""}`}>
-            <div className="mm-drop__stack" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
-            <div className="mm-stack mm-stack--sm">
-              <h2 className="mm-drop__title">{error ? error.title : "Turn another PDF into an app"}</h2>
-              {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a text PDF.</p>}
-              {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
-            </div>
-            <button type="button" className="mm-btn mm-btn--ink mm-btn--lg" onClick={() => input.current?.click()}>
-              <Icon name="upload" />
-              Choose a PDF
-            </button>
-            {fileInput}
-          </div>
-          <div className="mm-shelf-head">
-            <h2 className="mm-h2">Try a sample</h2>
-          </div>
-          <div className="mm-rail">
-            {(samples ?? []).map((s) => (
-              <div key={s.file} className="mm-rail__cell">
-                <button type="button" className="mm-rail__item" onClick={() => void primary(s)} aria-busy={opening === s.file} aria-label={s.prebuilt ? `Open the ready-made app: ${s.title}` : `Build the app: ${s.title}`}>
-                  <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt="" /> : null}</span>
-                  <span className="mm-label">{s.kind}</span>
-                  <span className="mm-meta">{(s.becomes ?? []).slice(0, 2).join(", ")}</span>
-                  {s.prebuilt ? <span className="mm-rail__cta">Open the ready-made app</span> : null}
+        <main className="mm-home mm-home--desk">
+          <section className="mm-deskhead">
+            <p className="mm-deskhead__date">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
+            <h1 className="mm-display mm-deskhead__title">Your desk</h1>
+            <p className="mm-deskhead__sum">
+              <span>{`${apps.length} ${apps.length === 1 ? "document" : "documents"}`}</span>
+              <span>{openCount ? `${openCount} ${openCount === 1 ? "thing" : "things"} to do` : "nothing waiting"}</span>
+              {soonest ? <span className="mm-deskhead__due">{`next due ${fmtDate(soonest)}`}</span> : null}
+            </p>
+          </section>
+          <div className="mm-desk">
+            <NextUp items={up.items} total={openCount} more={up.more} apps={apps} onOpen={(id, at) => void openSaved(id, at)} onTick={tick} />
+            <aside className="mm-desk__side">
+              <ProfileCard />
+              <div className={`mm-drop mm-drop--compact mm-desk__drop${drag ? " is-dragover" : ""}${error ? " is-error" : ""}`}>
+                <div className="mm-drop__stack" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <div className="mm-stack mm-stack--sm">
+                  <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Add a document"}</h2>
+                  {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a text PDF. It stays in your browser.</p>}
+                  {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
+                </div>
+                <button type="button" className="mm-btn mm-btn--ink" onClick={() => input.current?.click()}>
+                  <Icon name="upload" />
+                  Choose a PDF
                 </button>
-                {s.prebuilt && canBuild ? (
-                  <button type="button" className="mm-linkbtn mm-rail__live" onClick={() => void openSample(s)}>
-                    Build it live
-                  </button>
-                ) : null}
+                {fileInput}
               </div>
+            </aside>
+          </div>
+
+          <div className="mm-shelf-head" id="apps">
+            <h2 className="mm-h2">Documents</h2>
+            <p>Saved on this device, with your answers and ticks. They open instantly, no rebuild.</p>
+          </div>
+          <div className="mm-docs">
+            {sums.map(({ app, sum }) => (
+              <DocCard key={app.id} app={app} sum={sum} copy={copyNo.get(app.id)} onOpen={(at) => void openSaved(app.id, at)} onDelete={() => void removeSaved(app)} />
             ))}
           </div>
+
+          <div className="mm-shelf-head">
+            <h2 className="mm-h2">Try a sample</h2>
+            <p className="mm-hide-sm">Real documents everyone has fought with, as ready-made apps.</p>
+          </div>
+          {phone ? samplesRail : samplesGrid}
         </main>
       </div>
     );
@@ -278,11 +333,10 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
           Manual Mode
         </span>
         <span className="mm-bar__spacer" />
-        {apps?.length ? (
-          <a className="mm-btn mm-btn--quiet mm-btn--sm" href="#apps">
-            Your apps <span className="mm-num mm-muted">{apps.length}</span>
-          </a>
-        ) : null}
+        <a className="mm-btn mm-btn--quiet mm-btn--sm" href="#details">
+          <Icon name="user" className="mm-icon--sm" />
+          <span className="mm-hide-sm">Your details</span>
+        </a>
       </header>
       <main className="mm-home">
         <section className="mm-hero">
@@ -339,53 +393,18 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
           <h2 className="mm-h2">Try a sample</h2>
           <p>Real paperwork, filled back, and the rules you play by: a tax form, a SaaS contract, a court form and poker night.</p>
         </div>
-        <div className="mm-samples">
-          {(samples ?? []).map((s) => (
-            <div key={s.file} className="mm-sample mm-sample--card" aria-busy={opening === s.file}>
-              <button type="button" className="mm-sample__open" onClick={() => void primary(s)} aria-label={s.prebuilt ? `Open the ready-made app: ${s.title}` : `Build the app: ${s.title}`}>
-                <span className="mm-sample__cover">{covers[s.file]?.url ? <img src={covers[s.file].url as string} alt={`${s.title} cover`} /> : null}</span>
-              </button>
-              <span className="mm-sample__body">
-                <span className="mm-sample__title">{s.title}</span>
-                <span className="mm-sample__moment">
-                  {s.moment ?? s.blurb}
-                  {covers[s.file]?.pages ? ` ${covers[s.file].pages} pages.` : ""}
-                </span>
-                {s.becomes?.length ? (
-                  <ul className="mm-sample__becomes">
-                    {s.becomes.map((b) => (
-                      <li key={b}>{b}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                {s.credit ? <span className="mm-sample__credit">{s.credit}</span> : null}
-                {s.prebuilt ? (
-                  <span className="mm-sample__actions">
-                    <button type="button" className="mm-btn mm-btn--primary mm-btn--sm" onClick={() => void openPrebuilt(s)} disabled={opening === s.file}>
-                      {opening === s.file ? "Opening…" : "Open the ready-made app"}
-                    </button>
-                    {canBuild ? (
-                      <button type="button" className="mm-linkbtn mm-sample__live" onClick={() => void openSample(s)} disabled={opening === s.file}>
-                        Build it live
-                      </button>
-                    ) : null}
-                  </span>
-                ) : (
-                  <button type="button" className="mm-linkbtn mm-sample__cta" onClick={() => void openSample(s)}>
-                    {opening === s.file ? "Opening…" : "Build this app"}
-                  </button>
-                )}
-              </span>
-            </div>
-          ))}
-          {samples && !samples.length ? <p className="mm-meta">No samples found.</p> : null}
-        </div>
+        {samplesGrid}
 
         <div className="mm-shelf-head" id="apps">
-          <h2 className="mm-h2">Your apps</h2>
-          <p>Saved on this device. They open instantly, no rebuild.</p>
+          <h2 className="mm-h2">Your desk</h2>
+          <p>On this device only. Nothing is uploaded.</p>
         </div>
-        {shelf}
+        <div className="mm-desk mm-desk--empty">
+          {apps === null ? <div /> : <div className="mm-shelf is-empty">Documents you work on land here, with what is left to do, the next step and any due dates. They reopen instantly, without a rebuild or a model call.</div>}
+          <aside className="mm-desk__side">
+            <ProfileCard />
+          </aside>
+        </div>
       </main>
     </div>
   );

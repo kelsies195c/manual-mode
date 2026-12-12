@@ -26,6 +26,11 @@ const PATHS: Record<string, string[]> = {
   more: ["M5 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M17 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"],
   steps: ["M9 6h11M9 12h11M9 18h11", "M4 6h.01M4 12h.01M4 18h.01"],
   expand: ["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
+  calendar: ["M4.5 6.5h15v13h-15v-13Z", "M4.5 10.5h15M8.5 4v4M15.5 4v4"],
+  copy: ["M9 9h10.5v10.5H9V9Z", "M15 9V4.5H4.5V15H9"],
+  print: ["M7 9V4h10v5", "M7 17H4.5V9h15v8H17", "M7 14h10v6H7v-6Z"],
+  user: ["M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0", "M4.5 20.5c.8-3.6 3.8-6 7.5-6s6.7 2.4 7.5 6"],
+  trash: ["M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"],
 };
 
 export type IconName = keyof typeof PATHS;

@@ -4,14 +4,22 @@
 // browser, and the person downloads it, opens it, or looks at the filled page right here. What the
 // app can't know (a name, an ID number, a signature) is listed in the form's own words.
 // A PDF with no fillable fields shows nothing: there is no document to hand back.
+// Boxes that ask for the person's own details (name, address…) are filled from "Your details"
+// (lib/profile.ts, kept in this browser) and listed as such. What the desk needs to know (is there
+// a filled PDF, was it downloaded, what is left to do on it) is kept in the app's state.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useDoc } from "@/lib/doc-context";
 import { leftForYou, placeLines, type FillLine } from "@/lib/fill";
+import type { FormField } from "@/lib/form-fields";
 import { fillForm, openPdf, renderPage } from "@/lib/pdf";
 import { devNote } from "@/lib/format";
+import { keyOf, usePersisted } from "@/lib/persist";
+import { hasProfile, profileFills, useProfile, WANTS_WORD } from "@/lib/profile";
+import type { FilledState } from "@/lib/desk";
 import { Icon } from "../Icon";
+import { ProfileDialog } from "../Profile";
 
 /** "Form W-4 2026: Employee’s Withholding Certificate" -> "Form W-4 2026" */
 function docName(title: string, file: string): string {
@@ -23,16 +31,46 @@ function docName(title: string, file: string): string {
 
 export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }) {
   const { doc, fields, matcher, pdfBytes } = useDoc();
+  const profile = useProfile();
   const placed = useMemo(() => (doc && fields.length ? placeLines(lines, fields, doc.pages, matcher) : []), [doc, fields, lines, matcher]);
-  const left = useMemo(() => (doc && placed.length ? leftForYou(fields, placed, doc.pages) : { items: [], headline: "" }), [doc, fields, placed]);
+  // Boxes no answer took that ask for one of the person's details.
+  const mine = useMemo(() => {
+    if (!doc || !placed.length) return { fills: [], askable: [] };
+    return profileFills(fields, new Set(placed.filter((p) => p.field).map((p) => p.field as FormField)), profile, doc.pages);
+  }, [doc, fields, placed, profile]);
+  const mineFields = useMemo(() => new Set(mine.fills.map((m) => m.field)), [mine]);
+  // What is left for the person: the profile's boxes count as filled.
+  const left = useMemo(() => {
+    if (!doc || !placed.length) return { items: [], headline: "" };
+    const asPlaced = mine.fills.map((m) => ({ line: { label: m.wants, value: m.value }, field: m.field, how: "label" as const, value: m.value }));
+    return leftForYou(
+      fields.filter((f) => !mineFields.has(f)),
+      [...placed, ...asPlaced],
+      doc.pages,
+    );
+  }, [doc, fields, placed, mine, mineFields]);
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
   // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)
   const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice));
-  const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? 1;
-  const key = JSON.stringify(values.map((p) => [p.field?.key, p.value]));
+  const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? mine.fills[0]?.field.page ?? 1;
+  const writes = [...values.map((p) => ({ ids: p.field!.ids, value: p.value as string | boolean })), ...mine.fills.map((m) => ({ ids: m.field.ids, value: m.value }))];
+  const key = JSON.stringify(writes);
   const [out, setOut] = useState<{ url: string; bytes: Uint8Array } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const name = doc ? docName(title, doc.name) : "";
+
+  // For the desk: there is a filled PDF, whether it was downloaded, and what is left to do on it.
+  const [rec, setRec] = usePersisted<FilledState>([keyOf("filled", title)], undefined, {});
+  const fillable = !!doc && fields.length > 0 && inPdf.length > 0;
+  useEffect(() => {
+    if (!fillable) return;
+    if (rec.fillable && rec.left === left.headline && rec.name === name) return;
+    setRec((r) => ({ ...r, fillable: true, left: left.headline, name }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fillable, left.headline, name]);
 
   // Fill a fresh copy of the PDF whenever the values change (nothing leaves the browser).
   useEffect(() => {
@@ -41,10 +79,7 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
     let alive = true;
     let url = "";
     const t = setTimeout(() => {
-      fillForm(
-        src,
-        values.map((p) => ({ ids: p.field!.ids, value: p.value as string | boolean })),
-      )
+      fillForm(src, writes)
         .then((bytes) => {
           if (!alive) return;
           url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
@@ -65,20 +100,24 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   }, [key, pdfBytes, inPdf.length]);
 
   if (!doc || !fields.length || !inPdf.length) return null;
-  const name = docName(title, doc.name);
   const file = `${doc.name.replace(/\.pdf$/i, "")}-filled.pdf`;
+  const boxes = values.length + mine.fills.length;
+  const markOf = (f: FormField, fromMe: boolean) => ({ x: f.x, y: f.y, w: f.w, h: f.h, mine: fromMe });
+  const marks = [...values.filter((p) => p.field?.page === previewPage).map((p) => markOf(p.field!, false)), ...mine.fills.filter((m) => m.field.page === previewPage).map((m) => markOf(m.field, true))];
+  const askable = mine.askable.filter((a) => !mineFields.has(a.field));
+  const askWords = [...new Set(askable.map((a) => WANTS_WORD[a.wants]))];
   return (
     <section className="mm-filled" aria-label={`Your filled ${name}`}>
       <div className="mm-filled__main">
         <span className="mm-label">The real document</span>
         <h4 className="mm-filled__title">Your {name}, filled in</h4>
         <p className="mm-filled__sub">
-          {values.length} {values.length === 1 ? "box" : "boxes"} filled on {pagesText(values.map((p) => p.field!.page))} of the PDF itself
+          {boxes} {boxes === 1 ? "box" : "boxes"} filled on {pagesText([...values.map((p) => p.field!.page), ...mine.fills.map((m) => m.field.page)])} of the PDF itself
           {inPdf.length > values.length ? `, ${inPdf.length - values.length} left blank with nothing to enter` : ""}. The other fields stay fillable.
         </p>
         <div className="mm-filled__actions">
           {out ? (
-            <a className="mm-btn mm-btn--primary mm-btn--lg" href={out.url} download={file}>
+            <a className="mm-btn mm-btn--primary mm-btn--lg" href={out.url} download={file} onClick={() => !rec.downloaded && setRec((r) => ({ ...r, downloaded: true }))}>
               <Icon name="download" />
               Download your filled {name}
             </a>
@@ -94,11 +133,54 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
               Open the PDF here
             </a>
           ) : null}
+          {out ? (
+            <button
+              type="button"
+              className="mm-btn mm-btn--quiet mm-btn--lg mm-filled__print"
+              disabled={printing}
+              onClick={() => {
+                setPrinting(true);
+                void printPdf(out.bytes, `Your filled ${name}`).finally(() => setPrinting(false));
+              }}
+            >
+              <Icon name="print" />
+              {printing ? "Preparing…" : "Print"}
+            </button>
+          ) : null}
         </div>
         <p className="mm-filled__private">
           <Icon name="lock" className="mm-icon--sm" />
           Filled in your browser — nothing is uploaded.
         </p>
+        {mine.fills.length ? (
+          <div className="mm-filled__mine">
+            <span className="mm-label">From your details</span>
+            <ul className="mm-filled__minelist">
+              {mine.fills.map((m) => (
+                <li key={m.field.key}>
+                  <span className="mm-filled__minebox" aria-hidden="true" />
+                  <span className="mm-filled__minelabel">{m.field.label}</span>
+                  <strong className="mm-filled__minevalue">{m.value}</strong>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="mm-linkbtn" onClick={() => setEditing(true)}>
+              <Icon name="user" className="mm-icon--sm" />
+              Edit your details
+            </button>
+          </div>
+        ) : askable.length ? (
+          <p className="mm-filled__ask">
+            <Icon name="user" className="mm-icon--sm" />
+            <span>
+              {askable.length === 1 ? "1 box asks" : `${askable.length} boxes ask`} for your {list(askWords)}.{" "}
+              {hasProfile(profile) ? "Add the missing details once and they are filled on every form." : "Add your details once and Manual Mode fills them on every form."}
+            </span>
+            <button type="button" className="mm-linkbtn" onClick={() => setEditing(true)}>
+              {hasProfile(profile) ? "Edit your details" : "Add your details"}
+            </button>
+          </p>
+        ) : null}
         {left.items.length ? (
           <div className="mm-filled__left">
             <span className="mm-label">Left for you</span>
@@ -125,15 +207,53 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
           bytes={out?.bytes ?? null}
           url={out?.url ?? null}
           page={previewPage}
-          marks={values.filter((p) => p.field?.page === previewPage).map((p) => p.field!)}
+          marks={marks}
           pageWidth={doc.pages[previewPage - 1]?.width ?? 612}
           pageHeight={doc.pages[previewPage - 1]?.height ?? 792}
           name={name}
         />
       </div>
+      <ProfileDialog open={editing} onClose={() => setEditing(false)} intro="Boxes on your forms that ask for these are filled from here. Change or delete them any time." />
     </section>
   );
 }
+
+/**
+ * Print the filled PDF: every page drawn by pdf.js into a print-only sheet (the print stylesheet
+ * hides the app while html has .mm-printing-doc), then the browser's print dialog.
+ */
+async function printPdf(bytes: Uint8Array, label: string) {
+  const pdf = await openPdf(bytes.slice().buffer as ArrayBuffer);
+  const box = document.createElement("div");
+  box.id = "mm-printout";
+  box.setAttribute("aria-hidden", "true");
+  try {
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const c = document.createElement("canvas");
+      await renderPage(pdf, n, c, 1100);
+      const img = new Image();
+      img.alt = `${label}, page ${n}`;
+      img.src = c.toDataURL("image/jpeg", 0.92);
+      await img.decode().catch(() => undefined);
+      box.appendChild(img);
+    }
+  } finally {
+    void pdf.destroy();
+  }
+  document.body.appendChild(box);
+  document.documentElement.classList.add("mm-printing-doc");
+  const done = () => {
+    document.documentElement.classList.remove("mm-printing-doc");
+    box.remove();
+    window.removeEventListener("afterprint", done);
+  };
+  window.addEventListener("afterprint", done);
+  window.print();
+  // Browsers that print without blocking still fire afterprint; this is the fallback.
+  setTimeout(() => document.documentElement.classList.contains("mm-printing-doc") && !matchMedia("print").matches && done(), 60_000);
+}
+
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 function pagesText(ns: number[]): string {
   const u = [...new Set(ns)].sort((a, b) => a - b);
@@ -156,7 +276,7 @@ function Preview({
   bytes: Uint8Array | null;
   url: string | null;
   page: number;
-  marks: { x: number; y: number; w: number; h: number }[];
+  marks: { x: number; y: number; w: number; h: number; mine?: boolean }[];
   pageWidth: number;
   pageHeight: number;
   name: string;
@@ -207,13 +327,13 @@ function Preview({
         <div className="mm-filled__page" style={band && s ? { transform: `translateY(${-Math.round(top * s)}px)` } : undefined}>
           <canvas ref={canvas} aria-label={`Page ${page} of your filled ${name}`} role="img" />
           {ready && s
-            ? marks.map((m, i) => <span key={i} className="mm-filled__mark" style={{ left: m.x * s - 1, top: m.y * s - 1, width: m.w * s + 2, height: m.h * s + 2 }} aria-hidden="true" />)
+            ? marks.map((m, i) => <span key={i} className={`mm-filled__mark${m.mine ? " mm-filled__mark--mine" : ""}`} style={{ left: m.x * s - 1, top: m.y * s - 1, width: m.w * s + 2, height: m.h * s + 2 }} aria-hidden="true" />)
             : null}
         </div>
       </div>
       <figcaption className="mm-filled__cap">
         <span className="mm-meta">
-          Page {page} of the filled PDF{band ? ", where your answers went" : ""}. Filled boxes are outlined here, not in the file.
+          Page {page} of the filled PDF{band ? ", where your answers went" : ""}. Filled boxes are outlined here, not in the file{marks.some((m) => m.mine) ? "; dashed ones came from your details" : ""}.
         </span>
         <span className="mm-row">
           {marks.length ? (
