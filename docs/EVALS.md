@@ -1,6 +1,93 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38.
+
+## Round 5: the answer must be what its quote says (38 live calls)
+
+A judge found that the quote check proves a quote exists, not that the answer drawn from it is right: Highway Q1 answered "when must you use headlights?" with the sidelights sentence, the horn question had the times wrong, the live W-4 asked 2(c) as "more than one job", a W-4 Deductions calculator added income into deductions ($156,200 on $90k), the poker app had a "Big blind multiplier 1" calculator and a stud rule, signs were described by colours and shapes the PDF never prints, and section page ranges showed "124" in a 27-page PDF. Round 5 adds server checks for these, all generic (nothing names a sample):
+
+- **Answer against quote** (`src/app/api/build/consistency.ts`, after the early guards and again at the end).
+  - A quiz answer must be one of its choices. Its quote must be about what the question asks, print the answer's numbers (or most of its words; a Yes/No answer is checked against whether the quote says something is or isn't so), and not state a wrong choice.
+  - A rule's answer must print its quote's numbers, or be copied from the passage the quote starts.
+  - An Interview box is asked with the condition the form prints next to it.
+  - Repairs come from the page: a better sentence, the rest of a one-line rule's passage, an answer written with other punctuation set to its choice, a sign asked by its caption. Otherwise the follow-up call is asked to rewrite it, and what still fails is left out and counted in the log (`answers: R repaired, D left out`).
+- **Form conditions.** The conditions and only-one-form rules a form prints next to the lines it fills are asked as yes/no questions in the form's words. The lines they govern are filled only when they hold. On the W-4, Steps 3–4(b) go on only the one form when there are two jobs, and 4(c) goes on every form. When no question asks the only-one-form rule, the server asks it after the box question printed just before it. A choice the form prints as boxes (filing status) is a coverage gap until a select Ask has those choices.
+- **Calculators run** (`calcs.ts`, in the follow-up gaps and the final guard, so in live builds too).
+  - These are flagged: the same value whatever the inputs, an input repeated, the choices renumbered, or a value its choice's row quote doesn't print.
+  - On a worksheet page each printed line becomes an operation ("Add lines 2, 4, 5, and 14", "Subtract line 4 from line 8a. If zero or less, enter -0-", "If line 9 is more than line 8b, enter line 7. Otherwise …"). The formula must move the result the same way as the worksheet: an input the worksheet only compares or subtracts may not raise the result, and an input for the result line itself is a fault.
+- **Guards.** A one-step StepWizard becomes a Callout. A rulebook leaves out rules for another game it names only in passing ("In stud, …"), including an answer about one ("(such as lowball or draw)"), and cuts another game's list item from an answer. A lookup or quiz left with nothing in it is not shown.
+- **Pages.** Every page argument is set to the page its quote is on. When the cited page doesn't exist (a rule number), it becomes the page with most of the quote's words. A statement that left out an optional argument before its page gets a null there. The task states the page count, and the prompt says a rule or section number is never a page.
+- **Prompt.** Quiz quotes are the sentence that states the answer, and the answer is the right choice copied exactly. Signs are listed by their printed caption. Rule answers give the passage's explanation. Forms include the conditions and only-one-form rules printed next to the lines they fill. There are no one-step wizards, no calculators that work nothing out, and no rules for another game.
+- **Build phases.** `/api/build` streams `#manual-mode-phase checking`, `adding <gaps>` and `finishing` lines between statements. The client and prebuild strip them.
+- **Prebuild.** New gates: every answer passes the same check, every page is in 1..N, no one-step wizard, and no calculator fails the run checks. New story parts:
+  - W-4: filing status, the $200,000/$400,000 condition, and the only-one-form rule (asked, cited, gating 3(a)–4(b), not 4(c)).
+  - Poker: the string-raise answer says how to protect a raise, and there is no other-game rule.
+  - Highway: signs by caption, and 10+ questions whose answer is a choice.
+
+  `--replay` sends saved programs through the current route with a local stand-in model (0 calls).
+
+What the checks caught:
+
+- **On the shipped apps of round 4**, replayed through the new route with no model call:
+  - Highway: Q1 (headlights, quoting the sidelights sentence), the horn question (its quote prints the right times, so it states the wrong choice "Only between 7 am and 11:30 pm"), 4 questions whose answer was not a choice, and 1 sign picture question were left out.
+  - Highway: 20 sign rules described by colour and shape were re-asked by caption ("“No motor vehicles”", "Signs giving orders").
+  - Highway: 88 page arguments moved to their quote's page (qz1 113 → 3, qz2 124 → 6, …).
+  - Highway: 3 speed-table choices quoted a summary and now quote their printed heading ("Single carriageways").
+  - Poker: the blinds calculator was flagged ("only renumbers its own choices"; shows 1 for "2 players", which its row doesn't print). The stud rule was left out, and the string-raise answer gained the p. 5 passage ("declare your intention verbally or place the proper amount of chips …").
+  - W-4: the shipped app lacked filing status, the income condition and the only-one-form rule.
+- **In this round's 19 live builds** (W-4 8, Highway 8, poker 3):
+  - The W-4 Deductions Worksheet written as the sum of all 15 inputs, total income and the standard deduction included, was left out. It got through once, before the result line was read from the quote's leading line number, and that run is not shipped.
+  - Speed-limit calculators that gave the Scotland row's 40 mph for England-and-Wales lorries were left out, and so was a poker "Starting chips = players × 100".
+  - The headlights/sidelights question came back in 5 Highway builds and the horn question in 4. Both were left out each time.
+  - Asks written with an argument missing before the page were repaired.
+
+Ready-made apps. Every app below passes every gate (`qualifies: true`). Each is a live build of this round, sent again through the final route with `--replay` (0 calls). Build times are the live build's:
+
+| Sample | Opens on | Tabs | Quotes found | Answers (final pass) | Build | First part |
+|---|---|---|---|---|---|---|
+| W-4 | Interview: filing status, 2(c), income condition, only-one-form, … | 2 | 26/26 (25 word for word) | 11 repaired, 0 left out | 65.5 s | 2.5 s |
+| Highway Code | Quiz (10 questions) | 5 | 141/141 (133 word for word) | 86 repaired (signs by caption), 6 left out | 56.4 s | 1.9 s |
+| Poker | BettingTracker | 4 | 44/44 (42 word for word) | 0 repaired, 1 left out | 24.7 s | 2.0 s |
+
+Live runs: W-4 8 builds (16 calls), Highway 8 builds (16 calls), poker 3 builds (6 calls). As built live (each with the route of its time), 2 poker builds passed every gate. Replayed through the final route, 6 of 8 W-4 builds, 1 of 8 Highway builds and the last poker build pass every gate. Highway builds still miss whole parts the model leaves out (the speed table, the stopping distances, a quiz cut short by runaway output). Attempts: `eval/results/prebuild-2026-12-11-23-{25,29,34,42,47,48,51,53}-*.json`, replays in `prebuild-replay-2026-12-11-23-58-24-w4-highway-poker.json`.
+
+Checked by hand:
+
+- **Highway quiz.** All 10 answers checked against the PDF pages:
+
+  | Question | Answer | Where |
+  |---|---|---|
+  | Built-up speed limit, Wales | 20 mph | table, p. 6 |
+  | Hazard lights while driving | only on motorways or unrestricted dual carriageways to warn of a hazard ahead | rule 116, p. 4 |
+  | Car towing a caravan, dual carriageway | 60 mph | p. 6 |
+  | Amber studs | the central reservation | p. 9 |
+  | Red light | Stop | p. 18 |
+  | Horn | not between 11.30 pm and 7.00 am | rule 112, p. 3 |
+  | Fog | check mirrors then slow down | p. 16 |
+  | Skid | steer into it | p. 5 |
+  | Hand-held phone | prohibited for any purpose | p. 12 |
+  | Dazzled | slow down and if necessary stop | p. 4 |
+- **W-4.** Three examples answered in the shipped program, then filled and read back with `scripts/fill-check.sh fill`:
+
+  | Example | Answers | Filled lines |
+  |---|---|---|
+  | 1 | two jobs, this is the one form, under the income limit, 2 children, 1 other dependent, $1,200 other income, $50 extra | 2(c) checked, 3(a) 4,400, 3(b) 500, 3 4,900, 4(a) 1,200, 4(c) 50 |
+  | 2 | not two jobs, 3 other dependents, $18,000 deductions | 3(b) 1,500, 3 1,500, 4(b) 18,000 |
+  | 3 | two jobs, *not* the one form | only 2(c) and 4(c) |
+
+Remaining issues:
+- Live builds alone seldom pass: the shipped apps are live builds replayed through the final route. The model often leaves out the only-one-form question (the server adds it) and sometimes whole Highway parts.
+- Some quotes are close, not word for word:
+  - Highway qz8's quote starts with the page header ("UK, last updated 2021-09-14 Traffic light signals RED means ‘Stop’.").
+  - qz2 and qz6 join a table row and column.
+- Some answers are near misses:
+  - The phone question's "Prohibited for any purpose" leaves out the 999/112 and contactless exceptions, which the Rules tab states.
+  - Poker's "Last player to act" stands for "the last player to take aggressive action".
+- Thin content:
+  - Most signs' meanings are their group heading only ("Signs giving orders"), since the page prints nothing else about them.
+  - The poker "Buy-in minimum" table repeats one value per player count.
+  - The W-4 rules tab puts the exemption rule under "Income and deduction limits".
+- A Multiple Jobs table lookup labelled "per pay period" that gives the annual table value isn't caught by the route; the prebuild's 2480/26 gate catches it.
 
 ## Round 4: the real sample documents (58 live calls)
 
