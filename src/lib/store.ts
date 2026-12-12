@@ -53,13 +53,57 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
-export const saveApp = (app: SavedApp) => tx("readwrite", (s) => s.put(app)).then(() => app.id);
-export const loadApp = (id: string) => tx<SavedApp | undefined>("readonly", (s) => s.get(id));
-export const deleteApp = (id: string) => tx("readwrite", (s) => s.delete(id)).then(() => undefined);
+// IndexedDB writes are asynchronous: a reload or Back a moment after the last answer can end the
+// page before the write lands. So every change to a saved app's state is also written at once,
+// synchronously, to localStorage ("write-through"), and reading an app takes that copy when it is
+// newer than the one in IndexedDB. The copy is dropped once IndexedDB has caught up.
+const stashKey = (id: string) => `mm-app-state:${id}`;
+
+/** Keep a saved app's newest state now (synchronous), until IndexedDB has it. */
+export function stashState(id: string, state: Record<string, unknown>) {
+  try {
+    localStorage.setItem(stashKey(id), JSON.stringify({ at: Date.now(), state }));
+  } catch {
+    // storage full or blocked: the IndexedDB save still runs
+  }
+}
+
+function stashed(id: string): { at: number; state: Record<string, unknown> } | null {
+  try {
+    const raw = localStorage.getItem(stashKey(id));
+    const v = raw ? (JSON.parse(raw) as { at?: unknown; state?: unknown }) : null;
+    return v && typeof v.at === "number" && v.state && typeof v.state === "object" ? { at: v.at, state: v.state as Record<string, unknown> } : null;
+  } catch {
+    return null;
+  }
+}
+
+const dropStash = (id: string, upTo = Infinity) => {
+  const s = stashed(id);
+  if (s && s.at <= upTo) localStorage.removeItem(stashKey(id));
+};
+
+/** The app with its newest state: the write-through copy when IndexedDB hasn't caught up yet. */
+function reconcile(app: SavedApp): SavedApp {
+  const s = stashed(app.id);
+  return s && s.at > app.updatedAt ? { ...app, state: s.state, updatedAt: s.at } : app;
+}
+
+export const saveApp = (app: SavedApp) =>
+  tx("readwrite", (s) => s.put(app)).then(() => {
+    dropStash(app.id, app.updatedAt);
+    return app.id;
+  });
+export const loadApp = (id: string) => tx<SavedApp | undefined>("readonly", (s) => s.get(id)).then((a) => (a ? reconcile(a) : a));
+export const deleteApp = (id: string) =>
+  tx("readwrite", (s) => s.delete(id)).then(() => {
+    dropStash(id);
+  });
 
 export async function listApps(): Promise<SavedSummary[]> {
   const all = await tx<SavedApp[]>("readonly", (s) => s.getAll());
   return all
+    .map(reconcile)
     .map((a) => ({ id: a.id, title: a.title, docKind: a.docKind, docName: a.docName, updatedAt: a.updatedAt, trust: a.trust, parts: a.parts, thumb: a.doc.pages[0]?.thumb ?? null, pages: a.doc.pageCount }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -69,7 +113,7 @@ export const newId = () => `app-${Date.now().toString(36)}-${Math.random().toStr
 /** Every saved app in full (the desk reads their programs, states and pages). */
 export async function listFull(): Promise<SavedApp[]> {
   const all = await tx<SavedApp[]>("readonly", (s) => s.getAll());
-  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+  return all.map(reconcile).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 /** Change a saved app's state from outside the app (a tick on the desk), keeping the rest. */

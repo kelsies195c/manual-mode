@@ -19,7 +19,7 @@ import { askHint, changeHint } from "@/lib/hints";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
-import { deleteApp, newId, saveApp, type SavedApp } from "@/lib/store";
+import { deleteApp, newId, saveApp, stashState, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
 import { AskBar, type Asked } from "./AskBar";
@@ -578,11 +578,14 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
     (s: Record<string, unknown>) => {
       appState.current = s;
       stateStore.set(s);
+      // Written through at once, so a reload or Back right after an answer keeps it.
+      if (savedIdRef.current) stashState(savedIdRef.current, s);
       if (!savedIdRef.current && source.kind === "prebuilt" && !autoAdded.current && Date.now() - lastAct.current < 2000) {
         autoAdded.current = true;
         const id = newId();
         savedIdRef.current = id;
         setSavedId(id);
+        stashState(id, s);
         void persist(id).then(() => {
           onSaved?.(id);
           setToast({
