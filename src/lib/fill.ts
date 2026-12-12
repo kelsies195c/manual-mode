@@ -41,7 +41,8 @@ export function offFields(lines: FillLine[], fields: FormField[]): Set<FormField
   const out = new Set<FormField>();
   for (const l of lines.filter((x) => x.off)) {
     const want = l.field?.trim();
-    if (want) fields.filter((f) => f.key === want || f.name === want).forEach((f) => out.add(f));
+    // (a text box of such a line is placed, blank, and its block counts as filled; a tick box can't take a blank)
+    if (want) fields.filter((f) => (f.key === want || f.name === want) && isTick(f)).forEach((f) => out.add(f));
     for (const o of l.options ?? []) fields.filter((f) => isTick(f) && matchesOption(f, o)).forEach((f) => out.add(f));
   }
   return out;
