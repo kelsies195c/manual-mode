@@ -768,7 +768,8 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
 .mm-ask__where { min-width: 0; color: var(--mm-ink-2); }
 .mm-ask__where strong { color: var(--mm-ink); font-weight: var(--mm-weight-semibold); }
 .mm-ask__compare { display: inline-flex; align-items: center; gap: var(--mm-space-1); }
-.mm-ask__clear { margin-left: auto; }
+.mm-ask__result { position: relative; padding-right: 48px; }
+.mm-ask__clear { position: absolute; top: 50%; right: var(--mm-space-1); transform: translateY(-50%); }
 /* the toggle in the app bar is the way back from the comparison, not the way in */
 .mm-toggle--quiet .mm-toggle__label { color: var(--mm-ink-2); font-weight: var(--mm-weight-medium); }
 @media (max-width: 760px) {
