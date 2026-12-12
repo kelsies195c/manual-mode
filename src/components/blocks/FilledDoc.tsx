@@ -23,7 +23,9 @@ import { Icon } from "../Icon";
 import { ProfileDialog } from "../Profile";
 
 export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }) {
-  const { doc, fields, matcher, pdfBytes } = useDoc();
+  // `pdf` is set once the file is open: a saved app reads its PDF after the first render, so the
+  // fill below runs again when it arrives (pdfBytes() is null until then)
+  const { doc, fields, matcher, pdfBytes, pdf } = useDoc();
   const profile = useProfile();
   const placed = useMemo(() => (doc && fields.length ? placeLines(lines, fields, doc.pages, matcher) : []), [doc, fields, lines, matcher]);
   // Boxes no answer took that ask for one of the person's details.
@@ -91,7 +93,7 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
       if (url) URL.revokeObjectURL(url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, pdfBytes, inPdf.length]);
+  }, [key, pdfBytes, pdf, inPdf.length]);
 
   if (!doc || !fields.length || !inPdf.length) return null;
   const file = `${doc.name.replace(/\.pdf$/i, "")}-filled.pdf`;
