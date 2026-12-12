@@ -423,7 +423,7 @@ const DocSearch = defineComponent({
 const Deadline = defineComponent({
   name: "Deadline",
   description:
-    "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the Field (kind date) in this app's FormWizard that holds the start date, when there is one; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one.",
+    "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the date that starts the limit when the app asks for it: a Field (kind date) of its FormWizard or an Ask (kind date) of its Interview; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one.",
   props: z.object({
     label: z.string(),
     rule: z.string(),

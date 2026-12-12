@@ -105,12 +105,13 @@ export function docConditions(doc: DocPayload): { text: string; page: number }[]
   return out;
 }
 
-/** Time limits a document prints for using its form: "Use this form to challenge a court order … within 21 days." */
+/** Time limits a document prints for using its form: "Use this form to challenge a court order … within 21 days."
+ * The text starts at the verb (a heading or a URL before it is not part of the sentence). */
 export function docTimeLimits(doc: DocPayload): { text: string; page: number; limit: string }[] {
   const out: { text: string; page: number; limit: string }[] = [];
   for (const p of doc.pages) {
     const flat = p.text.replace(/\s*\n\s*/g, " ");
-    for (const m of flat.matchAll(/[^.!?]*\b(?:use|send|return|complete|submit|file)\s+(?:this|the)\s+form\b[^.!?]*?\bwithin\s+(\d+\s+(?:days?|weeks?|months?))\b[^.!?]*[.!?]/gi))
+    for (const m of flat.matchAll(/\b(?:use|send|return|complete|submit|file)\s+(?:this|the)\s+form\b[^.!?]*?\bwithin\s+(\d+\s+(?:days?|weeks?|months?))\b[^.!?]*[.!?]/gi))
       out.push({ text: m[0].trim(), page: p.n, limit: m[1] });
   }
   return out;

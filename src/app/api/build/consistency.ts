@@ -538,6 +538,7 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
   if (!opts.dry) choiceBoxes(p, doc, fixed);
   if (!opts.dry) detailLines(p, doc, fixed);
   if (!opts.dry) limitFirst(p, doc, fixed);
+  if (!opts.dry) sameQuestions(p, fixed);
   // a yes/no written as the form's statement ("I am authorised by …") is asked as a question
   if (!opts.dry)
     for (const [a, t] of p.types)
@@ -841,15 +842,62 @@ function detailLines(p: Prog, doc: DocPayload, fixed: (item: string, what: strin
   }
 }
 
-/** The question about the form's own time limit ("within 21 days") comes first: past it, the rest may not matter. */
+/** The question about the form's own time limit ("within 21 days") comes first: past it, the rest may not matter.
+ * The limit also gets a Deadline beside the Interview when the model wrote none. */
 function limitFirst(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
   const limits = docTimeLimits(doc);
   if (!limits.length) return;
   for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
     const qs = p.list(iv, "questions");
     const k = qs.findIndex((a) => p.str(a, "kind") === "yesno" && !p.str(a, "showIf") && limits.some((l) => [p.str(a, "quote"), p.str(a, "question")].some((t) => t && t.toLowerCase().includes(l.limit.toLowerCase()))));
-    if (k <= 0) continue;
-    p.set(iv, { questions: `[${[qs[k], ...qs.filter((_, i) => i !== k)].join(", ")}]` });
-    fixed(qs[k], "asked first: the form's time limit");
+    if (k > 0) {
+      p.set(iv, { questions: `[${[qs[k], ...qs.filter((_, i) => i !== k)].join(", ")}]` });
+      fixed(qs[k], "asked first: the form's time limit");
+    }
+    // and the limit as a due date beside the Interview, when the app has none
+    if ([...p.types.values()].includes("Deadline")) continue;
+    const l = limits.find((x) => /day|week/i.test(x.limit));
+    const section = [...p.types].find(([n, t]) => t === "Section" && p.list(n, "children").includes(iv))?.[0];
+    if (!l || !section) continue;
+    const n = Number(l.limit.match(/\d+/)?.[0]) * (/week/i.test(l.limit) ? 7 : 1);
+    const act = l.text.match(/^(?:use|send|return|complete|submit|file)\s+(?:this|the)\s+form\s+to\s+(.+?)\s+within\b/i)?.[1];
+    const label = act ? act[0].toUpperCase() + act.slice(1) : "Send the form";
+    const due = `${iv}_due`;
+    if (p.latest.has(due)) continue;
+    p.put(due, `${due} = Deadline(${lit(label)}, ${lit(l.text.replace(/\.+$/, ""))}, ${n}, null, ${l.page}, ${lit(l.text)})`);
+    p.set(section, { children: `[${[...p.list(section, "children"), due].join(", ")}]` });
+    fixed(due, `the form's time limit as a due date: ${n} days`);
+  }
+}
+
+/** Two questions printed alike ("Title" for each party) say whose they are, from their names: "Provider signer: Title". */
+function sameQuestions(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const by = new Map<string, string[]>();
+    for (const a of qs) {
+      const q = (p.str(a, "question") ?? "").trim().toLowerCase();
+      // details (text or date) only: a yes/no and its amount share a label on purpose
+      if (q && ["text", "date"].includes(p.str(a, "kind") ?? "")) by.set(q, [...(by.get(q) ?? []), a]);
+    }
+    for (const [q, same] of by) {
+      if (same.length < 2) continue;
+      const have = new Set(q.match(/[a-z0-9]+/g) ?? []);
+      const whose = same.map((a) =>
+        (p.str(a, "name") ?? a)
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+          .toLowerCase()
+          .split(/[^a-z]+/)
+          .filter((w) => w && !have.has(w)),
+      );
+      // only when every one gets its own words
+      const tags = whose.map((w) => w.join(" "));
+      if (tags.some((t) => !t) || new Set(tags).size < tags.length) continue;
+      same.forEach((a, k) => {
+        const asked = `${tags[k][0].toUpperCase()}${tags[k].slice(1)}: ${p.str(a, "question")}`;
+        p.set(a, { question: lit(asked) });
+        fixed(a, `asked as "${asked.slice(0, 40)}" (printed twice)`);
+      });
+    }
   }
 }

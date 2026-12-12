@@ -135,6 +135,8 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   const fill: FillLine[] = [
     ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, ...(selectOf(o) ? { choice: true } : {}) })),
     ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)] && !copied.has(a)).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
+    // the boxes of lines that don't apply stay blank and are not "left for you" (another ground's details)
+    ...outs.filter((o) => !lines.includes(o) && text(o.field)).map((o) => ({ label: text(o.label), value: null, field: text(o.field) })),
   ];
   const fillKey = JSON.stringify(fill);
   // eslint-disable-next-line react-hooks/exhaustive-deps
