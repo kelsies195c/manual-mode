@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildApp, friendlyWhy, RetryableError, type BuildPhase } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
+import { AppStateContext, createAppStateStore } from "@/lib/app-state";
 import { library } from "@/lib/library";
 import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
@@ -56,7 +57,13 @@ interface CiteEntry {
   section: number | null;
 }
 
-export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: WorkSource; onHome: () => void; onSaved?: (id: string) => void; onUnsaved?: () => void }) {
+/** Where to open the app: a part to bring into view (its tab opens) and a page to show. */
+export interface OpenAt {
+  part?: string;
+  page?: number | null;
+}
+
+export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: WorkSource; at?: OpenAt; onHome: () => void; onSaved?: (id: string) => void; onUnsaved?: () => void }) {
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -72,6 +79,8 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const [startedAt, setStartedAt] = useState<number>(0);
   const [now, setNow] = useState(0);
   const [drawer, setDrawer] = useState<{ page: number; quote?: string; match?: QuoteMatch; id?: string } | null>(null);
+  // Opened from the desk on a page: show it once the document is read.
+  const wantPage = useRef(at?.page ?? null);
   // Back or Forward to another tab closes the page sheet, so it never sits over the new tab.
   useEffect(() => {
     const close = () => setDrawer(null);
@@ -85,6 +94,9 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const [renderErrors, setRenderErrors] = useState<OpenUIError[]>([]);
   const [revised, setRevised] = useState<{ sections: Set<string>; parts: Set<string> }>(() => ({ sections: new Set(), parts: new Set() }));
   const [focus, setFocus] = useState<AppChrome["focus"]>(null);
+  // Opened from the desk on a part: open its tab once the app has restored its own state (the
+  // saved tab would otherwise win).
+  const wantPart = useRef(at?.part ?? null);
   const [spot, setSpot] = useState<AppChrome["spot"]>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
   // Parts of the last build that couldn't be built (the rest of the app is kept and can be saved).
@@ -105,6 +117,8 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
   const [tabsEl, setTabsEl] = useState<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const appState = useRef<Record<string, unknown>>(source.kind === "saved" ? source.app.state : {});
+  // The same state for parts that read another part's answers (a Deadline's start date).
+  const [stateStore] = useState(() => createAppStateStore(source.kind === "saved" ? source.app.state : {}));
   // The Renderer re-seeds its store from initialState whenever the program's $declarations change
   // (an edit can add one), so before an edit it gets the current state, not the state at open.
   const [initialState, setInitialState] = useState<Record<string, unknown> | undefined>(source.kind === "saved" ? source.app.state : undefined);
@@ -313,13 +327,13 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
               setSaving("idle");
               void deleteApp(id);
               onUnsaved?.();
-              setToast({ text: "Removed from Your apps. Save app keeps it again.", info: true });
+              setToast({ text: "Removed from your desk. Save to desk keeps it again.", info: true });
             },
           };
           setToast(
             r.dropped
-              ? { text: `Your app is ready and saved to Your apps. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true, long: true, action: unsave }
-              : { text: `Your app is ready, built in ${secs(r.ms)}, and saved to Your apps.`, ready: true, long: true, action: unsave },
+              ? { text: `Your app is ready and on your desk. ${r.dropped} part${r.dropped === 1 ? "" : "s"} couldn’t be built.`, info: true, long: true, action: unsave }
+              : { text: `Your app is ready, built in ${secs(r.ms)}, and on your desk.`, ready: true, long: true, action: unsave },
           );
         });
       } catch {
@@ -331,6 +345,22 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
       abort.current?.abort();
     };
   }, [source, run]);
+
+  useEffect(() => {
+    if (!doc || !program || !wantPart.current) return;
+    const part = wantPart.current;
+    const t = setTimeout(() => {
+      wantPart.current = null;
+      setFocus({ part, nonce: Date.now() });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [doc, program]);
+  useEffect(() => {
+    if (!doc || wantPage.current == null) return;
+    const p = wantPage.current;
+    wantPage.current = null;
+    if (p >= 1 && p <= doc.pageCount) setDrawer({ page: p });
+  }, [doc]);
 
   // A blob URL of the PDF for "Open the PDF here".
   useEffect(() => {
@@ -454,7 +484,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
     setSavedId(id);
     await persist(id);
     onSaved?.(id);
-    setToast({ text: "Saved to Your apps. It reopens without the model.", action: { label: "Your apps", run: onHome } });
+    setToast({ text: "On your desk. It reopens without the model, with your answers.", action: { label: "Your desk", run: onHome } });
   };
   // Saved apps keep their state and edits: autosave shortly after a change.
   const autosave = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -489,12 +519,56 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
     if (phase.kind === "ready" && savedId && program) scheduleAutosave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program]);
+  // A ready-made app the person starts working in goes on the desk by itself (Undo in the toast).
+  const lastAct = useRef(0);
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const mark = () => (lastAct.current = Date.now());
+    el.addEventListener("pointerdown", mark, true);
+    el.addEventListener("keydown", mark, true);
+    return () => {
+      el.removeEventListener("pointerdown", mark, true);
+      el.removeEventListener("keydown", mark, true);
+    };
+  }, [doc]);
+  const autoAdded = useRef(false);
   const onStateUpdate = useCallback(
     (s: Record<string, unknown>) => {
       appState.current = s;
+      stateStore.set(s);
+      if (!savedIdRef.current && source.kind === "prebuilt" && !autoAdded.current && Date.now() - lastAct.current < 2000) {
+        autoAdded.current = true;
+        const id = newId();
+        savedIdRef.current = id;
+        setSavedId(id);
+        void persist(id).then(() => {
+          onSaved?.(id);
+          setToast({
+            text: "Added to your desk. Your answers are kept there.",
+            long: true,
+            action: {
+              label: "Undo",
+              run: () => {
+                if (autosave.current) clearTimeout(autosave.current);
+                autosave.current = null;
+                flush.current = null;
+                savedIdRef.current = null;
+                setSavedId(null);
+                setSaving("idle");
+                void deleteApp(id);
+                onUnsaved?.();
+                setToast({ text: "Taken off your desk.", info: true });
+              },
+            },
+          });
+        });
+        return;
+      }
       scheduleAutosave();
     },
-    [scheduleAutosave],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scheduleAutosave, stateStore, source.kind, persist],
   );
 
   const onChange = async (e: React.FormEvent) => {
@@ -626,6 +700,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
 
   return (
     <DocContext.Provider value={ctx}>
+      <AppStateContext.Provider value={stateStore}>
       <AppChromeContext.Provider value={chrome}>
         <div className={`mm-work mm-work--${view}`}>
           <header className="mm-bar">
@@ -646,7 +721,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
                   /
                 </span>
                 <button type="button" className="mm-btn mm-btn--quiet mm-btn--sm mm-hide-sm" onClick={onHome}>
-                  Your apps
+                  Your desk
                 </button>
                 <span className="mm-bar__sep mm-hide-sm" aria-hidden="true">
                   /
@@ -693,10 +768,16 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
                 </button>
               ) : null
             ) : view === "app" ? (
-              <button type="button" className="mm-btn mm-btn--sm" onClick={() => void onSave()} disabled={phase.kind !== "ready" || !program || saving === "saving"} aria-live="polite">
-                <Icon name="save" className={`mm-icon--sm${saving === "saved" ? " mm-icon--filled" : ""}`} />
-                {saving === "saved" ? "Saved" : saving === "saving" ? "Saving…" : "Save app"}
-              </button>
+              <>
+                <button type="button" className="mm-btn mm-btn--quiet mm-btn--sm mm-hide-sm" onClick={() => window.print()} disabled={phase.kind !== "ready" || !program}>
+                  <Icon name="print" className="mm-icon--sm" />
+                  Print
+                </button>
+                <button type="button" className="mm-btn mm-btn--sm" onClick={() => void onSave()} disabled={phase.kind !== "ready" || !program || saving === "saving"} aria-live="polite">
+                  <Icon name="save" className={`mm-icon--sm${saving === "saved" ? " mm-icon--filled" : ""}`} />
+                  {saving === "saved" ? <><span className="mm-hide-sm">On your desk</span><span className="mm-show-sm">Saved</span></> : saving === "saving" ? "Saving…" : <><span className="mm-hide-sm">Save to desk</span><span className="mm-show-sm">Save</span></>}
+                </button>
+              </>
             ) : null}
             {view === "build" ? (
               <div className="mm-progress" style={{ ["--mm-progress" as string]: `${Math.min(100, progress).toFixed(1)}%` }} aria-hidden="true">
@@ -861,6 +942,7 @@ export function Workspace({ source, onHome, onSaved, onUnsaved }: { source: Work
           ) : null}
         </div>
       </AppChromeContext.Provider>
+      </AppStateContext.Provider>
     </DocContext.Provider>
   );
 }

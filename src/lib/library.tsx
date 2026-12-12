@@ -15,6 +15,7 @@ import { TurnTrackerView } from "../components/blocks/TurnTracker";
 import { QuizView } from "../components/blocks/Quiz";
 import { InterviewView } from "../components/blocks/Interview";
 import { BettingTrackerView } from "../components/blocks/BettingTracker";
+import { DeadlineView } from "../components/blocks/Deadline";
 
 const page = z.number().describe("page number from the [[pN]] marker");
 const quote = z.string().describe("6-15 consecutive words copied exactly from that page (every word kept, no rewording)");
@@ -417,6 +418,25 @@ const DocSearch = defineComponent({
   component: ({ props }) => <DocSearchView title={str(props.title)} query={props.query} results={props.results} />,
 });
 
+// ── Dates ──
+
+const Deadline = defineComponent({
+  name: "Deadline",
+  description:
+    "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the Field (kind date) in this app's FormWizard that holds the start date, when there is one; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one.",
+  props: z.object({
+    label: z.string(),
+    rule: z.string(),
+    days: z.number().optional(),
+    from: z.string().optional(),
+    page,
+    quote,
+  }),
+  component: ({ props, statementId }) => (
+    <DeadlineView label={str(props.label)} rule={str(props.rule)} days={props.days} from={props.from == null ? undefined : str(props.from)} page={props.page} quote={props.quote} sid={statementId} />
+  ),
+});
+
 const blockRefs = [
   Interview.ref,
   Quiz.ref,
@@ -435,6 +455,7 @@ const blockRefs = [
   PageChip.ref,
   DocReader.ref,
   DocSearch.ref,
+  Deadline.ref,
 ] as const;
 
 const Section = defineComponent({
@@ -501,6 +522,7 @@ export const library = createLibrary({
     PageChip,
     DocReader,
     DocSearch,
+    Deadline,
   ],
   componentGroups: [
     { name: "App", components: ["ManualApp", "Section"] },
@@ -523,5 +545,6 @@ export const library = createLibrary({
     { name: "Games", components: ["TurnTracker", "Phase", "BettingTracker", "BetRound"] },
     { name: "Reference and text", components: ["Table", "Callout", "Text", "PageChip"] },
     { name: "Reading", components: ["DocReader", "DocSearch"] },
+    { name: "Dates", components: ["Deadline"], notes: ["- A Deadline's days and page/quote come from the sentence that sets the limit; the app works out the date."] },
   ],
 });
