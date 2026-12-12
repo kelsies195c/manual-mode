@@ -203,6 +203,114 @@ export function ruleFault(question: string, answer: string, quote: string): stri
   return missing.length ? `its quote doesn't print the answer's ${missing.join(", ")}` : null;
 }
 
+const plainWords = (t: string) => t.toLowerCase().replace(/\bauto-(\w+)/g, "automatically $1").replace(/n['’]t\b/g, " not").replace(/\bcannot\b/g, "can not");
+
+/** What a sentence claims with a modal verb: "does not auto-renew", "may not use" -> no; "may use" -> yes. Verb stem -> yes/no. */
+function modalClaims(t: string): Map<string, Set<boolean>> {
+  const out = new Map<string, Set<boolean>>();
+  const re = /\b(?:will|shall|may|must|can|could|does|do|did|is|are|would|should|might)\s+(not\s+|never\s+)?(?:(?:automatically|only|also|then|still|be|be\s+able\s+to)\s+)*([a-z]{3,})/g;
+  for (const m of plainWords(t).matchAll(re)) {
+    if (/^(the|any|its|this|that|such|all|each|both|either|have|been|being|not|never|than|there|more|less|made|done)$/.test(m[2])) continue;
+    const k = stem(m[2]);
+    out.set(k, (out.get(k) ?? new Set()).add(!m[1]));
+  }
+  return out;
+}
+
+/** How a text uses a verb, wherever it is ("… and automatically renew for …"): yes, unless "not", "never" or "no" is just before it. */
+function saysOf(t: string, v: string): Set<boolean> {
+  const words = plainWords(t).match(/[a-z]+/g) ?? [];
+  const out = new Set<boolean>();
+  words.forEach((w, i) => {
+    if (stem(w) === v) out.add(!words.slice(Math.max(0, i - 3), i).some((x) => /^(not|never|no|nor|without)$/.test(x)));
+  });
+  return out;
+}
+
+/** The answer says the opposite of its quote: "does not auto-renew" against "… automatically renew …", "may use" against "may not use". */
+export function polarityFault(answer: string, quote: string): string | null {
+  for (const [v, said] of modalClaims(answer)) {
+    const there = saysOf(quote, v);
+    if (said.size !== 1 || there.size !== 1) continue;
+    const yes = [...said][0];
+    if (yes !== [...there][0]) return `its answer says the opposite of its quote (the answer: "${yes ? "" : "not "}${v}…", the quote: "${yes ? "not " : ""}${v}…")`;
+  }
+  return null;
+}
+
+/**
+ * Why a rule can't be shown as what the document says, whatever its words: its quote is a label or
+ * heading, not a sentence ("Non-Renewal Notice Date"); its quote is an option the form offers to tick
+ * (a cover page's checkbox), which is a choice, not a term; its answer states such an option as a term;
+ * its answer says the opposite of its quote; or its answer still has a blank of the form in it ("[days]").
+ */
+export function ruleShapeFault(answer: string, quote: string, quotePage: number | null, options: { label: string; page: number }[], inOption = false): string | null {
+  const q = quote.replace(/\s+/g, " ").trim();
+  const n = q.split(" ").length;
+  if (n < 5 || (n < 8 && !/[.!?]["”’)]*$/.test(q))) return `its quote "${q}" is a label or a heading, not a sentence of the document`;
+  // the words of a box to tick, printed on the quote's page, are in the quote (or the quote is printed inside one): it quotes the option
+  const opt = options.find((o) => o.page === quotePage && stems(o.label).size >= 3 && coverage(o.label, q) >= 0.75);
+  if (opt || inOption) return `its quote is ${opt ? `an option the form offers to tick ("${opt.label.slice(0, 60)}")` : "printed in an option the form offers to tick"}, not a term`;
+  // an answer that says what a box to tick says, unless its quote says it too elsewhere in the document (the terms)
+  const stated = options.find((o) => stems(o.label).size >= 6 && coverage(o.label, answer) >= 0.75 && (coverage(o.label, q) < 0.5 || o.page === quotePage));
+  if (stated) return `its answer states an option the form only offers to tick ("${stated.label.slice(0, 60)}") as a term`;
+  const pol = polarityFault(answer, q);
+  if (pol) return pol;
+  const blank = answer.match(/\[[^\]]{1,40}\]/);
+  if (blank) return `its answer has a blank of the form in it ("${blank[0]}")`;
+  return null;
+}
+
+/**
+ * Is a quote printed inside an option the form offers to tick? Its start lies in the text of a box's
+ * label on that page: the label as printed, or, for a label the field list shortens ("…", 100
+ * characters), up to the next option on the page (at most 600 characters on).
+ */
+function inOptionText(ctx: Ctx, page: number | null, quote: string, options: { label: string; page: number }[]): boolean {
+  if (page == null) return false;
+  const m = ctx.matcher.match(page, quote);
+  if (m.status !== "verified" && m.status !== "moved") return false;
+  const at = m.parts?.length ? m.parts[0][0] : m.start;
+  const spans = options
+    .filter((o) => o.page === m.page && o.label.split(/\s+/).length >= 4)
+    .map((o) => {
+      const head = o.label.replace(/…$/, "").split(/\s+/).slice(0, 10).join(" ");
+      const h = ctx.matcher.match(m.page, head);
+      const full = ctx.matcher.match(m.page, o.label.replace(/…$/, ""));
+      return h.status === "verified" ? { start: h.start, end: full.status === "verified" ? full.end : h.end, cut: o.label.endsWith("…") || o.label.length >= 100 } : null;
+    })
+    .filter((x): x is { start: number; end: number; cut: boolean } => !!x)
+    .sort((a, b) => a.start - b.start);
+  return spans.some((x, i) => {
+    const end = x.cut ? Math.min(spans[i + 1]?.start ?? Infinity, x.start + 600) : x.end;
+    return at >= x.start && at < end;
+  });
+}
+
+/** A sentence said twice, or once inside a longer one, is kept once ("A. During …, A." -> "During …, A."). */
+export function onceEach(text: string): string {
+  const parts = text.match(/[^.!?]+(?:[.!?]+["”’)]*|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  if (parts.length < 2) return text;
+  const flat = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const kept = parts.filter((x, i) => !parts.some((y, j) => j !== i && flat(y).includes(flat(x)) && (flat(y) !== flat(x) || j < i)));
+  return kept.length < parts.length ? kept.join(" ") : text;
+}
+
+/** The sentence of the document (outside the pages' boxes to tick) that speaks most about a question: a hint for writing a rule again. */
+function closestSentence(ctx: Ctx, question: string, options: { label: string; page: number }[]): { page: number; text: string } | null {
+  let best: { page: number; text: string; score: number } | null = null;
+  for (const [page, text] of ctx.pages) {
+    for (const { s } of sentences(text)) {
+      const w = s.split(/\s+/).length;
+      if (w < 8 || w > 90) continue;
+      if (options.some((o) => o.page === page && stems(o.label).size >= 3 && coverage(o.label, s) >= 0.75)) continue;
+      const score = coverage(question, s);
+      if (score > (best?.score ?? 0.34)) best = { page, text: s, score };
+    }
+  }
+  return best ? { page: best.page, text: best.text } : null;
+}
+
 /** The page's sentences, lines joined (a sentence often runs over several lines). */
 function sentences(text: string): { s: string; from: number }[] {
   const out: { s: string; from: number }[] = [];
@@ -419,7 +527,8 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
     fail(item, owner, why, `Write ${item} again with its answer taken from the document's words on page ${where.page}: the quote is the sentence that states the answer (copied exactly), the answer is one of the choices and says what that sentence says, and the wrong choices are things the sentence does not say${/picture/.test(why) ? "; ask about what the document's words say, never about what a picture looks like" : ""}`);
   }
 
-  // Rules.
+  // Rules. The options a form offers to tick (checkbox and radio labels) are choices, never terms.
+  const options = (doc.fields ?? []).filter((f) => f.type === "checkbox" || f.type === "radio").map((f) => ({ label: f.label.replace(/\s+/g, " ").trim(), page: f.page })).filter((o) => o.label);
   for (const { owner, item } of p.listed("RuleLookup", "rules")) {
     if (p.types.get(item) !== "Rule") continue;
     const question = p.str(item, "question") ?? "";
@@ -441,6 +550,27 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
         fixed(item, `asked by a picture description (${look.join(", ")}); asked by its printed caption instead`);
       } else fail(item, owner, `it describes a picture the document doesn't describe (${look.join(", ")})`, "Ask it by the caption printed under the sign, copied exactly");
       continue;
+    }
+    // a label for a quote, a box to tick stated as a term, or an answer that says the opposite: written again
+    const shape = ruleShapeFault(answer, quote, where.page, options, inOptionText(ctx, where.page, quote, options));
+    if (shape) {
+      const near = opts.final || opts.dry ? null : closestSentence(ctx, question, options);
+      fail(
+        item,
+        owner,
+        shape,
+        `Write ${item} again from the sentence of the terms that answers its question: quote = that whole sentence copied exactly (8+ words; never a heading, a label or an option the form offers to tick), answer = what that sentence says, with the same yes or no (renews / does not renew, may / must not), and no blank like [days]; if that sentence answers a slightly different question, ask that question instead (the question the sentence answers, in a reader's words)${near ? `. The closest sentence on that topic is on page ${near.page}: "${near.text.slice(0, 300)}"` : ""}`,
+      );
+      continue;
+    }
+    // the same sentence said twice in an answer or a quote is said once
+    if (!opts.dry) {
+      const a1 = onceEach(answer);
+      const q1 = onceEach(quote);
+      if (a1 !== answer || q1 !== quote) {
+        p.set(item, { answer: lit(a1), ...(q1 !== quote && ctx.matcher.match(p.num(item, "page"), q1).status !== "not-found" ? { quote: lit(q1) } : {}) });
+        fixed(item, "a sentence said twice, kept once");
+      }
     }
     // an answer copied from the passage the quote starts: its numbers may be in the sentences after it
     const passage = `${quote} ${(ctx.pages.get(where.page) ?? "").slice(Math.max(0, where.end), Math.max(0, where.end) + 1500)}`;

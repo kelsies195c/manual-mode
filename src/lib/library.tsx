@@ -157,7 +157,7 @@ const CodeLookup = defineComponent({
 
 const Rule = defineComponent({
   name: "Rule",
-  description: "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag.",
+  description: "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints and its yes or no (may / must not, renews / does not renew). quote = a whole sentence that says the answer (8+ words), never a heading, a label or an option a form offers to tick. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag.",
   props: z.object({ question: z.string(), answer: z.string(), page, quote, topic: z.string().optional() }),
   component: () => null,
 });
