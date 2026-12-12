@@ -2,7 +2,7 @@
 // route handler (same system prompt, same streaming, same edit patching), then scores each program
 // headlessly with the OpenUI parser and the app's own quote matcher. No browser.
 //
-// Run: scripts/eval.sh [--tag name] [--runs 3] [--robust 1] [--edits] [--only w4,highway,poker]
+// Run: scripts/eval.sh [--tag name] [--runs 3] [--robust 1] [--edits] [--only w4,contract,parking,poker]
 //      [--from <results.json> (re-score its programs instead of building; add --edits to edit them)]
 //      [--no-hint] [--concurrency 1] [--score program.txt --only <doc>]
 // Writes eval/results/<tag>.json (programs and scores; no key, no prompts).
@@ -63,20 +63,20 @@ const DOCS: DocCase[] = [
     ],
   },
   {
-    id: "highway",
-    file: "samples/highway-code-extract.pdf",
+    id: "contract",
+    file: "samples/common-paper-csa-v1.0.pdf",
     robust: false,
-    kind: ["code", "manual"],
-    mix: (a) => ({
-      Quiz: a.has("Quiz"),
-      "Calculator(stopping distance)": a.nodes.some((n) => n.typeName === "Calculator" && /stopping/i.test(text(n))),
-      "Calculator(speed limit)": a.nodes.some((n) => n.typeName === "Calculator" && /speed limit/i.test(text(n))),
-    }),
-    coverage: highwayCoverage,
-    edits: [
-      { request: "add a question about the two-second gap", target: /Quiz/ },
-      { request: "add the rule for flashing amber at a pelican crossing", target: /RuleLookup|Quiz/ },
-    ],
+    kind: ["form"],
+    mix: (a) => ({ Interview: a.has("Interview"), RuleLookup: a.has("RuleLookup") }),
+    edits: [{ request: "add what the contract says about suspension", target: /RuleLookup/ }],
+  },
+  {
+    id: "parking",
+    file: "samples/hmcts-te13-unpaid-penalty-charge.pdf",
+    robust: false,
+    kind: ["form"],
+    mix: (a) => ({ Interview: a.has("Interview"), "grounds choice": a.nodes.some((n) => n.typeName === "Ask" && strOf(n, "kind") === "select") }),
+    edits: [{ request: "add a question for the date the order was sent", target: /Interview/ }],
   },
   {
     id: "poker",
@@ -128,16 +128,6 @@ function w4Coverage(a: Analysis): Record<string, boolean> {
     "multiple jobs question": a.nodes.some((n) => n.typeName === "Ask" && /job|spouse/i.test(strOf(n, "question"))),
     "filing status choice": a.nodes.some((n) => n.typeName === "Ask" && /status|single|married/i.test(text(n))),
   };
-}
-
-function highwayCoverage(a: Analysis): Record<string, boolean> {
-  const all = text(a.nodes);
-  const out: Record<string, boolean> = {};
-  for (const [mph, m] of [[20, 12], [30, 23], [40, 36], [50, 53], [60, 73], [70, 96]]) out[`stopping ${mph} mph = ${m} m`] = new RegExp(`\\b${m} metres`).test(all);
-  out["two-second gap"] = /two-second/i.test(all);
-  out["30 mph street lights"] = /street ?lights/i.test(all);
-  out["quiz 12+ questions"] = a.nodes.filter((n) => n.typeName === "Question").length >= 12;
-  return out;
 }
 
 function pokerCoverage(a: Analysis): Record<string, boolean> {

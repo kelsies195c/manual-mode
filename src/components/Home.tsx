@@ -1,5 +1,5 @@
 "use client";
-// Home: the promise, the drop zone, the three sample documents (covers rendered from each PDF's
+// Home: the promise, the drop zone, the sample documents (covers rendered from each PDF's
 // first page) and the "Your apps" shelf. On a phone with saved apps, the shelf comes first.
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -337,7 +337,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource) => void }) {
 
         <div className="mm-shelf-head">
           <h2 className="mm-h2">Try a sample</h2>
-          <p>Three real documents everyone has fought with: a tax form, the rules of the road, poker night.</p>
+          <p>Real paperwork, filled back, and the rules you play by: a tax form, a SaaS contract, a court form and poker night.</p>
         </div>
         <div className="mm-samples">
           {(samples ?? []).map((s) => (

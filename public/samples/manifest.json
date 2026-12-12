@@ -6,19 +6,29 @@
       "kind": "Tax form",
       "blurb": "New job. Payroll wants a W-4 by Friday.",
       "moment": "New job. Payroll wants a W-4 by Friday.",
-      "becomes": ["One question at a time", "The lines to write, filled in", "Who can claim exempt"],
+      "becomes": ["One question at a time", "The real W-4, filled back", "Exempt? Steps 2–4 stay blank"],
       "credit": "U.S. government work, public domain. irs.gov",
       "prebuilt": "w4.json"
     },
     {
-      "file": "highway-code-extract.pdf",
-      "title": "The Highway Code (UK), extract",
-      "kind": "Rules of the road",
-      "blurb": "Theory test on Monday.",
-      "moment": "Theory test on Monday. The Code runs to over 300 rules.",
-      "becomes": ["Practice quiz from the Code", "Speed limits by vehicle and road", "Stopping distance by speed"],
+      "file": "common-paper-csa-v1.0.pdf",
+      "title": "Common Paper Cloud Service Agreement v1.0",
+      "kind": "SaaS contract",
+      "blurb": "A customer wants the order form signed this week.",
+      "moment": "A customer wants the order form signed this week.",
+      "becomes": ["The Cover Page, asked and filled back", "What does the contract say about…?", "Clause and page for every answer"],
+      "credit": "Common Paper Cloud Service Agreement v1.0, © Common Paper, Inc., CC BY 4.0.",
+      "prebuilt": "contract.json"
+    },
+    {
+      "file": "hmcts-te13-unpaid-penalty-charge.pdf",
+      "title": "HMCTS Form TE13: witness statement, unpaid penalty charge",
+      "kind": "Court form",
+      "blurb": "A court order for a parking fine you never got.",
+      "moment": "A court order for a parking fine you never got.",
+      "becomes": ["Can I challenge this?", "The form’s grounds A–D, pick one", "The court form, filled back"],
       "credit": "Contains public sector information licensed under the Open Government Licence v3.0.",
-      "prebuilt": "highway.json"
+      "prebuilt": "parking.json"
     },
     {
       "file": "roberts-rules-of-poker-holdem.pdf",
