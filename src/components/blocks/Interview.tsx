@@ -15,6 +15,8 @@ import { devNote, formatAmount, unitLeads } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites } from "./Cite";
 import { FilledDoc } from "./FilledDoc";
+import { DateInput } from "./DateInput";
+import { groupSteps } from "@/lib/steps";
 import type { FillLine } from "@/lib/fill";
 
 interface AskP {
@@ -27,6 +29,10 @@ interface AskP {
   unit?: unknown;
   page?: unknown;
   quote?: unknown;
+  /** the step this question is asked in: questions with the same group are one step, under this question */
+  group?: unknown;
+  /** an example answer, shown in the empty box */
+  example?: unknown;
   /** the statement name, read as a second name for the answer */
   alias?: string;
 }
@@ -85,17 +91,37 @@ function elements<P>(v: unknown, type: string): (P & { alias?: string })[] {
 }
 const asksOf = (v: unknown): AskP[] => elements<AskP>(v, "Ask").filter((a) => text(a.question) && text(a.name));
 
+/**
+ * The steps the person goes through: questions that share a group are one step, asked together under
+ * the group's question at the place of the first of them ("Who are the two parties?": the provider,
+ * the customer); every other question is a step of its own. Old programs have no groups: one question
+ * per step, as before.
+ */
+interface StepT {
+  key: string;
+  group: string;
+  asks: AskP[];
+}
+function stepsOf(shown: AskP[]): StepT[] {
+  return groupSteps(shown, (a) => text(a.group)).map((g) => ({ key: varName(g.items[0].name), group: g.group, asks: g.items }));
+}
+const stepIndex = (steps: StepT[], at: string) => Math.max(0, steps.findIndex((s) => s.asks.some((a) => varName(a.name) === at)));
+/** one question on its own: answered with one tap, the step moves on */
+const single = (s: StepT) => s.asks.length === 1 && (!s.group || s.group.toLowerCase() === text(s.asks[0].question).trim().toLowerCase());
+
 export function InterviewView({ title, questions, results, doneText, sid }: { title: string; questions: unknown; results?: unknown; doneText?: string; sid?: string }) {
   const asks = asksOf(questions);
   const outs = elements<OutcomeP>(results, "Outcome").filter((o) => text(o.label));
   const enter = useEnter();
   const [st, setSt] = usePersisted<{ values: Record<string, string>; at: string; done: boolean }>(keysOf("interview", title, sid), undefined, { values: {}, at: "", done: false });
   const vars = varsOf(asks, st.values);
-  // Only the questions that apply to the answers so far, in the form's order.
+  // Only the questions that apply to the answers so far, in the form's order, as steps.
   const shown = asks.filter((a) => applies(a.showIf, vars));
-  const idx = Math.max(0, shown.findIndex((a) => varName(a.name) === st.at));
-  const cur = st.done ? null : shown[idx];
+  const steps = stepsOf(shown);
+  const idx = stepIndex(steps, st.at);
+  const cur = st.done ? null : steps[idx];
   const answered = shown.filter((a) => (st.values[varName(a.name)] ?? "") !== "").length;
+  const grouped = asks.some((a) => text(a.group).trim());
   const head = useRef<HTMLHeadingElement>(null);
   const acted = useRef(false);
   useEffect(() => {
@@ -103,22 +129,31 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
     acted.current = false;
   }, [st.at, st.done]);
 
+  const stepsFor = (values: Record<string, string>) => {
+    const v = varsOf(asks, values);
+    return stepsOf(asks.filter((a) => applies(a.showIf, v)));
+  };
   const go = (to: number, values = st.values) => {
     acted.current = true;
-    const v = varsOf(asks, values);
-    const list = asks.filter((a) => applies(a.showIf, v));
+    const list = stepsFor(values);
     if (to >= list.length) setSt({ values, at: st.at, done: true });
-    else setSt({ values, at: varName(list[Math.max(0, to)].name), done: false });
+    else setSt({ values, at: list[Math.max(0, to)].key, done: false });
   };
   const answer = (a: AskP, v: string, advance: boolean) => {
     const values = { ...st.values, [varName(a.name)]: v };
     if (advance) {
-      // the next question after this one, among those that apply once this answer is in
-      const v2 = varsOf(asks, values);
-      const list = asks.filter((x) => applies(x.showIf, v2));
-      const here = list.findIndex((x) => varName(x.name) === varName(a.name));
-      go(here + 1, values);
+      // the next step after this one, among those that apply once this answer is in
+      const list = stepsFor(values);
+      go(stepIndex(list, varName(a.name)) + 1, values);
     } else setSt({ ...st, values });
+  };
+  // the printed label of the box an answer goes into: the line that copies it, else its quote
+  const printedOf = (a: AskP): string => {
+    const own = [varName(a.name), a.alias].filter(Boolean);
+    const o = outs.find((x) => own.includes(text(x.formula).trim()));
+    const label = text(o?.label) || (text(a.quote).length <= 80 ? text(a.quote) : "");
+    const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return label && flat(label) !== flat(text(a.question)) ? label.replace(/[\s:]+$/, "") : "";
   };
   // Lines are worked out in order; a line can add earlier lines by their statement names (out1 + out2).
   const lineVars = linesVars(outs, vars);
@@ -133,7 +168,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   };
   const copied = new Set(lines.map(selectOf).filter(Boolean));
   const fill: FillLine[] = [
-    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, ...(selectOf(o) ? { choice: true } : {}) })),
+    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, unit: text(o.unit) || undefined, ...(selectOf(o) ? { choice: true } : {}) })),
     ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)] && !copied.has(a)).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
     // the boxes of lines that don't apply stay blank and are not "left for you" (another ground's details)
     ...outs.filter((o) => !lines.includes(o) && text(o.field)).map((o) => ({ label: text(o.label), value: null, field: text(o.field) })),
@@ -148,27 +183,41 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
       <div className="mm-interview__head">
         <h3 className="mm-h3">{title}</h3>
         {/* the questions that apply change with the answers, so no total that would jump ("1 of 10" -> "3 of 11") */}
-        <span className="mm-meta mm-num">{st.done ? `${answered} answers` : `Question ${idx + 1}`}</span>
+        <span className="mm-meta mm-num">{st.done ? `${answered} answers` : grouped ? `Step ${idx + 1} of ${steps.length}` : `Question ${idx + 1}`}</span>
       </div>
-      <div className="mm-wizard__segs mm-interview__segs" role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={shown.length} aria-valuenow={st.done ? shown.length : idx}>
-        {shown.map((a, k) => (
-          <span key={varName(a.name)} className={st.done || k < idx ? "is-done" : undefined} aria-current={!st.done && k === idx ? "step" : undefined} />
+      <div className="mm-wizard__segs mm-interview__segs" role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={st.done ? steps.length : idx}>
+        {steps.map((x, k) => (
+          <span key={x.key} className={st.done || k < idx ? "is-done" : undefined} aria-current={!st.done && k === idx ? "step" : undefined} />
         ))}
       </div>
       {st.done ? <FilledDoc title={title} lines={fillLines} /> : null}
       <div className="mm-interview__grid">
         <div className="mm-interview__main">
-          {cur ? (
+          {cur && single(cur) ? (
             <AskCard
-              key={varName(cur.name)}
-              a={cur}
+              key={cur.key}
+              a={cur.asks[0]}
               n={idx + 1}
-              value={st.values[varName(cur.name)] ?? ""}
+              value={st.values[varName(cur.asks[0].name)] ?? ""}
+              printed={printedOf(cur.asks[0])}
               headRef={head}
-              onAnswer={(v, adv) => answer(cur, v, adv)}
+              onAnswer={(v, adv) => answer(cur.asks[0], v, adv)}
               onBack={idx > 0 ? () => go(idx - 1) : undefined}
               onNext={() => go(idx + 1)}
-              last={idx === shown.length - 1}
+              last={idx === steps.length - 1}
+            />
+          ) : cur ? (
+            <StepCard
+              key={cur.key}
+              step={cur}
+              n={idx + 1}
+              values={st.values}
+              printedOf={printedOf}
+              headRef={head}
+              onAnswer={(a, v) => answer(a, v, false)}
+              onBack={idx > 0 ? () => go(idx - 1) : undefined}
+              onNext={() => go(idx + 1)}
+              last={idx === steps.length - 1}
             />
           ) : (
             <div className="mm-interview__card mm-interview__card--done">
@@ -176,21 +225,24 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
                 {doneText || "Done. Copy these lines onto the form."}
               </h4>
               <ol className="mm-interview__answers">
-                {shown.map((a, k) => {
-                  const v = st.values[varName(a.name)] ?? "";
-                  return (
-                    <li key={varName(a.name)}>
-                      <span>{text(a.question)}</span>
-                      <button type="button" className="mm-linkbtn" onClick={() => go(k)} aria-label={`Change your answer to: ${text(a.question)}`}>
-                        {shownValue(a, v)}
-                      </button>
-                    </li>
-                  );
-                })}
+                {steps.flatMap((x, k) => [
+                  ...(x.group && !single(x) ? [<li key={`${x.key}-h`} className="mm-interview__answers-step">{x.group}</li>] : []),
+                  ...x.asks.map((a) => {
+                    const v = st.values[varName(a.name)] ?? "";
+                    return (
+                      <li key={varName(a.name)}>
+                        <span>{text(a.question)}</span>
+                        <button type="button" className="mm-linkbtn" onClick={() => go(k)} aria-label={`Change your answer to: ${text(a.question)}`}>
+                          {shownValue(a, v)}
+                        </button>
+                      </li>
+                    );
+                  }),
+                ])}
               </ol>
               <div className="mm-row">
                 <CopyButton text={shown.map((a) => `${text(a.question)} ${shownValue(a, st.values[varName(a.name)] ?? "")}`).join("\n")} label="Copy answers" />
-                <button type="button" className="mm-btn" onClick={() => go(Math.max(0, shown.length - 1))}>
+                <button type="button" className="mm-btn" onClick={() => go(Math.max(0, steps.length - 1))}>
                   <Icon name="left" />
                   Back
                 </button>
@@ -234,6 +286,7 @@ function AskCard({
   a,
   n,
   value,
+  printed,
   headRef,
   onAnswer,
   onBack,
@@ -243,6 +296,7 @@ function AskCard({
   a: AskP;
   n: number;
   value: string;
+  printed?: string;
   headRef: React.RefObject<HTMLHeadingElement | null>;
   onAnswer: (v: string, advance: boolean) => void;
   onBack?: () => void;
@@ -265,6 +319,7 @@ function AskCard({
       <h4 ref={headRef} tabIndex={-1} className="mm-interview__q" id={`${id}-q`}>
         {text(a.question)}
       </h4>
+      {printed ? <p className="mm-interview__printed">On the form: “{printed}”</p> : null}
       {text(a.help) ? <p className="mm-interview__help">{text(a.help)}</p> : null}
       {kind === "yesno" ? (
         <div className="mm-interview__opts mm-interview__opts--two" role="group" aria-labelledby={`${id}-q`}>
@@ -300,6 +355,7 @@ function AskCard({
                 inputMode="decimal"
                 min={0}
                 value={draft}
+                placeholder={text(a.example) || undefined}
                 aria-labelledby={`${id}-q`}
                 autoFocus={false}
                 onChange={(e) => {
@@ -309,14 +365,26 @@ function AskCard({
               />
               {unit && !lead ? <span className="mm-affix__unit">{unit}</span> : null}
             </span>
+          ) : kind === "date" ? (
+            <DateInput
+              id={id}
+              className="mm-interview__date"
+              value={draft}
+              labelledBy={`${id}-q`}
+              onChange={(v) => {
+                setDraft(v);
+                onAnswer(v, false);
+              }}
+            />
           ) : (
             <input
               id={id}
-              className={`mm-input mm-interview__text${kind === "date" ? " mm-interview__text--date" : ""}`}
-              type={kind === "date" ? "date" : "text"}
+              className="mm-input mm-interview__text"
+              type="text"
               autoComplete="off"
               spellCheck={false}
               value={draft}
+              placeholder={text(a.example) ? `e.g. ${text(a.example)}` : undefined}
               aria-labelledby={`${id}-q`}
               onChange={(e) => {
                 setDraft(e.target.value);
@@ -347,6 +415,144 @@ function AskCard({
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A step of several questions the form prints together ("Who are the two parties?": the provider's
+ * name, the customer's name), answered on one card: each box with its plain question, the label the
+ * form prints for it, an example, and its page. Nothing moves on by itself; Next does.
+ */
+function StepCard({
+  step,
+  n,
+  values,
+  printedOf,
+  headRef,
+  onAnswer,
+  onBack,
+  onNext,
+  last,
+}: {
+  step: StepT;
+  n: number;
+  values: Record<string, string>;
+  printedOf: (a: AskP) => string;
+  headRef: React.RefObject<HTMLHeadingElement | null>;
+  onAnswer: (a: AskP, v: string) => void;
+  onBack?: () => void;
+  onNext: () => void;
+  last: boolean;
+}) {
+  const id = useId();
+  const { matcher } = useDoc();
+  const any = step.asks.some((a) => (values[varName(a.name)] ?? "") !== "");
+  // the step's pages, for one quiet line under the question
+  const help = [...new Set(step.asks.map((a) => text(a.help)).filter(Boolean))];
+  const weak = step.asks.every((a) => text(a.quote) && matcher.match(numOr(a.page), text(a.quote)).status === "not-found");
+  return (
+    <form
+      className={`mm-interview__card mm-interview__card--step${weak ? " is-unverified" : ""}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onNext();
+      }}
+    >
+      <div className="mm-interview__num" aria-hidden="true">
+        {n}
+      </div>
+      <h4 ref={headRef} tabIndex={-1} className="mm-interview__q" id={`${id}-q`}>
+        {step.group}
+      </h4>
+      {help.length === 1 ? <p className="mm-interview__help">{help[0]}</p> : null}
+      <div className="mm-interview__fields">
+        {step.asks.map((a) => (
+          <StepField key={varName(a.name)} a={a} value={values[varName(a.name)] ?? ""} printed={printedOf(a)} ownHelp={help.length > 1} onAnswer={(v) => onAnswer(a, v)} />
+        ))}
+      </div>
+      <div className="mm-interview__foot">
+        {onBack ? (
+          <button type="button" className="mm-btn mm-btn--quiet" onClick={onBack}>
+            <Icon name="left" />
+            Back
+          </button>
+        ) : (
+          <span />
+        )}
+        <button type="submit" className="mm-btn mm-btn--primary mm-btn--lg">
+          {any ? (last ? "See my form" : "Next") : "Skip"}
+          <Icon name="right" />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function StepField({ a, value, printed, ownHelp, onAnswer }: { a: AskP; value: string; printed: string; ownHelp: boolean; onAnswer: (v: string) => void }) {
+  const id = useId();
+  const kind = kindOf(a);
+  const quote = text(a.quote);
+  const { weak } = useCite(quote ? a.page : undefined, quote, false);
+  const unit = text(a.unit);
+  const lead = unitLeads(unit);
+  const opts = strings(a.options);
+  const example = text(a.example);
+  return (
+    <div className={`mm-interview__field${weak ? " is-unverified" : ""}`} role={kind === "yesno" || kind === "select" ? "group" : undefined} aria-labelledby={`${id}-l`}>
+      <div className="mm-interview__field-head">
+        <label className="mm-interview__field-label" id={`${id}-l`} htmlFor={kind === "yesno" || kind === "select" ? undefined : id}>
+          {text(a.question)}
+        </label>
+        {quote ? <Cite page={a.page} quote={quote} register={false} /> : null}
+      </div>
+      {printed ? <span className="mm-interview__printed">On the form: “{printed}”</span> : null}
+      {ownHelp && text(a.help) ? <span className="mm-interview__help">{text(a.help)}</span> : null}
+      {kind === "yesno" ? (
+        <div className="mm-interview__opts mm-interview__opts--two mm-interview__opts--sm">
+          {["yes", "no"].map((o) => (
+            <button key={o} type="button" className="mm-interview__opt" aria-pressed={value === o} onClick={() => onAnswer(value === o ? "" : o)}>
+              {o === "yes" ? "Yes" : "No"}
+            </button>
+          ))}
+        </div>
+      ) : kind === "select" ? (
+        <div className="mm-interview__opts mm-interview__opts--sm">
+          {opts.map((o) => (
+            <button key={o} type="button" className="mm-interview__opt" aria-pressed={value === o} onClick={() => onAnswer(value === o ? "" : o)}>
+              {o}
+            </button>
+          ))}
+        </div>
+      ) : kind === "date" ? (
+        <DateInput id={id} value={value} labelledBy={`${id}-l`} onChange={onAnswer} />
+      ) : kind === "number" ? (
+        <span className={`mm-affix mm-interview__field-num${unit && !lead ? " mm-affix--unit" : ""}`}>
+          {lead ? <span className="mm-affix__lead">{unit}</span> : null}
+          <input
+            id={id}
+            className={`mm-input mm-input--num${lead ? "" : " mm-input--plain"}`}
+            type="number"
+            inputMode="decimal"
+            min={0}
+            value={value}
+            placeholder={example || undefined}
+            onChange={(e) => onAnswer(e.target.value)}
+          />
+          {unit && !lead ? <span className="mm-affix__unit">{unit}</span> : null}
+        </span>
+      ) : (
+        <input
+          id={id}
+          className="mm-input mm-interview__text"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          placeholder={example ? `e.g. ${example}` : undefined}
+          onChange={(e) => onAnswer(e.target.value)}
+        />
+      )}
     </div>
   );
 }
