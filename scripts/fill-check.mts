@@ -3,11 +3,12 @@
 //   fields <file.pdf>                                   the form's fields as the app reads them
 //   fill <file.pdf> <prebuilt.json> <answers.json> <out.pdf>   answer the program's Interview, place its lines, save
 //   values <file.pdf>                                   every field that has a value (e.g. a downloaded PDF)
+//   text <file.pdf>                                     each page's text as the app reads it (running headers and footers out)
 import fs from "node:fs";
 import * as m from "pdfjs-dist/legacy/build/pdf.mjs";
 import { readFormFields } from "../src/lib/form-fields";
 import { leftForYou, placeLines, type FillLine } from "../src/lib/fill";
-import { readPage, type PageInfo } from "../src/lib/pdf";
+import { readPage, stripRunning, type PageInfo } from "../src/lib/pdf";
 import { createMatcher } from "../src/lib/verify";
 import { tryEvaluate, type Value } from "../src/lib/expr";
 
@@ -21,6 +22,7 @@ async function read(f: string) {
     const r = await readPage(m, await pdf.getPage(n));
     pages.push({ n, ...r, thumb: null, scanned: false });
   }
+  stripRunning(pages);
   return { pdf, pages, fields: await readFormFields(pdf, pages) };
 }
 
@@ -74,4 +76,7 @@ if (cmd === "fields") {
   for (const [name, ws] of Object.entries(fo))
     for (const w of ws as { type?: string; value?: unknown; exportValues?: string }[])
       if (w.type && w.value && w.value !== "Off") console.log(`${name}: ${JSON.stringify(w.value)}`);
-} else console.log("usage: fields|fill|values <file.pdf> …");
+} else if (cmd === "text") {
+  const { pages } = await read(file);
+  for (const p of pages) console.log(`[[p${p.n}]]\n${p.text}\n`);
+} else console.log("usage: fields|fill|values|text <file.pdf> …");

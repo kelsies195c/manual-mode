@@ -83,6 +83,7 @@ export async function ingestPdf(
     page.cleanup();
     onProgress?.(n, pdf.numPages, info);
   }
+  stripRunning(pages);
   // A fillable form's fields, so its app can hand back the filled PDF (none for most documents).
   const fields = await readFormFields(pdf, pages).catch(() => []);
   const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0), fields };
@@ -116,6 +117,62 @@ export async function readPage(m: Pick<PdfJs, "Util">, page: PdfPage): Promise<{
   }
   // Item offsets point into this text, so it is only trimmed at the end.
   return { text: text.trimEnd(), items, width: vp.width, height: vp.height };
+}
+
+/** Top and bottom bands of a page where running headers and footers sit (fraction of its height). */
+const BAND = 0.09;
+const runKey = (s: string) => s.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
+
+/**
+ * Takes running headers and footers out of the page text, in place: a text item in the top or bottom
+ * band of its page whose words (numbers aside: "Page 3", "last updated 2021-09-14") come back in that
+ * band on at least 3 pages and 40% of the document ("Form W-4 (2026) Page 2", "TE13 Witness
+ * statement … (10.26)", a GOV.UK print header). A quote never starts with them, and the model doesn't
+ * read them as part of the page. Item offsets are moved to the new text. Pure, so scripts use it too.
+ */
+export function stripRunning<P extends { text: string; items: TextItemBox[]; height: number }>(pages: P[]): P[] {
+  if (pages.length < 3) return pages;
+  const inBand = (p: P, it: TextItemBox) => it.y + it.h / 2 < p.height * BAND || it.y + it.h / 2 > p.height * (1 - BAND);
+  const seen = new Map<string, number>();
+  for (const p of pages) {
+    const keys = new Set(p.items.filter((it) => inBand(p, it)).map((it) => runKey(p.text.slice(it.a, it.b))).filter((k) => /[a-z#]/.test(k)));
+    for (const k of keys) seen.set(k, (seen.get(k) ?? 0) + 1);
+  }
+  const min = Math.max(3, Math.ceil(pages.length * 0.4));
+  const running = new Set([...seen].filter(([, n]) => n >= min).map(([k]) => k));
+  if (!running.size) return pages;
+  for (const p of pages) {
+    const cuts = p.items.filter((it) => inBand(p, it) && running.has(runKey(p.text.slice(it.a, it.b))));
+    if (!cuts.length) continue;
+    // each cut runs to the next item (its separator goes with it)
+    const starts = p.items.map((it) => it.a).sort((x, y) => x - y);
+    const drop = new Uint8Array(p.text.length + 1);
+    for (const it of cuts) {
+      const next = starts.find((s) => s >= it.b) ?? p.text.length;
+      drop.fill(1, it.a, next);
+    }
+    const map = new Int32Array(p.text.length + 1);
+    let out = "";
+    for (let i = 0; i < p.text.length; i++) {
+      map[i] = out.length;
+      if (drop[i]) {
+        // two words that the cut would glue together stay apart
+        if (!drop[i + 1] && i + 1 < p.text.length && out && !/\s$/.test(out) && !/^\s/.test(p.text[i + 1])) out += "\n";
+        continue;
+      }
+      out += p.text[i];
+    }
+    map[p.text.length] = out.length;
+    const cut = new Set(cuts);
+    p.items = p.items.filter((it) => !cut.has(it)).map((it) => ({ ...it, a: map[it.a], b: map[it.b] }));
+    p.text = out.replace(/^\s+/, (s) => {
+      // leading blank lines: shift the offsets with them
+      const n = s.length;
+      p.items = p.items.map((it) => ({ ...it, a: it.a - n, b: it.b - n }));
+      return "";
+    }).trimEnd();
+  }
+  return pages;
 }
 
 async function renderToDataUrl(page: PdfPage, width: number) {
