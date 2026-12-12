@@ -72,7 +72,10 @@ export async function POST(req: Request) {
   const linesNote = lines.length ? ` The form prints these lines to fill (one Outcome each): ${lines.map((l) => (l.box ? `${l.label} (a box to check: "${l.text}")` : l.label)).join(", ")}; label = "<line label as printed>: <the line's 2-4 word name>".` : "";
   // Pages are the [[pN]] markers: a rule or section number is never a page.
   const pagesNote = ` The document has ${doc.pages.length} pages ([[p1]] to [[p${doc.pages.length}]]): every page argument is the N of the [[pN]] marker the quoted words sit under, never a rule, section or line number.`;
-  const task = current ? editTask(current, request) : `Build the app for this document.${pagesNote}${linesNote}${request ? ` The user wants: ${request}` : ""}`;
+  // A long field list (a contract's cover page: every option, limit and certification is a field) tempts one question per field.
+  const nFields = doc.fields?.length ?? 0;
+  const fieldsNote = nFields > 40 ? ` The FILLABLE FIELDS list has ${nFields} fields, most of them options: the Interview asks at most 30 of them, in 6-15 steps of boxes printed together (each step a plain question, its Asks sharing it as group); name the Asks by what they ask (provider, customer, startDate), never a1, a2, …; leave out the options a deal only sometimes has (use limits, insurance, certifications, publicity).` : "";
+  const task = current ? editTask(current, request) : `Build the app for this document.${pagesNote}${linesNote}${fieldsNote}${request ? ` The user wants: ${request}` : ""}`;
   const retryNote = retry ? `\n\n(Your previous reply could not be used: ${retry}. Write it again, following the rules, and keep every statement short.)` : "";
 
   const abort = new AbortController();
@@ -106,11 +109,24 @@ export async function POST(req: Request) {
       // what the server is doing after the reply (never part of the program; the client strips these lines)
       const phase = (step: "checking" | "adding" | "finishing", n?: number) => controller.enqueue(encoder.encode(`\n#manual-mode-phase ${step}${n != null ? ` ${n}` : ""}\n`));
       const fixer = current ? null : new QuoteFixer(doc);
-      const main = forwarder({ base: current, request, edit: !!current, fixer, emit });
+      let main = forwarder({ base: current, request, edit: !!current, fixer, emit });
       try {
-        const r1 = await consume(stream, callAbort, (reply) => main.forward(reply, false));
+        let r1 = await consume(stream, callAbort, (reply) => main.forward(reply, false));
         // A finished reply is sent whole; a cut-off one only up to its last finished statement.
         main.forward(r1.reply, r1.why === "stop");
+        // A new form app whose Interview started counting questions (a1, a2, … a40: one per field of a long
+        // field list) is written again once, told why; the follow-up could only write the same list again.
+        if (!current && r1.why === "runaway" && COUNTING_INTERVIEW.test(extractProgram(r1.reply)) && TOTAL_MS - (Date.now() - t0) > 90_000 && !abort.signal.aborted) {
+          console.log(`[manual-mode] build call #${n}: the Interview listed one question per field; written again`);
+          nextCall();
+          const again = new AbortController();
+          abort.signal.addEventListener("abort", () => again.abort());
+          const note = `\n\n(Your previous reply listed one Ask per field in the Interview (a1, a2, … a40 and on) and was stopped. Write it again: plan the Interview as 6-15 steps of boxes printed together, each a plain question; write each step's Asks first (at most 30 in all, named by what they ask: provider, customer, startDate, fee), then their Outcomes, then the Interview statement listing exactly those names. Leave out the optional boxes and checkboxes (limits, insurance, certifications, publicity).)`;
+          const s2 = await open(system, `${head}${task}${retryNote}${note}`, 9000, again.signal);
+          main = forwarder({ base: current, request, edit: false, fixer, emit });
+          r1 = await consume(s2, again, (reply) => main.forward(reply, false));
+          main.forward(r1.reply, r1.why === "stop");
+        }
         const hasRoot = sent.some((st) => /^\s*root\s*=\s*ManualApp\(/.test(st));
         if (current ? r1.why !== "stop" && r1.why !== "length" : !hasRoot) {
           // nothing usable yet (or a broken edit): the client retries once
@@ -120,6 +136,12 @@ export async function POST(req: Request) {
         }
         const { plan } = splitPlan(extractProgram(r1.reply));
         if (plan.length) console.log(`[manual-mode] build call #${n} plan: ${plan.join(" / ")}`);
+        // development: MM_DUMP_REPLY=<dir> keeps the raw reply of a build that stopped early, to see why
+        if (r1.why !== "stop" && process.env.MM_DUMP_REPLY && process.env.NODE_ENV !== "production") {
+          const fs = await import("node:fs");
+          fs.mkdirSync(process.env.MM_DUMP_REPLY, { recursive: true });
+          fs.writeFileSync(`${process.env.MM_DUMP_REPLY}/reply-${Date.now()}-${r1.why}.txt`, r1.reply);
+        }
         if (r1.why !== "stop") console.log(`[manual-mode] build call #${n} stopped early (${r1.why}${r1.finish ? `, finish ${r1.finish}` : ""}) after ${Date.now() - t0} ms, ${statementNames(sent.join("\n")).length} statements kept`);
 
         // New app: what the document lists but the app doesn't have yet, added by one follow-up call.
@@ -270,7 +292,12 @@ async function consume(stream: AsyncIterable<ChatCompletionChunk>, abort: AbortC
  * of 80+ names or a statement over 4,000 characters is never right, so stop there instead of waiting
  * for garbage; what was finished is kept and the rest is written by the follow-up.
  */
+/** An Interview statement whose question list counts on past 36 names (a1, a2, … a37): the prompt asks for at most 30. */
+const COUNTING_INTERVIEW = /=\s*Interview\(\s*"(?:[^"\\]|\\.)*"\s*,\s*\[(?:\s*[A-Za-z_]+\d+\s*,){36}/;
+
 function isRunaway(reply: string): boolean {
+  // an Interview listing a question per field: stopped at 37 names (it would run to the token limit)
+  if (COUNTING_INTERVIEW.test(reply.slice(Math.max(0, reply.lastIndexOf("= Interview(") - 40)))) return true;
   const open = reply.lastIndexOf("[");
   if (open >= 0 && reply.indexOf("]", open) < 0 && /^\[\s*(?:[A-Za-z_]\w*\s*,\s*){80}/.test(reply.slice(open))) return true;
   const program = extractProgram(reply);
