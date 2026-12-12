@@ -401,6 +401,7 @@
    The filled PDF prints on its own (html.mm-printing-doc): only its pages. */
 
 #mm-printout { display: none; }
+.mm-filled__printimg { display: none; }
 
 @media print {
   @page { margin: 12mm; }
@@ -415,6 +416,16 @@
   .mm-chip { box-shadow: none !important; border: 1px solid #999 !important; background: #fff !important; color: #000 !important; }
   .mm-filled__mark { display: none; }
   a { color: inherit; text-decoration: none; }
+  /* one column: the answers, then the lines, never two narrow columns */
+  .mm-interview__grid, .mm-form__grid, .mm-compare--live { display: block !important; }
+  .mm-interview__main, .mm-interview__lines { width: auto !important; max-width: none !important; position: static !important; margin-top: var(--mm-space-4); }
+  /* words break between words only ("Testperson", not "Testperso / n") */
+  .mm-interview__val, .mm-interview__val--text, .mm-interview__line-label, .mm-filled__minevalue, .mm-interview__answers * { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
+  /* the filled page as a picture (a canvas can print blank), whole, not the band shown on screen */
+  .mm-filled__page canvas { display: none !important; }
+  .mm-filled__printimg { display: block !important; width: 100%; height: auto; border: 1px solid #999; }
+  .mm-filled__sheet { height: auto !important; overflow: visible !important; background: none !important; }
+  .mm-filled__page { position: static !important; transform: none !important; }
 
   html.mm-printing-doc body > * { display: none !important; }
   html.mm-printing-doc body > #mm-printout { display: block !important; }

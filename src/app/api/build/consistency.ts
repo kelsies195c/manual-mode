@@ -203,6 +203,114 @@ export function ruleFault(question: string, answer: string, quote: string): stri
   return missing.length ? `its quote doesn't print the answer's ${missing.join(", ")}` : null;
 }
 
+const plainWords = (t: string) => t.toLowerCase().replace(/\bauto-(\w+)/g, "automatically $1").replace(/n['’]t\b/g, " not").replace(/\bcannot\b/g, "can not");
+
+/** What a sentence claims with a modal verb: "does not auto-renew", "may not use" -> no; "may use" -> yes. Verb stem -> yes/no. */
+function modalClaims(t: string): Map<string, Set<boolean>> {
+  const out = new Map<string, Set<boolean>>();
+  const re = /\b(?:will|shall|may|must|can|could|does|do|did|is|are|would|should|might)\s+(not\s+|never\s+)?(?:(?:automatically|only|also|then|still|be|be\s+able\s+to)\s+)*([a-z]{3,})/g;
+  for (const m of plainWords(t).matchAll(re)) {
+    if (/^(the|any|its|this|that|such|all|each|both|either|have|been|being|not|never|than|there|more|less|made|done)$/.test(m[2])) continue;
+    const k = stem(m[2]);
+    out.set(k, (out.get(k) ?? new Set()).add(!m[1]));
+  }
+  return out;
+}
+
+/** How a text uses a verb, wherever it is ("… and automatically renew for …"): yes, unless "not", "never" or "no" is just before it. */
+function saysOf(t: string, v: string): Set<boolean> {
+  const words = plainWords(t).match(/[a-z]+/g) ?? [];
+  const out = new Set<boolean>();
+  words.forEach((w, i) => {
+    if (stem(w) === v) out.add(!words.slice(Math.max(0, i - 3), i).some((x) => /^(not|never|no|nor|without)$/.test(x)));
+  });
+  return out;
+}
+
+/** The answer says the opposite of its quote: "does not auto-renew" against "… automatically renew …", "may use" against "may not use". */
+export function polarityFault(answer: string, quote: string): string | null {
+  for (const [v, said] of modalClaims(answer)) {
+    const there = saysOf(quote, v);
+    if (said.size !== 1 || there.size !== 1) continue;
+    const yes = [...said][0];
+    if (yes !== [...there][0]) return `its answer says the opposite of its quote (the answer: "${yes ? "" : "not "}${v}…", the quote: "${yes ? "not " : ""}${v}…")`;
+  }
+  return null;
+}
+
+/**
+ * Why a rule can't be shown as what the document says, whatever its words: its quote is a label or
+ * heading, not a sentence ("Non-Renewal Notice Date"); its quote is an option the form offers to tick
+ * (a cover page's checkbox), which is a choice, not a term; its answer states such an option as a term;
+ * its answer says the opposite of its quote; or its answer still has a blank of the form in it ("[days]").
+ */
+export function ruleShapeFault(answer: string, quote: string, quotePage: number | null, options: { label: string; page: number }[], inOption = false): string | null {
+  const q = quote.replace(/\s+/g, " ").trim();
+  const n = q.split(" ").length;
+  if (n < 5 || (n < 8 && !/[.!?]["”’)]*$/.test(q))) return `its quote "${q}" is a label or a heading, not a sentence of the document`;
+  // the words of a box to tick, printed on the quote's page, are in the quote (or the quote is printed inside one): it quotes the option
+  const opt = options.find((o) => o.page === quotePage && stems(o.label).size >= 3 && coverage(o.label, q) >= 0.75);
+  if (opt || inOption) return `its quote is ${opt ? `an option the form offers to tick ("${opt.label.slice(0, 60)}")` : "printed in an option the form offers to tick"}, not a term`;
+  // an answer that says what a box to tick says, unless its quote says it too elsewhere in the document (the terms)
+  const stated = options.find((o) => stems(o.label).size >= 6 && coverage(o.label, answer) >= 0.75 && (coverage(o.label, q) < 0.5 || o.page === quotePage));
+  if (stated) return `its answer states an option the form only offers to tick ("${stated.label.slice(0, 60)}") as a term`;
+  const pol = polarityFault(answer, q);
+  if (pol) return pol;
+  const blank = answer.match(/\[[^\]]{1,40}\]/);
+  if (blank) return `its answer has a blank of the form in it ("${blank[0]}")`;
+  return null;
+}
+
+/**
+ * Is a quote printed inside an option the form offers to tick? Its start lies in the text of a box's
+ * label on that page: the label as printed, or, for a label the field list shortens ("…", 100
+ * characters), up to the next option on the page (at most 600 characters on).
+ */
+function inOptionText(ctx: Ctx, page: number | null, quote: string, options: { label: string; page: number }[]): boolean {
+  if (page == null) return false;
+  const m = ctx.matcher.match(page, quote);
+  if (m.status !== "verified" && m.status !== "moved") return false;
+  const at = m.parts?.length ? m.parts[0][0] : m.start;
+  const spans = options
+    .filter((o) => o.page === m.page && o.label.split(/\s+/).length >= 4)
+    .map((o) => {
+      const head = o.label.replace(/…$/, "").split(/\s+/).slice(0, 10).join(" ");
+      const h = ctx.matcher.match(m.page, head);
+      const full = ctx.matcher.match(m.page, o.label.replace(/…$/, ""));
+      return h.status === "verified" ? { start: h.start, end: full.status === "verified" ? full.end : h.end, cut: o.label.endsWith("…") || o.label.length >= 100 } : null;
+    })
+    .filter((x): x is { start: number; end: number; cut: boolean } => !!x)
+    .sort((a, b) => a.start - b.start);
+  return spans.some((x, i) => {
+    const end = x.cut ? Math.min(spans[i + 1]?.start ?? Infinity, x.start + 600) : x.end;
+    return at >= x.start && at < end;
+  });
+}
+
+/** A sentence said twice, or once inside a longer one, is kept once ("A. During …, A." -> "During …, A."). */
+export function onceEach(text: string): string {
+  const parts = text.match(/[^.!?]+(?:[.!?]+["”’)]*|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? [];
+  if (parts.length < 2) return text;
+  const flat = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const kept = parts.filter((x, i) => !parts.some((y, j) => j !== i && flat(y).includes(flat(x)) && (flat(y) !== flat(x) || j < i)));
+  return kept.length < parts.length ? kept.join(" ") : text;
+}
+
+/** The sentence of the document (outside the pages' boxes to tick) that speaks most about a question: a hint for writing a rule again. */
+function closestSentence(ctx: Ctx, question: string, options: { label: string; page: number }[]): { page: number; text: string } | null {
+  let best: { page: number; text: string; score: number } | null = null;
+  for (const [page, text] of ctx.pages) {
+    for (const { s } of sentences(text)) {
+      const w = s.split(/\s+/).length;
+      if (w < 8 || w > 90) continue;
+      if (options.some((o) => o.page === page && stems(o.label).size >= 3 && coverage(o.label, s) >= 0.75)) continue;
+      const score = coverage(question, s);
+      if (score > (best?.score ?? 0.34)) best = { page, text: s, score };
+    }
+  }
+  return best ? { page: best.page, text: best.text } : null;
+}
+
 /** The page's sentences, lines joined (a sentence often runs over several lines). */
 function sentences(text: string): { s: string; from: number }[] {
   const out: { s: string; from: number }[] = [];
@@ -419,7 +527,8 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
     fail(item, owner, why, `Write ${item} again with its answer taken from the document's words on page ${where.page}: the quote is the sentence that states the answer (copied exactly), the answer is one of the choices and says what that sentence says, and the wrong choices are things the sentence does not say${/picture/.test(why) ? "; ask about what the document's words say, never about what a picture looks like" : ""}`);
   }
 
-  // Rules.
+  // Rules. The options a form offers to tick (checkbox and radio labels) are choices, never terms.
+  const options = (doc.fields ?? []).filter((f) => f.type === "checkbox" || f.type === "radio").map((f) => ({ label: f.label.replace(/\s+/g, " ").trim(), page: f.page })).filter((o) => o.label);
   for (const { owner, item } of p.listed("RuleLookup", "rules")) {
     if (p.types.get(item) !== "Rule") continue;
     const question = p.str(item, "question") ?? "";
@@ -441,6 +550,27 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
         fixed(item, `asked by a picture description (${look.join(", ")}); asked by its printed caption instead`);
       } else fail(item, owner, `it describes a picture the document doesn't describe (${look.join(", ")})`, "Ask it by the caption printed under the sign, copied exactly");
       continue;
+    }
+    // a label for a quote, a box to tick stated as a term, or an answer that says the opposite: written again
+    const shape = ruleShapeFault(answer, quote, where.page, options, inOptionText(ctx, where.page, quote, options));
+    if (shape) {
+      const near = opts.final || opts.dry ? null : closestSentence(ctx, question, options);
+      fail(
+        item,
+        owner,
+        shape,
+        `Write ${item} again from the sentence of the terms that answers its question: quote = that whole sentence copied exactly (8+ words; never a heading, a label or an option the form offers to tick), answer = what that sentence says, with the same yes or no (renews / does not renew, may / must not), and no blank like [days]; if that sentence answers a slightly different question, ask that question instead (the question the sentence answers, in a reader's words)${near ? `. The closest sentence on that topic is on page ${near.page}: "${near.text.slice(0, 300)}"` : ""}`,
+      );
+      continue;
+    }
+    // the same sentence said twice in an answer or a quote is said once
+    if (!opts.dry) {
+      const a1 = onceEach(answer);
+      const q1 = onceEach(quote);
+      if (a1 !== answer || q1 !== quote) {
+        p.set(item, { answer: lit(a1), ...(q1 !== quote && ctx.matcher.match(p.num(item, "page"), q1).status !== "not-found" ? { quote: lit(q1) } : {}) });
+        fixed(item, "a sentence said twice, kept once");
+      }
     }
     // an answer copied from the passage the quote starts: its numbers may be in the sentences after it
     const passage = `${quote} ${(ctx.pages.get(where.page) ?? "").slice(Math.max(0, where.end), Math.max(0, where.end) + 1500)}`;
@@ -529,10 +659,16 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
   // less ...:", "Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs."): asked as a question, and
   // the lines they govern are filled only when they hold. A condition asked only in some case (the
   // only-one-form rule, asked when there is more than one job) holds in the other cases.
+  // A question the model wrote and a line or another question uses, but left out of the interview's
+  // list (the line would never get a value): listed, after the question written before it.
+  if (!opts.dry) neededAsks(p, fixed);
   if (!opts.dry) conditionAsks(p, doc, fixed);
   // A case in which the form says to fill only some steps ("To claim exemption … check the box …
   // Then, complete Steps 1(a), 1(b), and 5. Do not complete any other steps."): asked first, and in
   // that case every other step's question is skipped and its line left blank.
+  // A choice the form prints as one field with a box per option (the W-4's filing status) that no
+  // question asks: asked where the form prints it (before the exempt rule, which may skip it).
+  if (!opts.dry) askedChoices(p, doc, fixed);
   if (!opts.dry) onlyStepsRule(p, doc, fixed);
   // A box that is one option of a choice ("tick only one option": grounds A–D) is ticked by that choice;
   // a separate yes/no line for the same box could tick a second option.
@@ -551,6 +687,11 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
         p.set(a, { question: lit(asked) });
         fixed(a, `asked as a question: "${asked.slice(0, 60)}"`);
       }
+
+  // A due date's count must be what its words say: "within 21 days of …" adds days, "by the date
+  // shown on the order" adds none (the date the person copies IS the due date).
+  if (!opts.dry) deadlineFrom(p, fixed);
+    deadlineWording(p, ctx, opts.dry ? (item, why) => res.problems.push(`${item}: ${why}`) : (item, why) => fail(item, "its tab", why, "Write it again from the sentence that sets the limit"), opts.dry ? null : fixed);
 
   // Steps: a detail box printed beside a step's boxes joins that step; every step asks in plain words
   if (!opts.dry) fragmentChoices(p, fixed);
@@ -689,6 +830,133 @@ function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: str
   }
 }
 
+function neededAsks(p: Prog, fixed: (item: string, what: string) => void) {
+  const ivs = [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n);
+  const listed = new Set(ivs.flatMap((n) => p.list(n, "questions")));
+  const defined = [...p.types.keys()];
+  const unlisted = [...p.types].filter(([n, t]) => t === "Ask" && !listed.has(n)).map(([n]) => n);
+  for (const iv of ivs) {
+    const order = p.list(iv, "questions");
+    const uses = [...p.list(iv, "results").flatMap((o) => [p.str(o, "formula"), p.str(o, "showIf")]), ...order.map((a) => p.str(a, "showIf"))].join(" ");
+    const added: string[] = [];
+    const names = new Set([...listed].map((a) => p.str(a, "name") ?? a));
+    for (const a of unlisted) {
+      // its value comes another way: a listed question of the same name, or the choice it repeats
+      // (a "Respondent" yes/no shown when "Who is signing?" is "Respondent")
+      const m = (p.str(a, "showIf") ?? "").trim().match(/^\w+\s*==\s*"([^"]*)"$/);
+      const q = (p.str(a, "question") ?? "").replace(/[?.:\s]+$/, "").trim().toLowerCase();
+      if (names.has(p.str(a, "name") ?? a) || (m && m[1].replace(/[?.:\s]+$/, "").trim().toLowerCase() === q)) continue;
+      if (listed.has(a) || !new RegExp(`\\b(${[p.str(a, "name") ?? a, a].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`).test(uses)) continue;
+      let at = -1;
+      order.forEach((e, j) => {
+        if (defined.indexOf(e) < defined.indexOf(a)) at = j;
+      });
+      order.splice(at + 1, 0, a);
+      listed.add(a);
+      names.add(p.str(a, "name") ?? a);
+      added.push(a);
+    }
+    if (!added.length) continue;
+    p.set(iv, { questions: `[${order.join(", ")}]` });
+    fixed(iv, `${added.length} question(s) its lines use were left out of its list: ${added.join(", ")}; asked`);
+  }
+}
+
+/** The case's own box (the W-4's "Exempt from withholding"), when no line ticks it: the tick box printed
+ * with the sentence the question quotes, ticked by the answer. */
+function caseBox(p: Prog, doc: DocPayload, iv: string, trigger: string, aim: string | undefined, fixed: (item: string, what: string) => void) {
+  const name = p.str(trigger, "name") ?? trigger;
+  const ref = new RegExp(`\\b(${[name, trigger].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
+  const outs = p.list(iv, "results");
+  if (outs.some((o) => ref.test(p.str(o, "formula") ?? ""))) return;
+  const page = p.num(trigger, "page");
+  const text = flatText(doc.pages.find((x) => x.n === page)?.text ?? "");
+  const at = text.indexOf(flatText(p.str(trigger, "quote") ?? "").slice(0, 40));
+  if (!page || at < 0) return;
+  const used = new Set([...p.types].filter(([, t]) => t === "Outcome").map(([n]) => p.str(n, "field")));
+  const box = (doc.fields ?? [])
+    .filter((f) => f.page === page && /check|radio/i.test(f.type) && !used.has(f.key))
+    .map((f) => ({ f, pos: text.indexOf(flatText(f.label.replace(/^…/, "")).slice(0, 30)) }))
+    .filter((x) => x.pos >= at && x.pos - at < 300)
+    .sort((x, y) => x.pos - y.pos)[0]?.f;
+  if (!box) return;
+  let id = `${trigger}_box`;
+  while (p.types.has(id)) id += "_";
+  const label = aim ? aim[0].toUpperCase() + aim.slice(1) : (p.str(trigger, "question") ?? box.label);
+  p.put(id, `${id} = Outcome(${lit(label)}, ${lit(name)}, ${page}, ${lit(p.str(trigger, "quote") ?? "")}, null, null, ${lit(box.key)})`);
+  p.set(iv, { results: `[${[...outs, id].join(", ")}]` });
+  fixed(id, `the box ${box.key} printed with ${trigger}'s sentence is ticked by its answer`);
+}
+
+/** "1(c)" -> 103, "3" -> 300: steps in the order the form prints them. */
+const stepRank = (s: string | null) => {
+  const m = s?.match(/(\d+)(?:\(([a-z])\))?/);
+  return m ? Number(m[1]) * 100 + (m[2] ? m[2].charCodeAt(0) - 96 : 0) : Infinity;
+};
+
+/** The step a text is printed in on its page: the last "Step N" line above it, and the "(c)" it starts with ("1(c)"). */
+function printedStep(doc: DocPayload, page: number | null, said: string): string | null {
+  const want = flatText(said).slice(0, 25);
+  if (want.length < 8) return null;
+  // no page given: the first page that prints it
+  const lines = (doc.pages.find((x) => (page ? x.n === page : flatText(x.text).includes(want)))?.text ?? "").split("\n");
+  const at = lines.findIndex((l) => flatText(l).includes(want));
+  if (at < 0) return null;
+  for (let i = at; i >= 0; i--) {
+    const m = lines[i].match(/^\s*Step\s+(\d+)\b/i);
+    if (!m) continue;
+    const sub = lines[at].match(/^\s*\(([a-z])\)\s/)?.[1];
+    return `${m[1]}${sub ? `(${sub})` : ""}`;
+  }
+  return null;
+}
+
+function askedChoices(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const ivs = [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n);
+  if (!ivs.length) return;
+  const groups = new Map<string, { key: string; page: number; label: string }[]>();
+  for (const f of (doc.fields ?? []).filter((x) => /check|radio/i.test(x.type))) {
+    const k = `${f.page}|${f.key.replace(/\[\d+\]$/, "")}`;
+    groups.set(k, [...(groups.get(k) ?? []), f]);
+  }
+  const same = (o: string, l: string) => {
+    const a = optWords(o);
+    const b = optWords(l.replace(/\s*\([^)]*\)?\s*$/, ""));
+    const shared = a.filter((w) => b.includes(w)).length;
+    return a.length > 0 && b.length > 0 && shared / a.length >= 0.75 && shared / b.length >= 0.75;
+  };
+  let n = 0;
+  for (const g of groups.values()) {
+    const labels = g.map((f) => f.label.trim());
+    if (g.length < 2 || labels.some((l) => optWords(l).length < 1) || new Set(labels).size < labels.length) continue;
+    const keys = new Set(g.map((f) => f.key));
+    const asked = ivs.some(
+      (iv) =>
+        p.list(iv, "questions").some((a) => p.str(a, "kind") === "select" && p.strList(a, "options").filter((o) => labels.some((l) => same(o, l))).length >= 2) ||
+        p.list(iv, "results").some((o) => keys.has(p.str(o, "field") ?? "")),
+    );
+    if (asked) continue;
+    const page = g[0].page;
+    const iv = ivs.find((x) => p.list(x, "results").some((o) => (doc.fields ?? []).some((f) => f.key === p.str(o, "field") && f.page === page))) ?? ivs[0];
+    const step = printedStep(doc, page, labels[0]);
+    const where = step ? `Step ${step}` : "";
+    let name = `choice${++n}`;
+    while (p.types.has(name)) name = `choice${++n}`;
+    const quote = labels[0] ? labels[0].replace(/\s*\([^)]*\)?\s*$/, "") : null;
+    p.put(name, `${name} = Ask(${lit(name)}, ${lit(`${where ? `${where}: ` : ""}Which of these applies to you?`)}, "select", [${labels.map(lit).join(", ")}], null, null, null, ${page}, ${quote ? lit(quote) : "null"})`);
+    const order = p.list(iv, "questions");
+    const mine = stepRank(where || null);
+    const before = mine === Infinity ? -1 : order.findIndex((a) => {
+      // the step its question names, else the step its quote is printed in
+      const r = stepRank(stepOf(p.str(a, "question") ?? "") ?? printedStep(doc, p.num(a, "page"), p.str(a, "quote") ?? ""));
+      return r !== Infinity && r > mine;
+    });
+    order.splice(before < 0 ? order.length : before, 0, name);
+    p.set(iv, { questions: `[${order.join(", ")}]` });
+    fixed(name, `the form's choice ${where || `on page ${page}`} (${labels.length} boxes, one field) was asked by no question; asked`);
+  }
+}
+
 /** A condition without the gates onlyStepsRule adds ("(c) && !(exempt == true)" -> "c"). */
 function withoutStepGates(p: Prog, c: string): string {
   let out = c;
@@ -712,12 +980,26 @@ function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: str
     for (const m of flat.matchAll(/\bcomplete (?:only )?(Steps?\s+[^.]{1,80}?)\.\s*Do not complete any other steps?\b\.?/gi)) {
       const allowed = (m[1].match(/\d+(?:\([a-z]\))?/gi) ?? []).map((x) => x.toLowerCase());
       if (!allowed.length || m.index == null) continue;
-      const ok = (step: string | null) => !!step && (allowed.includes(step) || (!/\(/.test(step) ? false : allowed.includes(step.replace(/\(.*$/, ""))));
+      // "1" (printed in Step 1, no letter) is kept when the rule keeps a part of Step 1 ("1(a)")
+      const ok = (step: string | null) => !!step && (allowed.includes(step) || (!/\(/.test(step) ? allowed.some((x) => x.startsWith(`${step}(`)) : allowed.includes(step.replace(/\(.*$/, ""))));
       // the passage the rule closes: the paragraph before it on its page
       const passage = flatText(flat.slice(Math.max(0, m.index - 1200), m.index + m[0].length));
+      // what the case is, in the sentence before the rule ("To claim exemption from withholding, certify …")
+      const aim = [...flat.slice(Math.max(0, m.index - 400), m.index).matchAll(/\bTo ([a-z]+(?: [a-z]+){1,4}),/gi)].pop()?.[1];
+      const aimStems = (aim ?? "").toLowerCase().split(" ").slice(1).filter((w) => w.length > 3).map((w) => w.slice(0, 6));
       for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
-        const asks = p.list(iv, "questions");
+        let asks = p.list(iv, "questions");
         const outs = p.list(iv, "results");
+        // else the yes/no that says that case (its question, quote or the line it fills: "Exempt from withholding")
+        const said = (a: string) => {
+          const ref = new RegExp(`\\b(${[p.str(a, "name") ?? a, a].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
+          const lines = outs.filter((o) => ref.test(p.str(o, "formula") ?? "")).map((o) => p.str(o, "label") ?? "");
+          return flatText([p.str(a, "question"), p.str(a, "quote"), ...lines].join(" "));
+        };
+        // (also one the model wrote but left out of every interview's list: then it is asked, first)
+        const listed = new Set([...p.types].filter(([, t]) => t === "Interview").flatMap(([n]) => p.list(n, "questions")));
+        const unlisted = [...p.types].filter(([n, t]) => t === "Ask" && !listed.has(n)).map(([n]) => n);
+        const named = aimStems.length ? [...asks, ...unlisted].find((a) => p.str(a, "kind") === "yesno" && aimStems.every((w) => said(a).includes(w))) : undefined;
         // the yes/no question whose quote is the nearest before the rule
         const trigger = asks
           .map((a) => {
@@ -725,9 +1007,15 @@ function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: str
             return { a, at: p.str(a, "kind") === "yesno" && q.length > 20 ? passage.lastIndexOf(q.slice(0, 40)) : -1 };
           })
           .filter((x) => x.at >= 0)
-          .sort((x, y) => y.at - x.at)[0]?.a;
+          .sort((x, y) => y.at - x.at)[0]?.a ?? named;
         if (!trigger) continue;
+        if (!asks.includes(trigger)) {
+          asks = [trigger, ...asks];
+          p.set(iv, { questions: `[${asks.join(", ")}]` });
+          fixed(trigger, "written but in no interview's list; asked");
+        }
         const name = p.str(trigger, "name") ?? trigger;
+        caseBox(p, doc, iv, trigger, aim, fixed);
         const refOf = (x: string) => new RegExp(`\\b(${[p.str(x, "name") ?? x, x].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
         const me = refOf(trigger);
         const gate = `!(${name} == true)`;
@@ -740,16 +1028,22 @@ function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: str
         // lines: the case's own box stays, and the lines of the steps it lists; the rest are blank in that case
         const keptOuts = new Set(outs.filter((o) => {
           const f = (p.str(o, "formula") ?? "").trim();
-          return (me.test(f) && f.replace(new RegExp(me.source, "g"), "").replace(/[\s()=!]|true|false/g, "") === "") || ok(stepOf(p.str(o, "label") ?? ""));
+          if ((me.test(f) && f.replace(new RegExp(me.source, "g"), "").replace(/[\s()=!]|true|false/g, "") === "") || ok(stepOf(p.str(o, "label") ?? ""))) return true;
+          // a line naming no step that copies a written detail (a name, an address): the person's details stay
+          const src = asks.find((a) => f === (p.str(a, "name") ?? a) || f === a);
+          return !stepOf(p.str(o, "label") ?? "") && !!src && /^(text|date)$/.test(p.str(src, "kind") ?? "");
         }));
         let gated = 0;
         for (const o of outs) if (!keptOuts.has(o) && gateIt(o)) gated++;
         // questions: kept when they name a listed step or only feed its lines; the rest are skipped
         for (const a of asks) {
           if (a === trigger) continue;
-          const named = stepOf(`${p.str(a, "question") ?? ""} ${p.str(a, "help") ?? ""}`);
-          const feeds = outs.filter((o) => refOf(a).test(p.str(o, "formula") ?? ""));
-          if (named ? ok(named) : feeds.length > 0 && feeds.every((o) => keptOuts.has(o))) continue;
+          // the step its question names, else the step its words are printed in (its quote, question or first option)
+          const named = stepOf(`${p.str(a, "question") ?? ""} ${p.str(a, "help") ?? ""}`) ?? (p.strList(a, "options")[0] ? printedStep(doc, null, p.strList(a, "options")[0]) : null) ?? [p.str(a, "quote"), p.str(a, "question")].map((t) => printedStep(doc, p.num(a, "page"), t ?? "")).find(Boolean) ?? null;
+          const feeds = outs.filter((o) => refOf(a).test(`${p.str(o, "formula") ?? ""} ${p.str(o, "showIf") ?? ""}`));
+          // a question that names no step and fills no line yet (a name or address the server places in its
+          // box later) is kept: the steps the case keeps are the person's details
+          if (named ? ok(named) : feeds.every((o) => keptOuts.has(o))) continue;
           if (gateIt(a)) gated++;
         }
         // asked before any question it skips, with the form's words
@@ -881,6 +1175,101 @@ function limitFirst(p: Prog, doc: DocPayload, fixed: (item: string, what: string
     p.put(due, `${due} = Deadline(${lit(label)}, ${lit(l.text.replace(/\.+$/, ""))}, ${n}, null, ${l.page}, ${lit(l.text)})`);
     p.set(section, { children: `[${[...p.list(section, "children"), due].join(", ")}]` });
     fixed(due, `the form's time limit as a due date: ${n} days`);
+  }
+}
+
+/**
+ * A due date "by the date shown on the order" is the date the person copies from that order: the
+ * question it reads must ask that date (not the date they sign), and the Deadline is shown (a
+ * Deadline in no tab goes beside the Interview).
+ */
+function deadlineFrom(p: Prog, fixed: (item: string, what: string) => void) {
+  const ivs = [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n);
+  const sections = [...p.types].filter(([, t]) => t === "Section").map(([n]) => n);
+  for (const d of [...p.types].filter(([, t]) => t === "Deadline").map(([n]) => n)) {
+    if (!sections.some((s) => p.list(s, "children").includes(d))) {
+      const home = sections.find((s) => ivs.some((iv) => p.list(s, "children").includes(iv)));
+      if (home) {
+        p.set(home, { children: `[${[...p.list(home, "children"), d].join(", ")}]` });
+        fixed(d, `in no tab; shown beside the Interview in ${home}`);
+      }
+    }
+    if (p.num(d, "days") != null) continue;
+    const said = `${p.str(d, "rule") ?? ""} ${p.str(d, "quote") ?? ""}`;
+    if (!BY_DATE.test(said)) continue;
+    const obj = said.match(/\bdate\s+(?:shown|given|printed|stated|written|specified)\s+(?:on|in)\s+(?:the\s+)?(?:form\s+)?([a-z][a-z ]{2,40}?)(?=[.,;]|\s+(?:you|if|and|or|but)\b|$)/i)?.[1]?.trim();
+    if (!obj) continue;
+    const need = obj.toLowerCase().split(/\s+/).filter((w) => w.length > 3).map((w) => w.slice(0, 5));
+    const asks = [...p.types].filter(([, t]) => t === "Ask").map(([n]) => n);
+    const text = (a: string) => `${p.str(a, "question") ?? ""} ${p.str(a, "quote") ?? ""} ${p.str(a, "help") ?? ""}`.toLowerCase();
+    const reads = (a: string) => p.str(a, "kind") === "date" && need.length > 0 && need.every((w) => text(a).includes(w));
+    const from = p.str(d, "from");
+    const cur = from ? asks.find((a) => a === from || p.str(a, "name") === from) : undefined;
+    if (cur && reads(cur)) continue;
+    let ask = asks.find(reads);
+    if (!ask) {
+      const iv = ivs.find((x) => sections.some((s) => p.list(s, "children").includes(x) && p.list(s, "children").includes(d))) ?? ivs[0];
+      if (!iv) continue;
+      ask = `${d}_date`;
+      while (p.types.has(ask)) ask += "_";
+      const page = p.num(d, "page");
+      p.put(ask, `${ask} = Ask(${lit(ask)}, ${lit(`What date is shown on the ${obj}?`)}, "date", null, null, null, null, ${page ?? "null"}, ${lit(p.str(d, "quote") ?? "")})`);
+      p.set(iv, { questions: `[${[...p.list(iv, "questions"), ask].join(", ")}]` });
+    }
+    p.set(d, { from: lit(p.str(ask, "name") ?? ask) });
+    fixed(d, `due by the date shown on the ${obj}: it reads ${ask}${cur ? `, not ${cur}` : ""}`);
+  }
+}
+
+/** "by the date shown on the order", "no later than the date given on the notice": a due date, nothing to add */
+export const BY_DATE = /\b(?:by|before|no later than|on or before|not later than)\s+(?:the\s+)?(?:date|deadline|day)\s+(?:shown|given|printed|stated|written|specified|set out|on)\b/i;
+/** "within 21 days", "21 days of", "21 days after", "21 days from" */
+const countsDays = (t: string, n: number) => new RegExp(`\\b${n}\\s+(?:calendar\\s+|working\\s+|business\\s+|clear\\s+)?days?\\b`, "i").test(t);
+
+/**
+ * A Deadline's count must match its words. With days N, its quote prints "N days", and the date it
+ * counts from (`from`) is a start, not a due date: when the document says to send it BY the date shown
+ * on a letter (in the Deadline's rule, its quote, or the question that asks for the date), that date
+ * is the due date, and nothing is added. Repaired to no days, quoting the "by the date shown" sentence;
+ * a count no sentence supports is reported (and, at the end, left out).
+ */
+function deadlineWording(p: Prog, ctx: Ctx, report: (item: string, why: string) => void, fixed: ((item: string, what: string) => void) | null) {
+  for (const [d, t] of [...p.types]) {
+    if (t !== "Deadline" || !p.latest.has(d)) continue;
+    const n = p.num(d, "days");
+    const quote = p.str(d, "quote") ?? "";
+    const rule = p.str(d, "rule") ?? "";
+    const from = p.str(d, "from") ?? "";
+    const ask = from ? [...p.types].find(([a, ty]) => ty === "Ask" && (p.str(a, "name") === from || a === from))?.[0] : undefined;
+    const askText = ask ? [p.str(ask, "question"), p.str(ask, "quote"), p.str(ask, "help"), p.str(ask, "group")].filter(Boolean).join(" ") : "";
+    const byIn = [quote, rule, ask ? p.str(ask, "quote") ?? "" : ""].find((x) => BY_DATE.test(x)) ?? "";
+    // the "by the date shown …" sentence of the document, found where the deadline or its date question points
+    const bySentence = (): { page: number; quote: string } | null => {
+      // the deadline's own words or its date question's quote, when they say it and are in the document
+      for (const [pg, q] of [[p.num(d, "page"), quote], [p.num(d, "page"), rule], [ask ? p.num(ask, "page") : null, ask ? p.str(ask, "quote") ?? "" : ""]] as const) {
+        if (!q || !BY_DATE.test(q) || q.split(/\s+/).length < 6) continue;
+        const m = ctx.matcher.match(pg, q);
+        if (m.status === "verified" || m.status === "moved") return { page: m.page ?? (pg as number), quote: q };
+      }
+      return requote(ctx, [p.num(d, "page"), ask ? p.num(ask, "page") : null, ...ctx.doc.pages.map((x) => x.n)], (s) => BY_DATE.test(s) && s.split(/\s+/).length >= 6, ["date", "shown"]);
+    };
+    const toDueDate = (why: string) => {
+      const by = bySentence();
+      if (!fixed || !by) return report(d, why);
+      p.set(d, { days: "null", page: String(by.page), quote: lit(by.quote), ...(BY_DATE.test(rule) ? {} : { rule: lit(by.quote.replace(/\.+$/, "")) }) });
+      // the date question's help must not tell the person to count days from it either
+      if (ask && n != null && countsDays(p.str(ask, "help") ?? "", n)) p.set(ask, { help: "null" });
+      fixed(d, `${why}; a due date entered from the document, nothing added (quote: "${by.quote.slice(0, 60)}")`);
+    };
+    if (n != null) {
+      if (BY_DATE.test(rule) || (ask && BY_DATE.test(askText)) || (BY_DATE.test(quote) && !countsDays(quote, n)))
+        toDueDate(`it adds ${n} days to a date the document says to send it by ("${byIn.slice(0, 70)}")`);
+      else if (!countsDays(quote, n)) report(d, `its quote doesn't print the ${n} days it counts`);
+    } else if (from && !BY_DATE.test(`${quote} ${rule}`)) {
+      // no days and a date from the form: the quote must say the date is the due date
+      if (bySentence()) toDueDate("its quote doesn't say the date it reads is the due date");
+      else report(d, "it reads a date from the form as its due date, but the document says no such thing");
+    }
   }
 }
 

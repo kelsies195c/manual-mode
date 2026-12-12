@@ -1,7 +1,9 @@
-// Dates for the Deadline component and the desk: a due date is a start date plus the document's
-// number of days. The start date is an answer the person gave (a date field of a form in the same
-// app, named by `from`) or a date they set on the deadline itself. Nothing is guessed: with no
-// start date there is no due date, only "Set the start date". Plus a calendar file (.ics) for it.
+// Dates for the Deadline component and the desk. "Within 21 days of the notice": the due date is a
+// start date plus the document's number of days. "By the date shown on the order": there are no days
+// to add, the date the person enters IS the due date. Either date is an answer the person gave (a
+// date field of a form in the same app, named by `from`) or a date they set on the deadline itself.
+// Nothing is guessed: with no date there is no due date, only "Set the date". Plus a calendar file
+// (.ics) for it.
 
 /** Read a value the Renderer stored ({ value, componentType } or the bare value), JSON text parsed. */
 export function readStored<T>(state: Record<string, unknown> | undefined, key: string): T | undefined {
@@ -88,8 +90,10 @@ export interface DeadlineInfo {
   startFrom: "answer" | "set" | null;
   /** the due date, "" when unknown */
   due: string;
-  /** set directly by the person (a deadline with no number of days) */
+  /** set directly by the person on the row (a deadline with no number of days) */
   dueSet: boolean;
+  /** a deadline with no number of days whose due date is a date the person entered in the form */
+  dueFromAnswer: boolean;
 }
 
 export interface DeadlineState {
@@ -102,9 +106,11 @@ export interface DeadlineState {
 export function deadlineInfo(daysProp: number | null | undefined, fromAnswer: string, own: DeadlineState | undefined): DeadlineInfo {
   const days = typeof daysProp === "number" && Number.isFinite(daysProp) && daysProp > 0 ? daysProp : null;
   const start = fromAnswer || (isIsoDate(own?.start) ? (own?.start as string) : "");
-  if (days != null) return { start, startFrom: fromAnswer ? "answer" : start ? "set" : null, due: start ? addDays(start, days) : "", dueSet: false };
+  if (days != null) return { start, startFrom: fromAnswer ? "answer" : start ? "set" : null, due: start ? addDays(start, days) : "", dueSet: false, dueFromAnswer: false };
+  // "by the date shown on …": the date entered in the form is the due date itself, nothing added
+  if (fromAnswer) return { start: "", startFrom: null, due: fromAnswer, dueSet: false, dueFromAnswer: true };
   const due = isIsoDate(own?.due) ? (own?.due as string) : "";
-  return { start: "", startFrom: null, due, dueSet: !!due };
+  return { start: "", startFrom: null, due, dueSet: !!due, dueFromAnswer: false };
 }
 
 // ── calendar file ──

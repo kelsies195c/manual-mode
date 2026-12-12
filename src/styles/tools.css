@@ -213,6 +213,8 @@
 .mm-interview__text { flex: 1 1 280px; max-width: 460px; }
 .mm-interview__text--date { flex: 0 1 220px; }
 .mm-interview__printed { color: var(--mm-ink-3); font-size: var(--mm-text-xs); line-height: var(--mm-leading-snug); letter-spacing: 0.01em; }
+/* an answer Your details gave: the same dashed mark as its box on the filled PDF */
+.mm-interview__mine { display: inline-flex; align-items: center; gap: var(--mm-space-1); justify-self: start; width: max-content; padding: 1px var(--mm-space-2); border: 1.5px dashed var(--mm-accent); border-radius: var(--mm-radius-chip); color: var(--mm-accent); font-size: var(--mm-text-xs); font-weight: 600; line-height: var(--mm-leading-snug); }
 /* a step of several boxes the form prints together */
 .mm-interview__fields { display: grid; gap: var(--mm-space-4); }
 .mm-interview__field { display: grid; min-width: 0; gap: var(--mm-space-1); padding-top: var(--mm-space-3); border-top: 1px dashed var(--mm-rule); }
@@ -298,6 +300,8 @@
 /* -- The filled document (end of an Interview, FormWizard review) ---------- */
 
 .mm-filled {
+  /* scrolled to when the interview ends: clear of the app bar (and the tabs on a phone) */
+  scroll-margin-top: calc(var(--mm-bar-h) + var(--mm-space-4));
   display: grid;
   min-width: 0;
   gap: var(--mm-space-3);
@@ -549,4 +553,7 @@
 @media (max-width: 760px) {
   .mm-rule.has-pic { grid-template-columns: 60px minmax(0, 1fr); column-gap: var(--mm-space-3); }
   .mm-rule__pic { width: 60px; max-height: 88px; }
+}
+@media (max-width: 760px) {
+  .mm-filled { scroll-margin-top: calc(var(--mm-bar-h) + 72px); }
 }

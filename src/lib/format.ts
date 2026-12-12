@@ -49,3 +49,6 @@ export function amountParts(n: number, unit?: string | null): { lead: string; nu
 export function devNote(message: string, detail?: unknown) {
   if (process.env.NODE_ENV !== "production") console.info(`[manual-mode] ${message}`, ...(detail === undefined ? [] : [detail]));
 }
+
+/** An app is called by its document: "IRS Form W-4 2026 Helper" -> "IRS Form W-4 2026". */
+export const plainTitle = (t: string) => t.replace(/[\s:–—-]+(helper|assistant|companion|app|tool|wizard|guide)$/i, "").trim() || t;

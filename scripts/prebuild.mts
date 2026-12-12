@@ -21,7 +21,7 @@ import { createParser, type ElementNode, type LibraryJSONSchema } from "@openuid
 import { POST } from "../src/app/api/build/route";
 import { calcFaults, docConditions } from "../src/app/api/build/coverage";
 import { calcProblems, type CalcSpec } from "../src/app/api/build/calcs";
-import { checkConsistency } from "../src/app/api/build/consistency";
+import { BY_DATE, checkConsistency } from "../src/app/api/build/consistency";
 import spec from "../src/generated/spec.json";
 import { createMatcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
@@ -30,6 +30,7 @@ import { adoptSections, completeStatements, extractProgram, splitStatements, sta
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
 import { readFieldsForModel, readForm, readPages, type EvalPage } from "./eval-pdf.mts";
 import { placeLines, type FillLine } from "../src/lib/fill";
+import { fieldsForModel } from "../src/lib/form-fields";
 import { groupSteps, plainProblem } from "../src/lib/steps";
 
 const parser = createParser((spec as unknown as { schema: LibraryJSONSchema }).schema, "ManualApp");
@@ -129,11 +130,12 @@ const SAMPLES: Sample[] = [
         "the grounds asked as a plain question (not the form's lead-in)": grounds.length === 1 && !plainProblem(String(grounds[0].props.group || grounds[0].props.question || ""), [String(grounds[0].props.quote ?? "")]) && !/declare|tick/i.test(String(grounds[0].props.group || grounds[0].props.question)),
         "every step asks in plain words (a question, not the printed label)": plainSteps(nodes),
         "at most 14 steps": interviewSteps(nodes).length <= 14,
-        // a question citing the limit, or the cited 21-day Deadline counting from a date the Interview asks
-        "the 21-day limit asked and cited":
-          asks.some((a) => /21 days/i.test(`${a.props.question} ${a.props.quote} ${a.props.help}`) && /21 days/i.test(String(a.props.quote ?? ""))) ||
-          of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? "")) && asks.some((a) => a.props.name === d.props.from && a.props.kind === "date")),
-        "the 21-day limit as a Deadline (days 21, cited)": of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? ""))),
+        // the form says to send it BY the date shown on the order: a Deadline with no days whose due date
+        // is the date the Interview asks for (never 21 days added to it), quoting that sentence
+        "the time limit as a Deadline due by the date shown on the order (no days added), from a date the Interview asks": of(nodes, "Deadline").some(
+          (d) => d.props.days == null && BY_DATE.test(String(d.props.quote ?? "")) && asks.some((a) => (a.props.name === d.props.from || a.statementId === d.props.from) && a.props.kind === "date"),
+        ),
+        "no Deadline adds days to a date the document says to send it by": of(nodes, "Deadline").every((d) => d.props.days == null || !BY_DATE.test(`${d.props.quote ?? ""} ${d.props.rule ?? ""}`)),
         "fill-back: PCN over its four box groups, name, registration, address, postcode and ground A's box": fillGate(nodes, form, PARKING_EXAMPLE, { Text1: /^ABC$/, Text2: /^1234567$/, Text3: /^D$/, Text4: /^E$/, "Text Field 95": /EX12 ?ABC/, "Text Field 80": /Example Street/, Text5: /^EX1 ?2PL$/, "Check Box 33": /^true$/ }, ["Check Box 32", "Check Box 31", "Check Box 27"]),
       };
     },
@@ -492,7 +494,9 @@ function check(program: string, s: Sample, pages: EvalPage[], form: Form | null 
     return !m || (m.status !== "verified" && m.status !== "moved");
   });
   // answers against their quotes (the route's own check, report only)
-  const answers = checkConsistency(splitStatements(program), { name: s.file, pages }, { final: true, dry: true }).problems;
+  // (with the form's fields, as the app sends them: a box to tick is never a rule's term)
+  const fields = form?.fields?.length ? fieldsForModel(form.fields).map((f) => ({ ...f, label: f.label.slice(0, 100) })) : undefined;
+  const answers = checkConsistency(splitStatements(program), { name: s.file, pages, ...(fields ? { fields } : {}) }, { final: true, dry: true }).problems;
   // every page argument is a page of the document
   const badPages = nodes.flatMap((n) => ["page", "showPage", "endPage", "fallbackPage"].map((k) => n.props[k]).filter((v): v is number => typeof v === "number" && (v < 1 || v > pages.length)));
   const oneStep = of(nodes, "StepWizard").filter((w) => kids(w.props.steps).length < 2).map((w) => String(w.props.title));
@@ -608,20 +612,40 @@ function args() {
     const i = a.indexOf(`--${k}`);
     return i >= 0 ? a[i + 1] : undefined;
   };
-  return { only: get("only")?.split(","), tries: Number(get("tries") ?? "4"), from: get("from"), replay: a.includes("--replay"), dry: a.includes("--dry") };
+  return { only: get("only")?.split(","), tries: Number(get("tries") ?? "4"), from: get("from"), replay: a.includes("--replay") || a.includes("--replay-live"), live: a.includes("--replay-live"), dry: a.includes("--dry") };
 }
 
 /**
  * --replay (with --from): each saved program goes through the current route again, with a local
  * stand-in for the model that streams the saved program as the reply and an empty reply to any
  * follow-up call. No model call; shows what the current checks and repairs do to a saved build.
+ * --replay-live: the same, but the route's follow-up call (the gaps and answers to write again) goes
+ * to the real model: one model call per replayed build.
  */
-async function replayServer(): Promise<{ queue: string[]; close: () => void }> {
+let liveCalls = 0;
+async function replayServer(live = false): Promise<{ queue: string[]; close: () => void }> {
   const http = await import("node:http");
   const queue: string[] = [];
+  const realBase = (process.env.OPENUI_LLM_API_BASE ?? "https://api.openai.com/v1").replace(/\/+$/, "");
+  const realKey = process.env.OPENUI_LLM_API_KEY ?? "";
   const server = http.createServer((req, res) => {
-    req.resume();
-    req.on("end", () => {
+    const body: Buffer[] = [];
+    req.on("data", (c: Buffer) => body.push(c));
+    req.on("end", async () => {
+      if (!queue.length && live) {
+        // the follow-up: to the real model, streamed back as it comes
+        liveCalls++;
+        try {
+          const r = await fetch(`${realBase}/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${realKey}` }, body: Buffer.concat(body) });
+          res.writeHead(r.status, { "Content-Type": r.headers.get("content-type") ?? "text/event-stream" });
+          if (r.body) for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) res.write(chunk);
+          res.end();
+        } catch (err) {
+          res.writeHead(502);
+          res.end(String(err));
+        }
+        return;
+      }
       const reply = queue.shift() ?? "";
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       const chunk = (content: string, finish: string | null) => `data: ${JSON.stringify({ id: "r", object: "chat.completion.chunk", created: 0, model: "replay", choices: [{ index: 0, delta: content ? { content } : {}, finish_reason: finish }] })}\n\n`;
@@ -639,7 +663,7 @@ async function replayServer(): Promise<{ queue: string[]; close: () => void }> {
 
 async function main() {
   const o = args();
-  const replay = o.replay && o.from ? await replayServer() : null;
+  const replay = o.replay && o.from ? await replayServer(o.live) : null;
   const root = process.cwd();
   if (!fs.existsSync(path.join(root, "samples"))) throw new Error("run from the project root (scripts/prebuild.sh does)");
   const samples = SAMPLES.filter((s) => !o.only || o.only.includes(s.id));
@@ -729,10 +753,10 @@ async function main() {
 
   if (replay) {
     replay.close();
-    // the replayed builds (0 model calls), next to the logs they came from
+    // the replayed builds (0 model calls, or one per build with --replay-live), next to the logs they came from
     const out = o.dry ? path.join((await import("node:os")).tmpdir(), "mm-prebuild-replay.json") : path.join(root, "eval/results", `prebuild-replay-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${samples.map((x) => x.id).join("-")}.json`);
-    fs.writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), model: previous?.model ?? null, calls: 0, replayed: o.from, attempts: attempts.filter((a) => a.log?.endsWith("(replayed)")) }, null, 1));
-    console.log(`[prebuild] replayed builds in ${out}`);
+    fs.writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), model: previous?.model ?? null, calls: liveCalls, ...(o.live ? { liveFollowUp: process.env.OPENUI_LLM_MODEL ?? null } : {}), replayed: o.from, attempts: attempts.filter((a) => a.log?.endsWith("(replayed)")) }, null, 1));
+    console.log(`[prebuild] replayed builds in ${out}${liveCalls ? ` (${liveCalls} live follow-up call(s))` : ""}`);
   }
   if (!previous) {
     const log = path.join(root, "eval/results", `prebuild-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${samples.map((x) => x.id).join("-")}.json`);

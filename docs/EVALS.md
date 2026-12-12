@@ -1,6 +1,65 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38. Round 6 (paperwork filled back): 38. Round 7 (interviews in plain steps): 34.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38. Round 6 (paperwork filled back): 38. Round 7 (interviews in plain steps): 34. Round 8 (fixes before the demo): 22.
+
+## Round 8: fixes before the demo (22 live calls)
+
+Fixes from the fourth judge pass, in its order. Screenshots before/after: `docs/shots/f7-*.png` (1440 and 390 wide).
+
+1. **Saved filled forms stuck on "Filling in the PDF…".** A saved app gets its PDF after the done screen mounts; the fill now runs again when the PDF arrives. Reload → desk → Next up "Download your filled …" downloads the filled PDF (checked for all three forms, below).
+2. **TE13 deadline.** "By the date shown on the order" is a due date: no days are added. The prompt and component description say so; the route repairs a Deadline that adds days to a date the document says to send it by (days → none, quoting the "by the date shown" sentence) and reports a count no sentence prints. The ready-made TE13 was replayed (0 calls, `prebuild-replay-2026-12-12-09-55-35-parking.json`, 59/59 quotes): "Due Sunday 20 December 2026 · the date you entered in the form". The `.ics` no longer has "..".
+3. **Contract rules.** New generic answer checks: the answer keeps its quote's yes/no ("may" / "will not"), a Cover Page option is never stated as a term, and the quote is a whole sentence of 8+ words (not a label or heading). The ready-made contract was replayed with the follow-up sent to the model (`--replay-live`, 4 tries, 1 call each; files `prebuild-replay-2026-12-12-10-0*-contract.json`); try 4 qualified. One rule (the logo licence, quoted from inside a Cover Page option) was left out. Every shipped answer was read against its page of the PDF:
+
+   | Rule | Page | The answer says | Checked against the PDF |
+   |---|---|---|---|
+   | What is the liability cap for increased claims? | 6 | Increased Claims are capped at the Increased Cap Amount | §9.1, word for word |
+   | What claims are excluded from liability caps? | 6 | the caps and the damages waiver don't apply to Unlimited Claims | §9.3, word for word |
+   | What must the Protected Party do to receive indemnification? | 7 | notify promptly, give control, cooperate | §10.3, word for word |
+   | What data is prohibited from submission? | 5 | Customer won't submit Prohibited Data unless the Cover Page allows it | §4.2; true, but it doesn't list the data categories |
+   | What insurance must Provider carry? | 7 | insurance meeting the Insurance Minimums, during the term and 6 months after | §11, word for word |
+   | How can either party terminate the Agreement? | 6 | for an uncured material breach after 30 days' notice, or insolvency | §6.3, word for word |
+   | What happens to Customer Content after termination? | 6 | deleted within 60 days on Customer's request | §6.4(b), word for word |
+   | What law governs disputes under this Agreement? | 7 | the Governing Law, without its conflict-of-laws rules | §14.3, word for word |
+   | When must notice of non-renewal be given? | 6 | it renews unless notice is given before the Non-Renewal Notice Date | §6.1, word for word |
+
+   `scripts/check-answers.sh`: all four shipped apps pass every answer check.
+4. **Your details → interview.** A text box whose printed label asks for a name, address, town, postcode or email starts with the saved value, marked "From your details" and editable, so it reaches the PDF (pdf.js read-back below). "Left for you" lists first any empty box the form says it won't be accepted without, in its words (TE13: "Write in “First line of address” and “Postcode”: the form says “Your form will not be accepted without a full address and postcode.”"). It no longer says only the signature is left while those are empty.
+5. **Phone done screen.** Finishing scrolls to the filled-document card. Toasts in an app sit in the left gutter on wide screens and at the top on narrow ones, never over the card.
+6. **Print.** One column, words break only between words, and the filled page prints as an image drawn at print resolution (it was a canvas that could print blank).
+7. **Small text.** App titles drop a trailing "Helper"/"Assistant" ("IRS Form W-4 2026"). Copy answers writes "Question: answer". With a filled PDF the answers list is headed "Your answers". It says "1 answer", not "1 answers". On the W-4 exempt path, "Left for you" leaves out the boxes of steps the form says not to complete (filing status, 2(c)); a box whose label was read mid-sentence is "Tick the box". Opening a ready-made app that is already on the desk opens that entry with its answers, not a second "(2)" copy.
+8. **Live builds.** These route repairs are generic; none names a sample, and none changes the four shipped programs:
+   - a question that the interview's lines use, but that its list left out, is asked;
+   - the case question of a "complete only Steps … Do not complete any other steps" rule is found by the case its sentence names ("To claim exemption from withholding"). It is asked first, even when unlisted, and ticks the box printed with its sentence;
+   - a question that names no step gets the step where its words are printed, so filing status (Step 1(c)) is skipped when exempt while name and address stay;
+   - a choice the form prints as one field with a box per option is asked when nothing asks it;
+   - a Deadline in no tab is shown beside the Interview;
+   - a "by the date shown on the order" due date reads a question that asks that date, not the signing date;
+   - the card no longer says a value "has no box of its own" when the same value went into a box.
+
+   `scripts/check-live.sh` replays the two failing live builds (saved in `scripts/fixtures/`) through these checks, with no model call. It passes 7/7 now and 1/7 on the previous route.
+
+   Live builds after the fix:
+   - W-4 claiming exemption: asked first, the exempt box ticked, Steps 1(c)–4 blank, name and address from Your details.
+   - W-4 not exempt: filing status asked and ticked.
+   - TE13: a Deadline beside the Interview, due by the order's date; the PCN went into its boxes once, with no "no box" message.
+
+Fill-backs, checked in headless Chrome and in Thorium 138. Each run: answer with Your details saved, reload, open the desk, then use Next up "Download your filled …". The download was read back with `scripts/fill-check.sh values` and pages 1–4 were rendered with pdftoppm and looked at. Chrome and Thorium give identical values:
+
+- **W-4** (not exempt): name "Zed Q" / "Testperson", address, "Nowhereville, ZZ9 9ZZ" (from Your details), Married filing jointly, 2(c) ticked, 3(a) 4,400, 3(b) 500, 3 4,900, 4(a) 1,200, 4(c) 50. Exempt path: the same details plus the exempt box only.
+- **TE13**: PCN in its box groups, respondent name, registration, title, names, address, town, postcode and email (from Your details), ground A, "I believe", Respondent, date, full name. Left for you: "All that's left: sign on page 4."
+- **Contract**: Cloud Service, PROVIDER / CUSTOMER, dates "November 20, 2026", 12 months, payment 30 days, invoices Annually, Delaware / Wilmington, both signers' names, titles, notice addresses and dates; signatures empty.
+
+Live calls:
+- 4 contract `--replay-live` follow-ups.
+- 9 build calls in the app: 4 W-4 builds, two of them retried once by the route, and 3 TE13 builds. Each build call had one follow-up, which makes 18 calls.
+
+Total: 22.
+
+Remaining issues:
+
+- Live builds still vary run to run (one W-4 build listed only 8 of its 18 questions; one TE13 build asked "Are you still within 21 days?" as a yes/no beside the Deadline). The route now repairs what these runs showed, but a live build is still rougher than the ready-made.
+- The contract rule on prohibited data is true but does not list the data categories.
+- The added choice question is generic ("Step 1(c): Which of these applies to you?"), not "What is your filing status?".
 
 ## Round 7: interviews in plain steps (34 live calls)
 

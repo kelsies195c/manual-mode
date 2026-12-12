@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { deleteApp, listFull, loadApp, patchState, type SavedApp } from "@/lib/store";
 import { loadDeskTicks, nextUp, saveDeskTick, summarize, type DeskItem } from "@/lib/desk";
 import { fmtDate } from "@/lib/deadline";
+import { plainTitle } from "@/lib/format";
 import { renderCover } from "@/lib/pdf";
 import { fetchLive, fetchPrebuilt } from "@/lib/prebuilt";
 import { PHONE, useMedia } from "@/lib/use-media";
@@ -83,7 +84,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
       .catch(() => alive && setSamples([]));
     void fetchLive().then((l) => alive && setLive(l));
     listFull()
-      .then((a) => alive && setApps(a))
+      .then((a) => alive && setApps(a.map((x) => ({ ...x, title: plainTitle(x.title) }))))
       .catch(() => alive && setApps([]));
     return () => {
       alive = false;
@@ -116,6 +117,9 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
     const [bytes, prebuilt] = await Promise.all([fetchSample(s.file), fetchPrebuilt(s.prebuilt)]);
     setOpening(null);
     if (!bytes || !prebuilt) return setError({ title: "Couldn’t load that sample", text: "Check that the dev server is running, then try again." });
+    // Already on the desk (opened and answered before): open that one, with its answers, not a second copy.
+    const mine = apps?.find((a) => a.docName === s.file && plainTitle(a.title) === plainTitle(prebuilt.title));
+    if (mine) return onOpen({ kind: "saved", app: mine });
     onOpen({ kind: "prebuilt", name: s.file, bytes: bytes.slice(0), prebuilt });
   };
   const canBuild = live === true;

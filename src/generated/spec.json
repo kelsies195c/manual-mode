@@ -51,7 +51,7 @@
     },
     "Rule": {
       "signature": "Rule(question: string, answer: string, page: number, quote: string, topic?: string)",
-      "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag."
+      "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints and its yes or no (may / must not, renews / does not renew). quote = a whole sentence that says the answer (8+ words), never a heading, a label or an option a form offers to tick. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag."
     },
     "Calculator": {
       "signature": "Calculator(title: string, inputs: (NumberInput | SelectInput)[], formula: string, resultLabel: string, unit?: string, page: number, quote: string)",
@@ -143,7 +143,7 @@
     },
     "Deadline": {
       "signature": "Deadline(label: string, rule: string, days?: number, from?: string, page: number, quote: string)",
-      "description": "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the date that starts the limit when the app asks for it: a Field (kind date) of its FormWizard or an Ask (kind date) of its Interview; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one."
+      "description": "A time limit the document sets for the person, shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. Two kinds, never mixed: (1) \"within 21 days of the notice\", \"no later than 30 days after\": days = that number (the app adds it to the start date; never compute a date yourself), from = the name of the date that starts it when the app asks for it (a Field of kind date of its FormWizard or an Ask of kind date of its Interview), page/quote = the sentence with its number of days. (2) \"by the date shown on the order\", \"before the date on your letter\": NO days (the date the person copies from the letter IS the due date), from = the date Ask where they enter that date, page/quote = the sentence that says \"by the date shown\". Without from, the person sets the date on the row. Only for a limit the document states; never invent one."
     }
   },
   "componentGroups": [
@@ -240,7 +240,7 @@
         "Deadline"
       ],
       "notes": [
-        "- A Deadline's days and page/quote come from the sentence that sets the limit; the app works out the date."
+        "- A Deadline's days and page/quote come from the sentence that sets the limit; the app works out the date. \"By the date shown on <a letter>\" has no days."
       ]
     }
   ],
@@ -1051,7 +1051,7 @@
           "quote"
         ],
         "additionalProperties": false,
-        "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag."
+        "description": "One rule as a question a user would ask (\"Can I …?\", \"What happens when …?\") and the document's answer, from the passage that explains it (what to do, how, the exceptions), with the numbers and times its quote prints and its yes or no (may / must not, renews / does not renew). quote = a whole sentence that says the answer (8+ words), never a heading, a label or an option a form offers to tick. A sign is asked by the caption printed under it, never by what it looks like. topic = optional short tag."
       },
       "Calculator": {
         "type": "object",
@@ -1519,7 +1519,7 @@
           "quote"
         ],
         "additionalProperties": false,
-        "description": "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the date that starts the limit when the app asks for it: a Field (kind date) of its FormWizard or an Ask (kind date) of its Interview; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one."
+        "description": "A time limit the document sets for the person, shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. Two kinds, never mixed: (1) \"within 21 days of the notice\", \"no later than 30 days after\": days = that number (the app adds it to the start date; never compute a date yourself), from = the name of the date that starts it when the app asks for it (a Field of kind date of its FormWizard or an Ask of kind date of its Interview), page/quote = the sentence with its number of days. (2) \"by the date shown on the order\", \"before the date on your letter\": NO days (the date the person copies from the letter IS the due date), from = the date Ask where they enter that date, page/quote = the sentence that says \"by the date shown\". Without from, the person sets the date on the row. Only for a limit the document states; never invent one."
       }
     }
   }

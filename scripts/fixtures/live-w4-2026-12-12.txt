@@ -1,0 +1,167 @@
+root = ManualApp("IRS Form W-4 2026 Helper", "From IRS Form W-4 (2026)", "form", [fill, numbers, rules])
+fill = Section("Fill it in", [form], "Complete your withholding so your employer withholds the right amount of federal income tax.")
+form = Interview("Form W-4 step by step", [p1, p2, p3, p4, p5, p6, p7, p8], [out1, out2, out3, out4, out5, out6, out7], "Sign and give this form to your employer.")
+p1 = Ask("firstName", "First name and middle initial", "text", null, null, null, null, 1, "First name and middle initial", "Personal info", "John")
+p2 = Ask("lastName", "Last name", "text", null, null, null, null, 1, "Last name", "Personal info", "Doe")
+p3 = Ask("address", "Address", "text", null, null, null, null, 1, "Address", "Personal info", "123 Main St")
+p4 = Ask("cityStateZip", "City or town, state, and ZIP code", "text", null, null, null, null, 1, "City or town, state, and ZIP code", "Personal info", "Anytown, CA 90210")
+p5 = Ask("ssn", "Social security number", "text", null, null, null, null, 1, "Social security number", "Personal info", "123-45-6789")
+p6 = Ask("filingStatus", "Filing status", "select", ["Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)"], null, null, null, null, 1, "Single or Married filing separately\nMarried filing jointly or Qualifying surviving spouse\nHead of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)", "Personal info")
+p7 = Ask("twoJobs", "Do you and your spouse each have one job, for a total of two jobs?", "yesno", null, null, "Complete Steps 3–4(b) on only one Form W-4. Use the highest paying job.", null, 1, "If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.", "Multiple jobs?", true)
+p8 = Ask("dependents", "How many qualifying children under age 17 do you have?", "number", null, null, null, null, 1, "Multiply the number of qualifying children under age 17 by $2,200", "Dependents", 2)
+p9 = Ask("otherDependents", "How many other dependents do you have?", "number", null, null, null, null, 1, "Multiply the number of other dependents by $500", "Dependents", 1)
+p10 = Ask("otherIncome", "Enter estimated other income (interest, dividends, retirement)", "number", null, null, "This may include interest, dividends, and retirement income.", null, 1, "This may include interest, dividends, and retirement income", "Other income", 5000)
+p11 = Ask("deductions", "Enter estimated deductions from the Deductions Worksheet", "number", null, null, "Use the Deductions Worksheet on page 4 to determine the amount of deductions you may claim.", null, 4, "Enter the result here and in Step 4(b) of Form W-4", "Deductions", 3000)
+p12 = Ask("extraWithholding", "Enter any additional tax you want withheld each pay period", "number", null, null, "Enter any additional tax you want withheld each pay period.", null, 1, "Extra withholding. Enter any additional tax you want withheld each pay period", "Extra withholding", 100)
+p13 = Ask("exempt", "Do you meet both conditions to claim exemption from withholding for 2026? (Had no tax liability in 2025 and expect none in 2026)", "yesno", null, null, "You had no federal income tax liability in 2025 if your total tax on line 24 on your 2025 Form 1040 or 1040-SR is zero. You will need to submit a new Form W-4 for 2027.", null, 1, "I claim exemption from withholding for 2026, and I certify that I meet both of the conditions for exemption for 2026.", "Exempt?", false)
+p14 = Ask("signature", "Employee’s signature", "text", null, null, "This form is not valid unless you sign it.", null, 1, "Employee’s signature (This form is not valid unless you sign it.)", "Signature", "John Doe")
+p15 = Ask("date", "Date", "date", null, null, null, null, 1, "Date", "Signature", "2026-04-05")
+p16 = Ask("employerName", "Employer’s name and address", "text", null, null, null, null, 1, "Employer’s name and address", "Signature", "Acme Corp, 456 Business Ave")
+p17 = Ask("employmentDate", "First date of employment", "date", null, null, null, null, 1, "First date of employment", "Signature", "2026-01-15")
+p18 = Ask("ein", "Employer identification number (EIN)", "text", null, null, null, null, 1, "Employer identification number (EIN)", "Signature", "12-3456789")
+out1 = Outcome("2(c): Check box for two jobs", "twoJobs", 1, "If there are only two jobs total, you may check this box. Do the same on Form W-4 for the other job.", null, null, "c1_2")
+out2 = Outcome("3(a): Qualifying children credit", "dependents * 2200", 1, "Multiply the number of qualifying children under age 17 by $2,200", "$", null, "f1_06")
+out3 = Outcome("3(b): Other dependents credit", "otherDependents * 500", 1, "Multiply the number of other dependents by $500", "$", null, "f1_07")
+out4 = Outcome("3: Total credits", "out2 + out3", 1, "Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here", "$", null, "f1_08")
+out5 = Outcome("4(a): Other income", "otherIncome", 1, "This may include interest, dividends, and retirement income", "$", null, "f1_09")
+out6 = Outcome("4(b): Deductions", "deductions", 4, "Enter the result here and in Step 4(b) of Form W-4", "$", null, "f1_10")
+out7 = Outcome("4(c): Extra withholding", "extraWithholding", 1, "Extra withholding. Enter any additional tax you want withheld each pay period", "$", null, "f1_11")
+numbers = Section("Numbers", [jointCalc, singleCalc, hoHCalc])
+jointCalc = Calculator("Multiple jobs withholding (married filing jointly)", [i1, i2], "table[job1][job2]", "Additional withholding", "$", 5, "Higher Paying Job Annual Taxable Wage & Salary\nLower Paying Job Annual Taxable Wage & Salary\n$0 - 9,999\n$10,000 - 19,999\n$20,000 - 29,999\n$30,000 - 39,999\n$40,000 - 49,999\n$50,000 - 59,999\n$60,000 - 69,999\n$70,000 - 79,999\n$80,000 - 89,999\n$90,000 - 99,999\n$100,000 - 109,999\n$110,000 - 120,000\n$0 - 9,999 $0 $0 $480 $850 $850 $1,020 $1,020 $1,020 $1,020 $1,020 $1,020 $1,020")
+i1 = SelectInput("job1", "Higher paying job annual wage", [o1, o2, o3, o4, o5, o6, o7, o8, o9, o10, o11, o12])
+o1 = Option("$0 - $9,999", 0, 5, "$0 - 9,999")
+o2 = Option("$10,000 - $19,999", 1, 5, "$10,000 - 19,999")
+o3 = Option("$20,000 - $29,999", 2, 5, "$20,000 - 29,999")
+o4 = Option("$30,000 - $39,999", 3, 5, "$30,000 - 39,999")
+o5 = Option("$40,000 - $49,999", 4, 5, "$40,000 - 49,999")
+o6 = Option("$50,000 - $59,999", 5, 5, "$50,000 - 59,999")
+o7 = Option("$60,000 - $69,999", 6, 5, "$60,000 - 69,999")
+o8 = Option("$70,000 - $79,999", 7, 5, "$70,000 - 79,999")
+o9 = Option("$80,000 - $89,999", 8, 5, "$80,000 - 89,999")
+o10 = Option("$90,000 - $99,999", 9, 5, "$90,000 - 99,999")
+o11 = Option("$100,000 - $109,999", 10, 5, "$100,000 - 109,999")
+o12 = Option("$110,000 - $120,000", 11, 5, "$110,000 - 120,000")
+i2 = SelectInput("job2", "Lower paying job annual wage", [o13, o14, o15, o16, o17, o18, o19, o20, o21, o22, o23, o24])
+o13 = Option("$0 - $9,999", 0, 5, "$0 - 9,999")
+o14 = Option("$10,000 - $19,999", 1, 5, "$10,000 - 19,999")
+o15 = Option("$20,000 - $29,999", 2, 5, "$20,000 - 29,999")
+o16 = Option("$30,000 - $39,999", 3, 5, "$30,000 - 39,999")
+o17 = Option("$40,000 - $49,999", 4, 5, "$40,000 - 49,999")
+o18 = Option("$50,000 - $59,999", 5, 5, "$50,000 - 59,999")
+o19 = Option("$60,000 - $69,999", 6, 5, "$60,000 - 69,999")
+o20 = Option("$70,000 - $79,999", 7, 5, "$70,000 - 79,999")
+o21 = Option("$80,000 - $89,999", 8, 5, "$80,000 - 89,999")
+o22 = Option("$90,000 - $99,999", 9, 5, "$90,000 - 99,999")
+o23 = Option("$100,000 - $109,999", 10, 5, "$100,000 - 109,999")
+o24 = Option("$110,000 - $120,000", 11, 5, "$110,000 - 120,000")
+table = [
+  [0, 0, 480, 850, 850, 1020, 1020, 1020, 1020, 1020, 1020, 1020],
+  [0, 480, 1480, 1850, 2050, 2220, 2220, 2220, 2220, 2220, 2220, 2620],
+  [480, 1480, 2480, 3050, 3250, 3420, 3420, 3420, 3420, 3420, 3820, 4820],
+  [850, 1850, 3050, 3620, 3820, 3990, 3990, 3990, 3990, 4390, 5390, 6390],
+  [850, 2050, 3250, 3820, 4020, 4190, 4190, 4190, 4590, 5590, 6590, 7590],
+  [1020, 2220, 3420, 3990, 4190, 4360, 4360, 4760, 5760, 6760, 7760, 8760],
+  [1020, 2220, 3420, 3990, 4190, 4360, 4760, 5760, 6760, 7760, 8760, 9760],
+  [1020, 2220, 3420, 3990, 4190, 4760, 5760, 6760, 7760, 8760, 9760, 10760],
+  [1020, 2220, 3420, 4240, 5440, 6610, 7610, 8610, 9610, 10610, 11610, 12610],
+  [1870, 4070, 6270, 7840, 9040, 10210, 11210, 12210, 13210, 14210, 15360, 16560],
+  [1870, 4100, 6500, 8270, 9670, 11040, 12240, 13440, 14640, 15840, 17040, 18240],
+  [2040, 4440, 6840, 8610, 10010, 11380, 12580, 13780, 14980, 16180, 17380, 18580],
+  [2040, 4440, 6840, 8610, 10010, 11380, 12580, 13860, 15860, 17860, 19860, 21860],
+  [2720, 5920, 9390, 12260, 14760, 17230, 19530, 21830, 24130, 26430, 28730, 31030],
+  [3140, 6840, 10540, 13610, 16310, 18980, 21480, 23980, 26480, 28980, 31480, 33990]
+]
+singleCalc = Calculator("Multiple jobs withholding (single or married filing separately)", [i3, i4], "table2[job3][job4]", "Additional withholding", "$", 5, "Higher Paying Job Annual Taxable Wage & Salary\nLower Paying Job Annual Taxable Wage & Salary\n$0 - 9,999\n$10,000 - 19,999\n$20,000 - 29,999\n$30,000 - 39,999\n$40,000 - 49,999\n$50,000 - 59,999\n$60,000 - 69,999\n$70,000 - 79,999\n$80,000 - 89,999\n$90,000 - 99,999\n$100,000 - 109,999\n$110,000 - 120,000\n$0 - 9,999 $90 $850 $1,020 $1,020 $1,020 $1,070 $1,870 $1,870 $1,870 $1,870 $1,870 $1,970")
+i3 = SelectInput("job3", "Higher paying job annual wage", [o25, o26, o27, o28, o29, o30, o31, o32, o33, o34, o35, o36])
+o25 = Option("$0 - $9,999", 0, 5, "$0 - 9,999")
+o26 = Option("$10,000 - $19,999", 1, 5, "$10,000 - 19,999")
+o27 = Option("$20,000 - $29,999", 2, 5, "$20,000 - 29,999")
+o28 = Option("$30,000 - $39,999", 3, 5, "$30,000 - 39,999")
+o29 = Option("$40,000 - $49,999", 4, 5, "$40,000 - 49,999")
+o30 = Option("$50,000 - $59,999", 5, 5, "$50,000 - 59,999")
+o31 = Option("$60,000 - $69,999", 6, 5, "$60,000 - 69,999")
+o32 = Option("$70,000 - $79,999", 7, 5, "$70,000 - 79,999")
+o33 = Option("$80,000 - $89,999", 8, 5, "$80,000 - 89,999")
+o34 = Option("$90,000 - $99,999", 9, 5, "$90,000 - 99,999")
+o35 = Option("$100,000 - $109,999", 10, 5, "$100,000 - 109,999")
+o36 = Option("$110,000 - $120,000", 11, 5, "$110,000 - 120,000")
+i4 = SelectInput("job4", "Lower paying job annual wage", [o37, o38, o39, o40, o41, o42, o43, o44, o45, o46, o47, o48])
+o37 = Option("$0 - $9,999", 0, 5, "$0 - 9,999")
+o38 = Option("$10,000 - $19,999", 1, 5, "$10,000 - 19,999")
+o39 = Option("$20,000 - $29,999", 2, 5, "$20,000 - 29,999")
+o40 = Option("$30,000 - $39,999", 3, 5, "$30,000 - 39,999")
+o41 = Option("$40,000 - $49,999", 4, 5, "$40,000 - 49,999")
+o42 = Option("$50,000 - $59,999", 5, 5, "$50,000 - 59,999")
+o43 = Option("$60,000 - $69,999", 6, 5, "$60,000 - 69,999")
+o44 = Option("$70,000 - $79,999", 7, 5, "$70,000 - 79,999")
+o45 = Option("$80,000 - $89,999", 8, 5, "$80,000 - 89,999")
+o46 = Option("$90,000 - $99,999", 9, 5, "$90,000 - 99,999")
+o47 = Option("$100,000 - $109,999", 10, 5, "$100,000 - 109,999")
+o48 = Option("$110,000 - $120,000", 11, 5, "$110,000 - 120,000")
+table2 = [
+  [90, 850, 1020, 1020, 1020, 1070, 1870, 1870, 1870, 1870, 1870, 1970],
+  [850, 1780, 1980, 1980, 2030, 3030, 3830, 3830, 3830, 3830, 3930, 4130],
+  [1020, 1980, 2180, 2230, 3230, 4230, 5030, 5030, 5030, 5130, 5330, 5530],
+  [1020, 1980, 2230, 3230, 4230, 5230, 6030, 6030, 6130, 6330, 6530, 6730],
+  [1020, 2880, 4080, 5080, 6080, 7080, 7950, 8150, 8350, 8550, 8750, 8950],
+  [1870, 3830, 5030, 6030, 7100, 8300, 9300, 9500, 9700, 9900, 10100, 10300],
+  [1870, 3830, 5100, 6300, 7500, 8700, 9700, 9900, 10100, 10300, 10500, 10700],
+  [2030, 4190, 5590, 6790, 7990, 9190, 10190, 10390, 10590, 10940, 11940, 12940],
+  [2040, 4200, 5600, 6800, 8000, 9200, 10200, 10950, 11950, 12950, 13950, 14950],
+  [2040, 4200, 5600, 6800, 8150, 10150, 11950, 12950, 13950, 14950, 16170, 17470],
+  [2040, 4200, 6150, 8150, 10150, 12150, 13950, 15020, 16320, 17620, 18920, 20220],
+  [2720, 5680, 7880, 10140, 12440, 14740, 16840, 18140, 19440, 20740, 22040, 23340],
+  [2970, 6230, 8730, 11030, 13330, 15630, 17730, 19030, 20330, 21630, 22930, 24240],
+  [3140, 6600, 9300, 11800, 14300, 16800, 19100, 20600, 22100, 23600, 25100, 26610]
+]
+hoHCalc = Calculator("Multiple jobs withholding (head of household)", [i5, i6], "table3[job5][job6]", "Additional withholding", "$", 5, "Higher Paying Job Annual Taxable Wage & Salary\nLower Paying Job Annual Taxable Wage & Salary\n$0 - 9,999\n$10,000 - 19,999\n$20,000 - 29,999\n$30,000 - 39,999\n$40,000 - 49,999\n$50,000 - 59,999\n$60,000 - 69,999\n$70,000 - 79,999\n$80,000 - 89,999\n$90,000 - 99,999\n$100,000 - 109,999\n$110,000 - 120,000\n$0 - 9,999 $0 $280 $850 $950 $1,020 $1,020 $1,020 $1,020 $1,560 $1,870 $1,870 $1,870")
+i5 = SelectInput("job5", "Higher paying job annual wage", [o49, o50, o51, o52, o53, o54, o55, o56, o57, o58, o59, o60])
+o49 = Option("$0 - $9,999", 0, 5, "$0 - 9,999")
+o50 = Option("$10,000 - $19,999", 1, 5, "$10,000 - 19,999")
+o51 = Option("$20,000 - $29,999", 2, 5, "$20,000 - 29,999")
+o52 = Option("$30,000 - $39,999", 3, 5, "$30,000 - 39,999")
+o53 = Option("$40,000 - $49,999", 4, 5, "$40,000 - 49,999")
+o54 = Option("$50,000 - $59,999", 5, 5, "$50,000 - 59,999")
+o55 = Option("$60,000 - $69,999", 6, 5, "$60,000 - 69,999")
+o56 = Option("$70,000 - $79,999", 7, 5, "$70,000 - 79,999")
+o57 = Option("$80,000 - $89,999", 8, 5, "$80,000 - 89,999")
+o58 = Option("$90,000 - $99,999", 9, 5, "$90,000 - 99,999")
+o59 = Option("$100,000 - $109,999", 10, 5, "$100,000 - 109,999")
+o60 = Option("$110,000 - $120,000", 11, 5, "$110,000 - 120,000")
+i6 = SelectInput("job6", "Lower paying job annual wage", [o61, o62, o63, o64, o65, o66, o67, o68, o69, o70, o71, o72])
+o61 = Option("$0 - $9,999", 0, 5, "$0 - 9,999")
+o62 = Option("$10,000 - $19,999", 1, 5, "$10,000 - 19,999")
+o63 = Option("$20,000 - $29,999", 2, 5, "$20,000 - 29,999")
+o64 = Option("$30,000 - $39,999", 3, 5, "$30,000 - 39,999")
+o65 = Option("$40,000 - $49,999", 4, 5, "$40,000 - 49,999")
+o66 = Option("$50,000 - $59,999", 5, 5, "$50,000 - 59,999")
+o67 = Option("$60,000 - $69,999", 6, 5, "$60,000 - 69,999")
+o68 = Option("$70,000 - $79,999", 7, 5, "$70,000 - 79,999")
+o69 = Option("$80,000 - $89,999", 8, 5, "$80,000 - 89,999")
+o70 = Option("$90,000 - $99,999", 9, 5, "$90,000 - 99,999")
+o71 = Option("$100,000 - $109,999", 10, 5, "$100,000 - 109,999")
+o72 = Option("$110,000 - $120,000", 11, 5, "$110,000 - 120,000")
+
+
+p7 = Ask("twoJobs", "Are there only two jobs total?", "yesno", null, null, "The form: “If there are only two jobs total, you may check this box.”", null, 1, "If there are only two jobs total, you may check this box.", "Multiple jobs?", true)
+oneForm = Ask("oneForm", "Is this the one form you complete Steps 3–4(b) on?", "yesno", null, "twoJobs == true", "The form: “Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs.”", null, 1, "Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs.")
+form = Interview("Form W-4 step by step", [p1, p2, p3, p4, p5, p6, p7, oneForm, p8], [out1, out2, out3, out4, out5, out6, out7, p1_line, p2_line, p3_line, p4_line, p5_line], "Sign and give this form to your employer.")
+out2 = Outcome("3(a): Qualifying children credit", "dependents * 2200", 1, "Multiply the number of qualifying children under age 17 by $2,200", "$", "(oneForm == true || !(twoJobs == true))", "f1_06")
+out3 = Outcome("3(b): Other dependents credit", "otherDependents * 500", 1, "Multiply the number of other dependents by $500", "$", "(oneForm == true || !(twoJobs == true))", "f1_07")
+out4 = Outcome("3: Total credits", "out2 + out3", 1, "Add the amounts from Steps 3(a) and 3(b), plus the amount for other credits. Enter the total here", "$", "(oneForm == true || !(twoJobs == true))", "f1_08")
+out5 = Outcome("4(a): Other income", "otherIncome", 1, "This may include interest, dividends, and retirement income", "$", "(oneForm == true || !(twoJobs == true))", "f1_09")
+out6 = Outcome("4(b): Deductions", "deductions", 4, "Enter the result here and in Step 4(b) of Form W-4", "$", "(oneForm == true || !(twoJobs == true))", "f1_10")
+p1_line = Outcome("First name and middle initial", "firstName", 1, "First name and middle initial", null, null, "f1_01")
+p2_line = Outcome("Last name", "lastName", 1, "Last name", null, null, "f1_02")
+p3_line = Outcome("Address", "address", 1, "Address", null, null, "f1_03")
+p4_line = Outcome("City or town, state, and ZIP code", "cityStateZip", 1, "City or town, state, and ZIP code", null, null, "f1_04")
+p5_line = Outcome("Social security number", "ssn", 1, "Social security number", null, null, "f1_05")
+p6 = Ask("filingStatus", "Which of these applies to you?", "select", ["Single or Married filing separately", "Married filing jointly or Qualifying surviving spouse", "Head of household (Check only if you’re unmarried and pay more than half the costs of keeping up a home for yourself and a qualifying individual.)"], null, null, null, null, 1, null, "Personal info")
+p8 = Ask("dependents", "How many qualifying children under age 17 do you have?", "number", null, null, null, null, 1, "Multiply the number of qualifying children under age 17 by $2,200", null, 2)
+
+
+
+
+root = ManualApp("IRS Form W-4 2026 Helper", "From IRS Form W-4 (2026)", "form", [fill, numbers])
+numbers = Section("Numbers", [])
+root = ManualApp("IRS Form W-4 2026 Helper", "From IRS Form W-4 (2026)", "form", [fill])

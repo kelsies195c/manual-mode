@@ -1,9 +1,9 @@
 "use client";
-// Deadline: a time limit the document sets ("within 21 days of the notice"), as a calm date row.
-// The due date is the start date plus the document's days. The start date is a date the person
-// entered elsewhere in the app (`from`, a form's date field) or one they set here; until there is
-// one the row asks for it and shows no date. A deadline with no number of days takes the due date
-// itself. Add to calendar saves an .ics file made in the browser; Copy puts the line on the clipboard.
+// Deadline: a time limit the document sets, as a calm date row. "Within 21 days of the notice": the
+// due date is the start date plus the document's days. "By the date shown on the order": no days, the
+// date itself is the due date. Either date is one the person entered elsewhere in the app (`from`, a
+// form's date field) or one they set here; until there is one the row asks for it and shows no date.
+// Add to calendar saves an .ics file made in the browser; Copy puts the line on the clipboard.
 
 import { useId, useState } from "react";
 import { keysOf, usePersisted } from "@/lib/persist";
@@ -16,6 +16,9 @@ import { dateInWords, docLocale } from "@/lib/locale";
 import { Icon } from "../Icon";
 import { Cite } from "./Cite";
 import { DateInput } from "./DateInput";
+
+/** a sentence with one full stop at its end ("… recovery." stays as it is, never "recovery..") */
+const stop = (s: string) => s.trim().replace(/[\s.]*$/, ".");
 
 /** "noticeDate" -> "notice date", "date_of_pcn" -> "date of pcn" */
 export const fromWords = (from: string) =>
@@ -45,9 +48,9 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
   // the due date in words, the way the document's readers write dates ("Friday 11 December 2026")
   const dueWords = info.due ? dateInWords(info.due, locale) || fmtDate(info.due) : "";
   const where = `${doc?.name ?? "the document"}${typeof page === "number" ? `, p. ${page}` : ""}`;
-  const counted = info.due && !info.dueSet && n != null ? `${n} ${n === 1 ? "day" : "days"} from ${info.startFrom === "answer" ? `the ${fromWords(fromName)} you entered` : dateInWords(info.start ?? "", locale).replace(/^\w+,?\s/, "") || fmtDate(info.start, { weekday: false })}` : info.dueSet ? "the date you set" : "";
-  const line = info.due ? `${label}: due ${fmtDate(info.due)}${counted ? ` (${counted})` : ""}. ${ruleText ? `Rule: ${ruleText}. ` : ""}Source: ${where}.` : `${label}: ${ruleText || "no date yet"}. Source: ${where}.`;
-  const needInput = !info.due || editing;
+  const counted = info.dueFromAnswer ? "the date you entered in the form" : info.due && !info.dueSet && n != null ? `${n} ${n === 1 ? "day" : "days"} from ${info.startFrom === "answer" ? `the ${fromWords(fromName)} you entered` : dateInWords(info.start ?? "", locale).replace(/^\w+,?\s/, "") || fmtDate(info.start, { weekday: false })}` : info.dueSet ? "the date you set" : "";
+  const line = info.due ? `${label}: due ${fmtDate(info.due)}${counted ? ` (${counted})` : ""}. ${ruleText ? `Rule: ${stop(ruleText)} ` : ""}Source: ${where}.` : `${label}: ${stop(ruleText || "no date yet")} Source: ${where}.`;
+  const needInput = (!info.due || editing) && !info.dueFromAnswer;
   const setDate = (v: string) => {
     setOwn((s) => (n != null ? { ...s, start: v } : { ...s, due: v }));
     if (v) setEditing(false);
@@ -78,7 +81,7 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
           </p>
         ) : (
           <p className="mm-deadline__when mm-deadline__when--unset">
-            {n != null ? (fromName ? `${n} days from the ${fromWords(fromName)}. Enter it in the form, or set it here.` : `${n} days from the start date. Set it to see the due date.`) : "Set the date to see how long is left."}
+            {n != null ? (fromName ? `${n} days from the ${fromWords(fromName)}. Enter it in the form, or set it here.` : `${n} days from the start date. Set it to see the due date.`) : fromName ? "Enter the date in the form, or set it here to see how long is left." : "Set the date to see how long is left."}
           </p>
         )}
         {ruleText ? <p className="mm-deadline__rule">{ruleText}</p> : null}
@@ -99,7 +102,7 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
                   icsFor({
                     title: `${label}${appTitle ? ` (${appTitle})` : ""}`,
                     due: info.due,
-                    description: `${counted ? `Due ${counted}. ` : ""}${ruleText ? `${ruleText}. ` : ""}${text(quote) ? `The document says: “${text(quote)}”. ` : ""}Source: ${where}. Made by Manual Mode.`,
+                    description: `${counted && !info.dueFromAnswer ? `Due ${counted}. ` : ""}${ruleText ? `${stop(ruleText)} ` : ""}${text(quote) && stop(text(quote)) !== stop(ruleText) ? `The document says: “${text(quote).trim()}”${/[.!?]$/.test(text(quote).trim()) ? "" : "."} ` : ""}Source: ${where}. Made by Manual Mode.`,
                     uid: `${(sid ?? label).replace(/\W+/g, "-")}-${info.due}`,
                   }),
                 )
@@ -112,7 +115,7 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
               <Icon name={copied ? "check" : "copy"} className="mm-icon--sm" />
               {copied ? "Copied" : "Copy"}
             </button>
-            {info.startFrom !== "answer" && !editing ? (
+            {info.startFrom !== "answer" && !info.dueFromAnswer && !editing ? (
               <button type="button" className="mm-btn mm-btn--quiet mm-btn--sm" onClick={() => setEditing(true)}>
                 Change date
               </button>

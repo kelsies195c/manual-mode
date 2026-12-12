@@ -212,7 +212,7 @@ export function summarize(app: SavedApp, deskTicks: Set<string>): DeskSummary {
         items.push(
           base(part, "deadline", {
             text: label,
-            detail: info.due ? `Due ${fmtDate(info.due)} · ${relDays(daysUntil(info.due))}` : `${str(node.props.rule) || "A time limit"}. Set the start date to see the due date.`,
+            detail: info.due ? `Due ${fmtDate(info.due)} · ${relDays(daysUntil(info.due))}` : `${(str(node.props.rule) || "A time limit").replace(/[\s.]*$/, "")}. ${num(node.props.days) != null ? "Set the start date" : "Set the date"} to see the due date.`,
             due: info.due || undefined,
             part: sid,
             ...cite(node.props.page, node.props.quote),

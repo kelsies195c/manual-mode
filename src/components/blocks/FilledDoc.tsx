@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useDoc } from "@/lib/doc-context";
-import { leftForYou, placeLines, type FillLine } from "@/lib/fill";
+import { leftForYou, offFields, placeLines, type FillLine } from "@/lib/fill";
 import type { FormField } from "@/lib/form-fields";
 import { fillForm, openPdf, renderPage } from "@/lib/pdf";
 import { devNote, formatAmount } from "@/lib/format";
@@ -23,7 +23,9 @@ import { Icon } from "../Icon";
 import { ProfileDialog } from "../Profile";
 
 export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }) {
-  const { doc, fields, matcher, pdfBytes } = useDoc();
+  // `pdf` is set once the file is open: a saved app reads its PDF after the first render, so the
+  // fill below runs again when it arrives (pdfBytes() is null until then)
+  const { doc, fields, matcher, pdfBytes, pdf } = useDoc();
   const profile = useProfile();
   const placed = useMemo(() => (doc && fields.length ? placeLines(lines, fields, doc.pages, matcher) : []), [doc, fields, lines, matcher]);
   // Boxes no answer took that ask for one of the person's details.
@@ -32,20 +34,24 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
     return profileFills(fields, new Set(placed.filter((p) => p.field).map((p) => p.field as FormField)), profile, doc.pages);
   }, [doc, fields, placed, profile]);
   const mineFields = useMemo(() => new Set(mine.fills.map((m) => m.field)), [mine]);
+  const off = useMemo(() => offFields(lines, fields), [lines, fields]);
   // What is left for the person: the profile's boxes count as filled.
   const left = useMemo(() => {
     if (!doc || !placed.length) return { items: [], headline: "" };
     const asPlaced = mine.fills.map((m) => ({ line: { label: m.wants, value: m.value }, field: m.field, how: "label" as const, value: m.value }));
     return leftForYou(
-      fields.filter((f) => !mineFields.has(f)),
+      fields.filter((f) => !mineFields.has(f) && !off.has(f)),
       [...placed, ...asPlaced],
       doc.pages,
     );
-  }, [doc, fields, placed, mine, mineFields]);
+  }, [doc, fields, placed, mine, mineFields, off]);
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
   // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)
-  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice) && !/^signature$/i.test(p.line.label.replace(/^[\d.\s]+/, "").trim()));
+  // (a value that did go into a box, asked twice as two lines, is not missed: it is in the PDF)
+  const norm = (v: unknown) => String(v ?? "").toLowerCase().replace(/[\s-]+/g, "");
+  const inBoxes = new Set([...placed.filter((p) => p.field && p.line.value != null).map((p) => norm(p.line.value)), ...mine.fills.map((m) => norm(m.value))]);
+  const missed = placed.filter((p) => !p.field && !(typeof p.line.value === "string" && inBoxes.has(norm(p.line.value))) && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice) && !/^signature$/i.test(p.line.label.replace(/^[\d.\s]+/, "").trim()));
   const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? mine.fills[0]?.field.page ?? 1;
   const writes = [...values.map((p) => ({ ids: p.field!.ids, value: p.value as string | boolean })), ...mine.fills.map((m) => ({ ids: m.field.ids, value: m.value }))];
   const key = JSON.stringify(writes);
@@ -91,13 +97,16 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
       if (url) URL.revokeObjectURL(url);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, pdfBytes, inPdf.length]);
+  }, [key, pdfBytes, pdf, inPdf.length]);
 
   if (!doc || !fields.length || !inPdf.length) return null;
   const file = `${doc.name.replace(/\.pdf$/i, "")}-filled.pdf`;
   const boxes = values.length + mine.fills.length;
   const markOf = (f: FormField, fromMe: boolean) => ({ x: f.x, y: f.y, w: f.w, h: f.h, mine: fromMe });
-  const marks = [...values.filter((p) => p.field?.page === previewPage).map((p) => markOf(p.field!, false)), ...mine.fills.filter((m) => m.field.page === previewPage).map((m) => markOf(m.field, true))];
+  const marks = [...values.filter((p) => p.field?.page === previewPage).map((p) => markOf(p.field!, !!p.line.mine)), ...mine.fills.filter((m) => m.field.page === previewPage).map((m) => markOf(m.field, true))];
+  // what Your details filled: answers the interview took from them, and boxes no answer took
+  const fromAnswers = values.filter((p, i) => p.line.mine && values.findIndex((q) => q.line === p.line) === i);
+  const mineList = [...fromAnswers.map((p) => ({ key: p.field!.key, label: p.field!.label || p.line.label, value: String(p.line.value) })), ...mine.fills.map((m) => ({ key: m.field.key, label: m.field.label, value: m.value }))];
   const askable = mine.askable.filter((a) => !mineFields.has(a.field));
   const askWords = [...new Set(askable.map((a) => WANTS_WORD[a.wants]))];
   return (
@@ -146,14 +155,14 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
           <Icon name="lock" className="mm-icon--sm" />
           Filled in your browser — nothing is uploaded.
         </p>
-        {mine.fills.length ? (
+        {mineList.length ? (
           <div className="mm-filled__mine">
             <span className="mm-label">From your details</span>
             <ul className="mm-filled__minelist">
-              {mine.fills.map((m) => (
-                <li key={m.field.key}>
+              {mineList.map((m) => (
+                <li key={m.key}>
                   <span className="mm-filled__minebox" aria-hidden="true" />
-                  <span className="mm-filled__minelabel">{m.field.label}</span>
+                  <span className="mm-filled__minelabel">{m.label}</span>
                   <strong className="mm-filled__minevalue">{m.value}</strong>
                 </li>
               ))}
@@ -292,6 +301,8 @@ function Preview({
   const [ready, setReady] = useState(false);
   const [width, setWidth] = useState(0);
   const [whole, setWhole] = useState(false);
+  // the same page as a picture, for printing the app (a canvas can print as a blank box)
+  const [snap, setSnap] = useState("");
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -308,7 +319,12 @@ function Preview({
         pdf = await openPdf(bytes.slice().buffer as ArrayBuffer);
         if (!alive || !canvas.current) return;
         await renderPage(pdf, page, canvas.current, width);
-        if (alive) setReady(true);
+        if (!alive) return;
+        setReady(true);
+        // print resolution, drawn off screen
+        const big = document.createElement("canvas");
+        await renderPage(pdf, page, big, 1100);
+        if (alive) setSnap(big.toDataURL("image/jpeg", 0.9));
       } catch (err) {
         if (alive) devNote("Preview of the filled PDF failed", err);
       }
@@ -332,6 +348,7 @@ function Preview({
       >
         <div className="mm-filled__page" style={band && s ? { transform: `translateY(${-Math.round(top * s)}px)` } : undefined}>
           <canvas ref={canvas} aria-label={`Page ${page} of your filled ${name}`} role="img" />
+          {snap ? <img className="mm-filled__printimg" src={snap} alt="" aria-hidden="true" /> : null}
           {ready && s
             ? marks.map((m, i) => <span key={i} className={`mm-filled__mark${m.mine ? " mm-filled__mark--mine" : ""}`} style={{ left: m.x * s - 1, top: m.y * s - 1, width: m.w * s + 2, height: m.h * s + 2 }} aria-hidden="true" />)
             : null}
