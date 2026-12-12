@@ -659,10 +659,16 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
   // less ...:", "Complete Steps 3–4(b) on Form W-4 for only ONE of these jobs."): asked as a question, and
   // the lines they govern are filled only when they hold. A condition asked only in some case (the
   // only-one-form rule, asked when there is more than one job) holds in the other cases.
+  // A question the model wrote and a line or another question uses, but left out of the interview's
+  // list (the line would never get a value): listed, after the question written before it.
+  if (!opts.dry) neededAsks(p, fixed);
   if (!opts.dry) conditionAsks(p, doc, fixed);
   // A case in which the form says to fill only some steps ("To claim exemption … check the box …
   // Then, complete Steps 1(a), 1(b), and 5. Do not complete any other steps."): asked first, and in
   // that case every other step's question is skipped and its line left blank.
+  // A choice the form prints as one field with a box per option (the W-4's filing status) that no
+  // question asks: asked where the form prints it (before the exempt rule, which may skip it).
+  if (!opts.dry) askedChoices(p, doc, fixed);
   if (!opts.dry) onlyStepsRule(p, doc, fixed);
   // A box that is one option of a choice ("tick only one option": grounds A–D) is ticked by that choice;
   // a separate yes/no line for the same box could tick a second option.
@@ -684,7 +690,8 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
 
   // A due date's count must be what its words say: "within 21 days of …" adds days, "by the date
   // shown on the order" adds none (the date the person copies IS the due date).
-  deadlineWording(p, ctx, opts.dry ? (item, why) => res.problems.push(`${item}: ${why}`) : (item, why) => fail(item, "its tab", why, "Write it again from the sentence that sets the limit"), opts.dry ? null : fixed);
+  if (!opts.dry) deadlineFrom(p, fixed);
+    deadlineWording(p, ctx, opts.dry ? (item, why) => res.problems.push(`${item}: ${why}`) : (item, why) => fail(item, "its tab", why, "Write it again from the sentence that sets the limit"), opts.dry ? null : fixed);
 
   // Steps: a detail box printed beside a step's boxes joins that step; every step asks in plain words
   if (!opts.dry) fragmentChoices(p, fixed);
@@ -823,6 +830,133 @@ function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: str
   }
 }
 
+function neededAsks(p: Prog, fixed: (item: string, what: string) => void) {
+  const ivs = [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n);
+  const listed = new Set(ivs.flatMap((n) => p.list(n, "questions")));
+  const defined = [...p.types.keys()];
+  const unlisted = [...p.types].filter(([n, t]) => t === "Ask" && !listed.has(n)).map(([n]) => n);
+  for (const iv of ivs) {
+    const order = p.list(iv, "questions");
+    const uses = [...p.list(iv, "results").flatMap((o) => [p.str(o, "formula"), p.str(o, "showIf")]), ...order.map((a) => p.str(a, "showIf"))].join(" ");
+    const added: string[] = [];
+    const names = new Set([...listed].map((a) => p.str(a, "name") ?? a));
+    for (const a of unlisted) {
+      // its value comes another way: a listed question of the same name, or the choice it repeats
+      // (a "Respondent" yes/no shown when "Who is signing?" is "Respondent")
+      const m = (p.str(a, "showIf") ?? "").trim().match(/^\w+\s*==\s*"([^"]*)"$/);
+      const q = (p.str(a, "question") ?? "").replace(/[?.:\s]+$/, "").trim().toLowerCase();
+      if (names.has(p.str(a, "name") ?? a) || (m && m[1].replace(/[?.:\s]+$/, "").trim().toLowerCase() === q)) continue;
+      if (listed.has(a) || !new RegExp(`\\b(${[p.str(a, "name") ?? a, a].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`).test(uses)) continue;
+      let at = -1;
+      order.forEach((e, j) => {
+        if (defined.indexOf(e) < defined.indexOf(a)) at = j;
+      });
+      order.splice(at + 1, 0, a);
+      listed.add(a);
+      names.add(p.str(a, "name") ?? a);
+      added.push(a);
+    }
+    if (!added.length) continue;
+    p.set(iv, { questions: `[${order.join(", ")}]` });
+    fixed(iv, `${added.length} question(s) its lines use were left out of its list: ${added.join(", ")}; asked`);
+  }
+}
+
+/** The case's own box (the W-4's "Exempt from withholding"), when no line ticks it: the tick box printed
+ * with the sentence the question quotes, ticked by the answer. */
+function caseBox(p: Prog, doc: DocPayload, iv: string, trigger: string, aim: string | undefined, fixed: (item: string, what: string) => void) {
+  const name = p.str(trigger, "name") ?? trigger;
+  const ref = new RegExp(`\\b(${[name, trigger].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
+  const outs = p.list(iv, "results");
+  if (outs.some((o) => ref.test(p.str(o, "formula") ?? ""))) return;
+  const page = p.num(trigger, "page");
+  const text = flatText(doc.pages.find((x) => x.n === page)?.text ?? "");
+  const at = text.indexOf(flatText(p.str(trigger, "quote") ?? "").slice(0, 40));
+  if (!page || at < 0) return;
+  const used = new Set([...p.types].filter(([, t]) => t === "Outcome").map(([n]) => p.str(n, "field")));
+  const box = (doc.fields ?? [])
+    .filter((f) => f.page === page && /check|radio/i.test(f.type) && !used.has(f.key))
+    .map((f) => ({ f, pos: text.indexOf(flatText(f.label.replace(/^…/, "")).slice(0, 30)) }))
+    .filter((x) => x.pos >= at && x.pos - at < 300)
+    .sort((x, y) => x.pos - y.pos)[0]?.f;
+  if (!box) return;
+  let id = `${trigger}_box`;
+  while (p.types.has(id)) id += "_";
+  const label = aim ? aim[0].toUpperCase() + aim.slice(1) : (p.str(trigger, "question") ?? box.label);
+  p.put(id, `${id} = Outcome(${lit(label)}, ${lit(name)}, ${page}, ${lit(p.str(trigger, "quote") ?? "")}, null, null, ${lit(box.key)})`);
+  p.set(iv, { results: `[${[...outs, id].join(", ")}]` });
+  fixed(id, `the box ${box.key} printed with ${trigger}'s sentence is ticked by its answer`);
+}
+
+/** "1(c)" -> 103, "3" -> 300: steps in the order the form prints them. */
+const stepRank = (s: string | null) => {
+  const m = s?.match(/(\d+)(?:\(([a-z])\))?/);
+  return m ? Number(m[1]) * 100 + (m[2] ? m[2].charCodeAt(0) - 96 : 0) : Infinity;
+};
+
+/** The step a text is printed in on its page: the last "Step N" line above it, and the "(c)" it starts with ("1(c)"). */
+function printedStep(doc: DocPayload, page: number | null, said: string): string | null {
+  const want = flatText(said).slice(0, 25);
+  if (want.length < 8) return null;
+  // no page given: the first page that prints it
+  const lines = (doc.pages.find((x) => (page ? x.n === page : flatText(x.text).includes(want)))?.text ?? "").split("\n");
+  const at = lines.findIndex((l) => flatText(l).includes(want));
+  if (at < 0) return null;
+  for (let i = at; i >= 0; i--) {
+    const m = lines[i].match(/^\s*Step\s+(\d+)\b/i);
+    if (!m) continue;
+    const sub = lines[at].match(/^\s*\(([a-z])\)\s/)?.[1];
+    return `${m[1]}${sub ? `(${sub})` : ""}`;
+  }
+  return null;
+}
+
+function askedChoices(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const ivs = [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n);
+  if (!ivs.length) return;
+  const groups = new Map<string, { key: string; page: number; label: string }[]>();
+  for (const f of (doc.fields ?? []).filter((x) => /check|radio/i.test(x.type))) {
+    const k = `${f.page}|${f.key.replace(/\[\d+\]$/, "")}`;
+    groups.set(k, [...(groups.get(k) ?? []), f]);
+  }
+  const same = (o: string, l: string) => {
+    const a = optWords(o);
+    const b = optWords(l.replace(/\s*\([^)]*\)?\s*$/, ""));
+    const shared = a.filter((w) => b.includes(w)).length;
+    return a.length > 0 && b.length > 0 && shared / a.length >= 0.75 && shared / b.length >= 0.75;
+  };
+  let n = 0;
+  for (const g of groups.values()) {
+    const labels = g.map((f) => f.label.trim());
+    if (g.length < 2 || labels.some((l) => optWords(l).length < 1) || new Set(labels).size < labels.length) continue;
+    const keys = new Set(g.map((f) => f.key));
+    const asked = ivs.some(
+      (iv) =>
+        p.list(iv, "questions").some((a) => p.str(a, "kind") === "select" && p.strList(a, "options").filter((o) => labels.some((l) => same(o, l))).length >= 2) ||
+        p.list(iv, "results").some((o) => keys.has(p.str(o, "field") ?? "")),
+    );
+    if (asked) continue;
+    const page = g[0].page;
+    const iv = ivs.find((x) => p.list(x, "results").some((o) => (doc.fields ?? []).some((f) => f.key === p.str(o, "field") && f.page === page))) ?? ivs[0];
+    const step = printedStep(doc, page, labels[0]);
+    const where = step ? `Step ${step}` : "";
+    let name = `choice${++n}`;
+    while (p.types.has(name)) name = `choice${++n}`;
+    const quote = labels[0] ? labels[0].replace(/\s*\([^)]*\)?\s*$/, "") : null;
+    p.put(name, `${name} = Ask(${lit(name)}, ${lit(`${where ? `${where}: ` : ""}Which of these applies to you?`)}, "select", [${labels.map(lit).join(", ")}], null, null, null, ${page}, ${quote ? lit(quote) : "null"})`);
+    const order = p.list(iv, "questions");
+    const mine = stepRank(where || null);
+    const before = mine === Infinity ? -1 : order.findIndex((a) => {
+      // the step its question names, else the step its quote is printed in
+      const r = stepRank(stepOf(p.str(a, "question") ?? "") ?? printedStep(doc, p.num(a, "page"), p.str(a, "quote") ?? ""));
+      return r !== Infinity && r > mine;
+    });
+    order.splice(before < 0 ? order.length : before, 0, name);
+    p.set(iv, { questions: `[${order.join(", ")}]` });
+    fixed(name, `the form's choice ${where || `on page ${page}`} (${labels.length} boxes, one field) was asked by no question; asked`);
+  }
+}
+
 /** A condition without the gates onlyStepsRule adds ("(c) && !(exempt == true)" -> "c"). */
 function withoutStepGates(p: Prog, c: string): string {
   let out = c;
@@ -846,12 +980,26 @@ function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: str
     for (const m of flat.matchAll(/\bcomplete (?:only )?(Steps?\s+[^.]{1,80}?)\.\s*Do not complete any other steps?\b\.?/gi)) {
       const allowed = (m[1].match(/\d+(?:\([a-z]\))?/gi) ?? []).map((x) => x.toLowerCase());
       if (!allowed.length || m.index == null) continue;
-      const ok = (step: string | null) => !!step && (allowed.includes(step) || (!/\(/.test(step) ? false : allowed.includes(step.replace(/\(.*$/, ""))));
+      // "1" (printed in Step 1, no letter) is kept when the rule keeps a part of Step 1 ("1(a)")
+      const ok = (step: string | null) => !!step && (allowed.includes(step) || (!/\(/.test(step) ? allowed.some((x) => x.startsWith(`${step}(`)) : allowed.includes(step.replace(/\(.*$/, ""))));
       // the passage the rule closes: the paragraph before it on its page
       const passage = flatText(flat.slice(Math.max(0, m.index - 1200), m.index + m[0].length));
+      // what the case is, in the sentence before the rule ("To claim exemption from withholding, certify …")
+      const aim = [...flat.slice(Math.max(0, m.index - 400), m.index).matchAll(/\bTo ([a-z]+(?: [a-z]+){1,4}),/gi)].pop()?.[1];
+      const aimStems = (aim ?? "").toLowerCase().split(" ").slice(1).filter((w) => w.length > 3).map((w) => w.slice(0, 6));
       for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
-        const asks = p.list(iv, "questions");
+        let asks = p.list(iv, "questions");
         const outs = p.list(iv, "results");
+        // else the yes/no that says that case (its question, quote or the line it fills: "Exempt from withholding")
+        const said = (a: string) => {
+          const ref = new RegExp(`\\b(${[p.str(a, "name") ?? a, a].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
+          const lines = outs.filter((o) => ref.test(p.str(o, "formula") ?? "")).map((o) => p.str(o, "label") ?? "");
+          return flatText([p.str(a, "question"), p.str(a, "quote"), ...lines].join(" "));
+        };
+        // (also one the model wrote but left out of every interview's list: then it is asked, first)
+        const listed = new Set([...p.types].filter(([, t]) => t === "Interview").flatMap(([n]) => p.list(n, "questions")));
+        const unlisted = [...p.types].filter(([n, t]) => t === "Ask" && !listed.has(n)).map(([n]) => n);
+        const named = aimStems.length ? [...asks, ...unlisted].find((a) => p.str(a, "kind") === "yesno" && aimStems.every((w) => said(a).includes(w))) : undefined;
         // the yes/no question whose quote is the nearest before the rule
         const trigger = asks
           .map((a) => {
@@ -859,9 +1007,15 @@ function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: str
             return { a, at: p.str(a, "kind") === "yesno" && q.length > 20 ? passage.lastIndexOf(q.slice(0, 40)) : -1 };
           })
           .filter((x) => x.at >= 0)
-          .sort((x, y) => y.at - x.at)[0]?.a;
+          .sort((x, y) => y.at - x.at)[0]?.a ?? named;
         if (!trigger) continue;
+        if (!asks.includes(trigger)) {
+          asks = [trigger, ...asks];
+          p.set(iv, { questions: `[${asks.join(", ")}]` });
+          fixed(trigger, "written but in no interview's list; asked");
+        }
         const name = p.str(trigger, "name") ?? trigger;
+        caseBox(p, doc, iv, trigger, aim, fixed);
         const refOf = (x: string) => new RegExp(`\\b(${[p.str(x, "name") ?? x, x].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
         const me = refOf(trigger);
         const gate = `!(${name} == true)`;
@@ -874,16 +1028,22 @@ function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: str
         // lines: the case's own box stays, and the lines of the steps it lists; the rest are blank in that case
         const keptOuts = new Set(outs.filter((o) => {
           const f = (p.str(o, "formula") ?? "").trim();
-          return (me.test(f) && f.replace(new RegExp(me.source, "g"), "").replace(/[\s()=!]|true|false/g, "") === "") || ok(stepOf(p.str(o, "label") ?? ""));
+          if ((me.test(f) && f.replace(new RegExp(me.source, "g"), "").replace(/[\s()=!]|true|false/g, "") === "") || ok(stepOf(p.str(o, "label") ?? ""))) return true;
+          // a line naming no step that copies a written detail (a name, an address): the person's details stay
+          const src = asks.find((a) => f === (p.str(a, "name") ?? a) || f === a);
+          return !stepOf(p.str(o, "label") ?? "") && !!src && /^(text|date)$/.test(p.str(src, "kind") ?? "");
         }));
         let gated = 0;
         for (const o of outs) if (!keptOuts.has(o) && gateIt(o)) gated++;
         // questions: kept when they name a listed step or only feed its lines; the rest are skipped
         for (const a of asks) {
           if (a === trigger) continue;
-          const named = stepOf(`${p.str(a, "question") ?? ""} ${p.str(a, "help") ?? ""}`);
-          const feeds = outs.filter((o) => refOf(a).test(p.str(o, "formula") ?? ""));
-          if (named ? ok(named) : feeds.length > 0 && feeds.every((o) => keptOuts.has(o))) continue;
+          // the step its question names, else the step its words are printed in (its quote, question or first option)
+          const named = stepOf(`${p.str(a, "question") ?? ""} ${p.str(a, "help") ?? ""}`) ?? (p.strList(a, "options")[0] ? printedStep(doc, null, p.strList(a, "options")[0]) : null) ?? [p.str(a, "quote"), p.str(a, "question")].map((t) => printedStep(doc, p.num(a, "page"), t ?? "")).find(Boolean) ?? null;
+          const feeds = outs.filter((o) => refOf(a).test(`${p.str(o, "formula") ?? ""} ${p.str(o, "showIf") ?? ""}`));
+          // a question that names no step and fills no line yet (a name or address the server places in its
+          // box later) is kept: the steps the case keeps are the person's details
+          if (named ? ok(named) : feeds.every((o) => keptOuts.has(o))) continue;
           if (gateIt(a)) gated++;
         }
         // asked before any question it skips, with the form's words
@@ -1015,6 +1175,49 @@ function limitFirst(p: Prog, doc: DocPayload, fixed: (item: string, what: string
     p.put(due, `${due} = Deadline(${lit(label)}, ${lit(l.text.replace(/\.+$/, ""))}, ${n}, null, ${l.page}, ${lit(l.text)})`);
     p.set(section, { children: `[${[...p.list(section, "children"), due].join(", ")}]` });
     fixed(due, `the form's time limit as a due date: ${n} days`);
+  }
+}
+
+/**
+ * A due date "by the date shown on the order" is the date the person copies from that order: the
+ * question it reads must ask that date (not the date they sign), and the Deadline is shown (a
+ * Deadline in no tab goes beside the Interview).
+ */
+function deadlineFrom(p: Prog, fixed: (item: string, what: string) => void) {
+  const ivs = [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n);
+  const sections = [...p.types].filter(([, t]) => t === "Section").map(([n]) => n);
+  for (const d of [...p.types].filter(([, t]) => t === "Deadline").map(([n]) => n)) {
+    if (!sections.some((s) => p.list(s, "children").includes(d))) {
+      const home = sections.find((s) => ivs.some((iv) => p.list(s, "children").includes(iv)));
+      if (home) {
+        p.set(home, { children: `[${[...p.list(home, "children"), d].join(", ")}]` });
+        fixed(d, `in no tab; shown beside the Interview in ${home}`);
+      }
+    }
+    if (p.num(d, "days") != null) continue;
+    const said = `${p.str(d, "rule") ?? ""} ${p.str(d, "quote") ?? ""}`;
+    if (!BY_DATE.test(said)) continue;
+    const obj = said.match(/\bdate\s+(?:shown|given|printed|stated|written|specified)\s+(?:on|in)\s+(?:the\s+)?(?:form\s+)?([a-z][a-z ]{2,40}?)(?=[.,;]|\s+(?:you|if|and|or|but)\b|$)/i)?.[1]?.trim();
+    if (!obj) continue;
+    const need = obj.toLowerCase().split(/\s+/).filter((w) => w.length > 3).map((w) => w.slice(0, 5));
+    const asks = [...p.types].filter(([, t]) => t === "Ask").map(([n]) => n);
+    const text = (a: string) => `${p.str(a, "question") ?? ""} ${p.str(a, "quote") ?? ""} ${p.str(a, "help") ?? ""}`.toLowerCase();
+    const reads = (a: string) => p.str(a, "kind") === "date" && need.length > 0 && need.every((w) => text(a).includes(w));
+    const from = p.str(d, "from");
+    const cur = from ? asks.find((a) => a === from || p.str(a, "name") === from) : undefined;
+    if (cur && reads(cur)) continue;
+    let ask = asks.find(reads);
+    if (!ask) {
+      const iv = ivs.find((x) => sections.some((s) => p.list(s, "children").includes(x) && p.list(s, "children").includes(d))) ?? ivs[0];
+      if (!iv) continue;
+      ask = `${d}_date`;
+      while (p.types.has(ask)) ask += "_";
+      const page = p.num(d, "page");
+      p.put(ask, `${ask} = Ask(${lit(ask)}, ${lit(`What date is shown on the ${obj}?`)}, "date", null, null, null, null, ${page ?? "null"}, ${lit(p.str(d, "quote") ?? "")})`);
+      p.set(iv, { questions: `[${[...p.list(iv, "questions"), ask].join(", ")}]` });
+    }
+    p.set(d, { from: lit(p.str(ask, "name") ?? ask) });
+    fixed(d, `due by the date shown on the ${obj}: it reads ${ask}${cur ? `, not ${cur}` : ""}`);
   }
 }
 

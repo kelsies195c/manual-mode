@@ -48,7 +48,10 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
   // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)
-  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice) && !/^signature$/i.test(p.line.label.replace(/^[\d.\s]+/, "").trim()));
+  // (a value that did go into a box, asked twice as two lines, is not missed: it is in the PDF)
+  const norm = (v: unknown) => String(v ?? "").toLowerCase().replace(/[\s-]+/g, "");
+  const inBoxes = new Set([...placed.filter((p) => p.field && p.line.value != null).map((p) => norm(p.line.value)), ...mine.fills.map((m) => norm(m.value))]);
+  const missed = placed.filter((p) => !p.field && !(typeof p.line.value === "string" && inBoxes.has(norm(p.line.value))) && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice) && !/^signature$/i.test(p.line.label.replace(/^[\d.\s]+/, "").trim()));
   const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? mine.fills[0]?.field.page ?? 1;
   const writes = [...values.map((p) => ({ ids: p.field!.ids, value: p.value as string | boolean })), ...mine.fills.map((m) => ({ ids: m.field.ids, value: m.value }))];
   const key = JSON.stringify(writes);
