@@ -1,6 +1,46 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38. Round 6 (paperwork filled back): 38.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38. Round 6 (paperwork filled back): 38. Round 7 (interviews in plain steps): 34.
+
+## Round 7: interviews in plain steps (34 live calls)
+
+Round 6 filled the real PDFs back, but the interviews read like the form re-skinned: the contract asked 44 one-box questions by their printed labels, and TE13 asked its grounds as "The respondent, declares that: (tick only one option)". This round groups boxes into steps asked in plain words, and the gates check it.
+
+| Sample | Before (Round 6) | After |
+|---|---|---|
+| Contract (CSA) | 44 questions, one box each, first three "Cloud Service", "Affiliates are authorized to access Customer’s account.", "Subscription Start Date" | 11 steps (22 boxes, 8 steps of 2–3 boxes): What service is being provided? · Who are the two parties? · When does it start and how long does it run? · Does it auto-renew? · What services are covered, and what support is included? · When must invoices be paid, and how often are invoices sent? · What are the liability caps? · Which state's law governs, and where are disputes heard? · Is there a Data Processing Agreement? · Who signs for the provider? · Who signs for the customer? |
+| TE13 | 31 questions; grounds asked as "The respondent, declares that: (tick only one option)" | 7 steps (26 boxes): Who is the respondent? · What is the respondent’s address? · PCN and registration · Which ground applies? (A–D in the form's words, the printed lead-in shown small underneath, p. 3) · the payment details of ground D · Who is signing? · the order date for the 21-day Deadline |
+| W-4 | 10 questions | unchanged (the shipped program still passes every gate with the new code; not rebuilt) |
+| Poker | – | unchanged, passes |
+
+Quotes: contract 56/56, TE13 59/59 (all word for word). Both shipped programs are live builds of this round sent through the final route (`--replay`, 0 calls): contract try 1 of `eval/results/prebuild-2026-12-12-02-20-18-contract.json`, TE13 try 1 of `prebuild-2026-12-12-02-27-06-parking.json`. Replays: `eval/results/prebuild-replay-2026-12-12-02-45-41-w4-contract-parking-poker.json`. Live runs: contract 15 builds (30 calls), TE13 2 builds (4 calls). As built live, 1 contract build passed every gate; the first four stopped early because the model listed one question per box (a1 … a80) in the Interview, which the route now stops and asks again once (see below).
+
+What changed (generic; nothing names a sample):
+
+- **Steps.** `Ask` takes `group` (a plain question; asks that share it are one step, at the place of the first) and `example` (the placeholder). The Interview shows "Step N of M", each box with its printed label underneath ("On the form: “PROVIDER”") and its page chip; a step is sent with Next / Skip / See my form. Without groups it behaves as before.
+- **Dates** are typed as Day/Month/Year on a UK document and Month/Day/Year on a US one (decided from the document: £, postcodes, HMCTS, GOV.UK, "colour" against $, ZIP, IRS, "color"), with a calendar button and the date read back in words ("Friday, November 20, 2026"). A filled US text box gets "November 20, 2026", numbers on an English document are grouped with commas. The Deadline shows "Due Tuesday 22 December 2026" in the document's style.
+- **Prompt.** The interview recipe asks for 6–15 steps of boxes printed together, each a short question; the plan names its steps; the Interview line is written last; a document with 40+ boxes gets "ask at most 30 of them, name the asks by what they ask". A contract gets its step order (parties, what is bought, dates, renewal, cost, caps, law and courts, each signer).
+- **Route repairs:** an Interview listing 36+ counted names stops early and is asked again once; a box printed next to a step's boxes joins it; questions the follow-up adds are asked where their box is printed (or before the question they open); a step asking the same boxes for two parties becomes one step per party; two one-box steps whose boxes are printed together share a card ("When must invoices be paid, and how often are invoices sent?"); an address of 3+ boxes inside a bigger step gets its own card; the same box asked twice is asked once; a yes/no that only repeats a choice just made goes (its box follows the choice); a yes/no that is a label and only opens other questions goes; a number no box takes and nothing reads goes; a "choice" made of a sentence's pieces ("x the fees …", "The greater of", "or") is taken out; a one-question step under a heading that is not a question is asked under its own question; a question that is the printed label is rewritten ("How many other dependents?", "What are the deductions?").
+- **Filling:** a chosen option ticks its printed box rather than a text box the model named; the same words printed on two pages tick the one on the line's page; an amount over 100 is not put in a box printed before "x the fees …" (it goes to "write in by hand").
+- **Done screen:** the title is the document's ("Your TE13 witness statement, filled in", "Your Cloud Service Agreement, filled in", "Your Form W-4, filled in"), from the PDF title or its first heading. "Left for you" is at most four plain actions grouped by the form's blocks, with where they are ("Write in “Last name”, “Address” and 3 more · Step 1: Enter Personal Information, page 1"; "Both parties sign the Cover Page · page 4"); an answer with no box is "Write it in by hand: General Cap Amount “$100,000” next to its label on page 2". A signature is never listed as something to type.
+- **Home:** "Don’t read the paperwork. Answer it." with a lead naming tax forms, contracts, court forms and rulebooks.
+
+New gates (`scripts/prebuild.mts`): contract 8–16 steps with 3+ multi-box steps, every step a plain question, both parties, 2 of period/fees/payment period, governing law and chosen courts, both signers' names; TE13 grounds under a plain question (no "declares"/"tick"), every step plain, at most 14 steps; the 21-day limit counts as asked when a cited 21-day Deadline counts from a date the Interview asks.
+
+Checked by hand (`scripts/shots.mjs fill` with an answer plan in headless Chrome and Thorium 138, download read back with `scripts/fill-check.sh values`, pages rendered with pdftoppm and looked at). Chrome and Thorium give the same field values for all three forms:
+
+- **Contract**: Cloud Service, PROVIDER "Example Cloud Ltd", CUSTOMER "Example Customer Inc.", Effective Date and Subscription Start Date "November 20, 2026", Subscription Period "12 months", the non-renewal option ticked, SLA, Technical Support, Payment Period, Invoice Period "Annually", Governing Law "Delaware", Chosen Courts "Wilmington, Delaware", both signers' names, titles and dates; signatures empty.
+- **TE13**, ground D: PCN in its box groups, name, registration, title, names, address, postcode, email, ground D ticked and A–C blank, paid date "02 10 2026" in its Day/Month/Year boxes, Debit card ticked, paid to, receipt, "I believe" and Respondent ticked, date, full name; signature empty. Deadline: order date 1 December 2026 → "Due Tuesday 22 December 2026".
+- **W-4**: as Round 6 (c1_1 MFJ, 3(a) 4,400, 3(b) 500, 3 4,900, 4(a) 1,200, 4(c) 50).
+
+Screenshots: `docs/shots/p6-*.png` (home, the first steps of each interview, TE13's grounds and order-date steps, each done screen, TE13's Deadline; 1440 and 390 wide).
+
+Remaining issues:
+
+- The contract's liability caps: the PDF's cap boxes are a sentence with three alternatives (a multiple of fees, a dollar amount, or the greater of both) and their field names don't say which is which; the interview asks one dollar amount per cap, which the app now leaves to write in by hand instead of putting it in the multiplier box.
+- TE13's grounds read "Which ground applies?" (plain, but not the warmer "Why are you challenging it?"), and the follow-up step for ground C/D is headed "What ground are you appealing on?".
+- The contract asks no fees box ("What does it cost?" became payment and invoice timing); "Left for you" lists the Security Policy block on page 4 as ticks and two write-ins.
+- Live contract builds still rarely pass alone (1 of 15 this round); the shipped app relies on the route's repairs.
 
 ## Round 6: real paperwork, filled back (38 live calls)
 
