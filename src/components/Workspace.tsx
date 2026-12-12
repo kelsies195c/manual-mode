@@ -25,6 +25,7 @@ import { ChatPanel } from "./ChatPanel";
 import { Icon } from "./Icon";
 import { PagesColumn } from "./PagesColumn";
 import { SourceDrawer } from "./SourceDrawer";
+import { plainTitle } from "@/lib/format";
 
 export type WorkSource =
   | { kind: "new"; name: string; bytes: ArrayBuffer; request?: string }
@@ -47,7 +48,7 @@ interface Stats {
   edit: boolean;
 }
 
-const appTitle = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "";
+const appTitle = (program: string) => plainTitle(program.match(/^\s*root\s*=\s*ManualApp\(\s*"((?:[^"\\]|\\.)*)"/m)?.[1] ?? "");
 const appKind = (program: string) => program.match(/^\s*root\s*=\s*ManualApp\([^\n]*?"(manual|procedure|form|code|rulebook|other)"/m)?.[1] ?? "other";
 const KIND_WORD: Record<string, string> = { manual: "manual", procedure: "procedure", form: "form", code: "code", rulebook: "rulebook", other: "document" };
 const secs = (ms: number | null) => (ms == null ? "" : `${(ms / 1000).toFixed(1)} s`);

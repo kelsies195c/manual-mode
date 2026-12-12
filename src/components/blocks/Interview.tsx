@@ -151,7 +151,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   };
   // Your details fill the boxes that ask for them until the person answers otherwise
   const profile = useProfile();
-  const { doc } = useDoc();
+  const { doc, fields } = useDoc();
   const mine = detailAnswers(asks, printedOf, profile, doc?.pages ?? []);
   const st = { ...saved, values: { ...Object.fromEntries(Object.entries(mine).filter(([k]) => !(k in saved.values))), ...saved.values } };
   const fromMe = (a: AskP) => !!mine[varName(a.name)] && st.values[varName(a.name)] === mine[varName(a.name)];
@@ -218,11 +218,15 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
     ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, unit: text(o.unit) || undefined, ...(selectOf(o) ? { choice: true } : {}), ...(lineFromMe(o) ? { mine: true } : {}) })),
     ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)] && !copied.has(a)).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
     // the boxes of lines that don't apply stay blank and are not "left for you" (another ground's details)
-    ...outs.filter((o) => !lines.includes(o) && text(o.field)).map((o) => ({ label: text(o.label), value: null, field: text(o.field) })),
+    ...outs.filter((o) => !lines.includes(o) && text(o.field)).map((o) => ({ label: text(o.label), value: null, field: text(o.field), off: true })),
+    // a choice the person's path skips (the filing status on an exempt W-4): its boxes are not left for them
+    ...asks.filter((a) => kindOf(a) === "select" && !shown.includes(a)).map((a) => ({ label: text(a.question), value: null, choice: true, off: true, options: strings(a.options) })),
   ];
   const fillKey = JSON.stringify(fill);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fillLines = useMemo(() => fill, [fillKey]);
+  // the filled PDF shows above, so the answers list is a record, not lines to copy
+  const pdfFill = fields.length > 0 && fill.some((f) => f.field);
 
   return (
     <div ref={root} className={`mm-interview${st.done ? " is-done" : ""}${enter}`}>
@@ -230,7 +234,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
       <div className="mm-interview__head">
         <h3 className="mm-h3">{title}</h3>
         {/* the questions that apply change with the answers, so no total that would jump ("1 of 10" -> "3 of 11") */}
-        <span className="mm-meta mm-num">{st.done ? `${answered} answers` : grouped ? `Step ${idx + 1} of ${steps.length}` : `Question ${idx + 1}`}</span>
+        <span className="mm-meta mm-num">{st.done ? `${answered} ${answered === 1 ? "answer" : "answers"}` : grouped ? `Step ${idx + 1} of ${steps.length}` : `Question ${idx + 1}`}</span>
       </div>
       <div className="mm-wizard__segs mm-interview__segs" role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={st.done ? steps.length : idx}>
         {steps.map((x, k) => (
@@ -271,7 +275,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
           ) : (
             <div className="mm-interview__card mm-interview__card--done">
               <h4 ref={head} tabIndex={-1} className="mm-interview__q">
-                {doneText || "Done. Copy these lines onto the form."}
+                {doneText || (pdfFill ? "Your answers" : "Done. Copy these lines onto the form.")}
               </h4>
               <ol className="mm-interview__answers">
                 {steps.flatMap((x, k) => [
@@ -290,7 +294,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
                 ])}
               </ol>
               <div className="mm-row">
-                <CopyButton text={shown.map((a) => `${text(a.question)} ${shownValue(a, st.values[varName(a.name)] ?? "")}`).join("\n")} label="Copy answers" />
+                <CopyButton text={shown.map((a) => `${text(a.question).replace(/[\s:?]+$/, "")}${/\?\s*$/.test(text(a.question)) ? "?" : ":"} ${shownValue(a, st.values[varName(a.name)] ?? "")}`).join("\n")} label="Copy answers" />
                 <button type="button" className="mm-btn" onClick={() => go(Math.max(0, steps.length - 1))}>
                   <Icon name="left" />
                   Back
@@ -671,7 +675,7 @@ function Lines({ title, lines, vars, done, answered }: { title: string; lines: O
         <Icon name="right" className="mm-icon--sm mm-interview__linesbar-icon" />
       </button>
       <div className="mm-interview__lines-head">
-        <span className="mm-label">{done ? "Your lines" : answered ? "Your lines so far" : "Your lines will appear here"}</span>
+        <span className="mm-label">{done ? "Your lines" : answered || filled ? "Your lines so far" : "Your lines will appear here"}</span>
         {done ? (
           <button type="button" className="mm-btn mm-btn--sm mm-btn--ink" onClick={() => void navigator.clipboard?.writeText(copy).then(() => setCopied(true))}>
             {copied ? "Copied" : "Copy"}

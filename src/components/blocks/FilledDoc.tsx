@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useDoc } from "@/lib/doc-context";
-import { leftForYou, placeLines, type FillLine } from "@/lib/fill";
+import { leftForYou, offFields, placeLines, type FillLine } from "@/lib/fill";
 import type { FormField } from "@/lib/form-fields";
 import { fillForm, openPdf, renderPage } from "@/lib/pdf";
 import { devNote, formatAmount } from "@/lib/format";
@@ -34,16 +34,17 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
     return profileFills(fields, new Set(placed.filter((p) => p.field).map((p) => p.field as FormField)), profile, doc.pages);
   }, [doc, fields, placed, profile]);
   const mineFields = useMemo(() => new Set(mine.fills.map((m) => m.field)), [mine]);
+  const off = useMemo(() => offFields(lines, fields), [lines, fields]);
   // What is left for the person: the profile's boxes count as filled.
   const left = useMemo(() => {
     if (!doc || !placed.length) return { items: [], headline: "" };
     const asPlaced = mine.fills.map((m) => ({ line: { label: m.wants, value: m.value }, field: m.field, how: "label" as const, value: m.value }));
     return leftForYou(
-      fields.filter((f) => !mineFields.has(f)),
+      fields.filter((f) => !mineFields.has(f) && !off.has(f)),
       [...placed, ...asPlaced],
       doc.pages,
     );
-  }, [doc, fields, placed, mine, mineFields]);
+  }, [doc, fields, placed, mine, mineFields, off]);
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
   // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)

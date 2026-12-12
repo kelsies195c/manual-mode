@@ -15,6 +15,7 @@ import { shapeApp, type Node, type Tab } from "@/lib/structure";
 import { Icon, type IconName } from "../Icon";
 import { Cite, CiteLine, useWeak } from "./Cite";
 import { PlayerPicker, playerAxis, usePlayerCount } from "./Players";
+import { plainTitle } from "@/lib/format";
 
 const KIND_LABEL: Record<string, string> = {
   manual: "Manual",
@@ -132,7 +133,7 @@ export function ManualAppView({
           <span className="mm-tag">{KIND_LABEL[docKind] ?? "Document"}</span>
           {subtitle ? <span>{subtitle}</span> : null}
         </div>
-        <h1 className="mm-h1">{title}</h1>
+        <h1 className="mm-h1">{plainTitle(title)}</h1>
       </header>
       {docKind === "other" && !chrome.building ? <NotAManual /> : null}
       <div className="mm-app__body">

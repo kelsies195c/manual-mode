@@ -30,6 +30,21 @@ export interface FillLine {
   unit?: string;
   /** the answer came from Your details (shown dashed on the filled page) */
   mine?: boolean;
+  /** off the person's path (an exempt path skips this step): its box stays blank and is not "left for you" */
+  off?: boolean;
+  /** with off: the printed options of a choice that wasn't asked (their boxes are off too) */
+  options?: string[];
+}
+
+/** The boxes of lines and choices off the person's path: the box a line names, the boxes printed with a skipped choice's options. */
+export function offFields(lines: FillLine[], fields: FormField[]): Set<FormField> {
+  const out = new Set<FormField>();
+  for (const l of lines.filter((x) => x.off)) {
+    const want = l.field?.trim();
+    if (want) fields.filter((f) => f.key === want || f.name === want).forEach((f) => out.add(f));
+    for (const o of l.options ?? []) fields.filter((f) => isTick(f) && matchesOption(f, o)).forEach((f) => out.add(f));
+  }
+  return out;
 }
 
 export interface Placed {
@@ -366,7 +381,8 @@ export function leftForYou(fields: FormField[], placed: Placed[], pages: PageInf
     const tick = ticks.length > 1 && !picked ? `tick what applies (${some(ticks.map((f) => f.label))})` : "";
     const what = [tick, write].filter(Boolean).join(" and ");
     if (what) items.push({ where, page, what: what[0].toUpperCase() + what.slice(1), optional: !write });
-    else if (ticks.length === 1 && !picked) items.push({ where, page, what: `Tick “${short(ticks[0].label)}” only if it applies`, optional: true });
+    // a label read mid-sentence ("the higher paying job. Otherwise, Step 2…") is no name for the box: the block names it
+    else if (ticks.length === 1 && !picked) items.push({ where, page, what: /^[a-z…]/.test(ticks[0].label.trim()) ? "Tick the box only if it applies" : `Tick “${short(ticks[0].label)}” only if it applies`, optional: true });
   }
   // where to sign: the printed "signature" on the filled pages (a signature field, or a line with none)
   for (const p of pages) {
