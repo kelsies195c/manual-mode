@@ -10,6 +10,7 @@
 
 import { CALL, HEAD, listRefs, splitArgs, stripStrings } from "./tidy";
 import { calcFaults, planTools, variantRow } from "./coverage";
+import { calcProblems, specFromStatements } from "./calcs";
 import { formulaNumbers, printedOn } from "@/lib/expr";
 import type { DocPayload } from "@/lib/llm";
 
@@ -321,7 +322,7 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
       const inputs = listRefs(c.args[1]);
       if (inputs.length !== 1 || (strArg(c.args[2]) ?? "").trim() !== strArg(argsOf(inputs[0])?.args[0])) return false;
       const opts = listRefs(argsOf(inputs[0])?.args[2]).map((o) => argsOf(o)?.args ?? []);
-      return opts.length > 1 && opts.every((o) => (strArg(o[0]) ?? "").match(/\d+/)?.[0] === String(Number(o[1])));
+      return opts.length > 1 && opts.every((o) => { const n = (strArg(o[0]) ?? "").match(/\d+(?:\.\d+)?/)?.[0]; return n != null && Number(n) === Number(o[1]); });
     });
     if (!echo.length) continue;
     setKids(tab, kids.filter((k) => !echo.includes(k)));
@@ -342,7 +343,11 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
         const options = new Set(listRefs(c.args[1]).flatMap((i) => listRefs(argsOf(i)?.args[2])).map((o) => Number(argsOf(o)?.args[1])));
         const pageText = ctx.doc?.pages.find((p) => p.n === Number(c.args[5]))?.text;
         const unbacked = pageText == null ? [] : formulaNumbers(strArg(c.args[2]) ?? "").filter((n) => !options.has(n) && !printedOn(n, pageText));
-        return f.undef.length + f.ops.length + f.unread.length + unbacked.length > 0;
+        // what it computes: a constant, an echo, a value its row doesn't print, arithmetic against its worksheet
+        const spec = specFromStatements(k, latest, splitArgs);
+        const run = spec && ctx.doc ? calcProblems(spec, ctx.doc.pages, Number(c.args[5])).faults : [];
+        if (run.length) notes.push(`${k}: ${run.join("; ")}`);
+        return f.undef.length + f.ops.length + f.unread.length + unbacked.length + run.length > 0;
       });
       if (!wrong.length) continue;
       setKids(tab, kids.filter((k) => !wrong.includes(k)));
@@ -488,6 +493,66 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
       args[1] = `[${sorted.join(", ")}]`;
       put(name, write(c.m, name, "Checklist", args));
       notes.push(`variant groups split in several runs: ${name} items ordered by group`);
+    }
+  }
+
+  // 10. A StepWizard of one step is no procedure ("Driving in hot weather, 1 steps"): it becomes a
+  // Callout with the wizard's title and the step's words, citing the same sentence.
+  for (const [name, type] of [...types]) {
+    if (type !== "StepWizard") continue;
+    const w = argsOf(name);
+    const steps = listRefs(w?.args[1]);
+    const s = steps.length === 1 ? argsOf(steps[0]) : null;
+    if (!w || !s || s.m[4] !== "Step") continue;
+    // Step(title, page, quote, detail?, caution?) -> Callout(kind, title, page, quote, body)
+    const body = [strArg(s.args[0]), strArg(s.args[3]), strArg(s.args[4])].filter(Boolean).map((x) => x!.replace(/[.\s]*$/, ".")).join(" ");
+    put(name, write(w.m, name, "Callout", ['"tip"', w.args[0] ?? '""', s.args[1] ?? "null", s.args[2] ?? '""', lit(body)]));
+    notes.push(`one-step wizard: ${name} -> Callout`);
+  }
+
+  // 11. A rulebook about one game: a rule, question or setup item for another game it only mentions in
+  // passing ("In stud, when facing a bet, ..." in a hold'em app) is left out. The other games are the
+  // words the document uses as "In <game>," / "<game> games" that neither its headings nor the app's
+  // own titles name.
+  if (docKind === "rulebook") {
+    const flatWord = (w: string) => w.toLowerCase().replace(/[’'`-]/g, "");
+    const headings = ctx.docText.split("\n").filter((l) => { const t = l.replace(/[^A-Za-z]/g, ""); return t.length >= 4 && (t === t.toUpperCase() || /^\s*(section|chapter|part)\s+\d+\s*[-–:]\s*[^,.]{0,40}$/i.test(l)); });
+    const titles = [...latest.values()].map((st) => st.match(CALL)).filter((m) => m && ["ManualApp", "Section", "BettingTracker", "TurnTracker"].includes(m[4])).map((m) => [0, 1].map((i) => strArg(splitArgs(m![5])[i]) ?? "").join(" "));
+    const subject = new Set(`${headings.join(" ")} ${titles.join(" ")}`.split(/[^A-Za-z’'`-]+/).map(flatWord).filter(Boolean));
+    const COMMON = new Set(["the", "a", "an", "all", "most", "some", "other", "these", "those", "such", "any", "each", "both", "either", "this", "that", "many", "certain", "home", "money", "private", "public", "casino", "big", "small", "live", "home"]);
+    // a game is named as a condition at least once ("In stud, ...", "In stud games, ...") and mentioned again
+    const named = new Set([...ctx.docText.matchAll(/\b(?:In|At)\s+([a-z][\w’'-]+)(?:\s+games?)?,/g)].map((m) => flatWord(m[1])).filter((w) => w.length >= 3 && !COMMON.has(w)));
+    const mentions = (w: string) => (ctx.docText.toLowerCase().replace(/[’'`-]/g, "").match(new RegExp(`\\b${w}\\b`, "g")) ?? []).length;
+    const other = [...named].filter((w) => !/^non/.test(w) && mentions(w) >= 2 && !subject.has(w));
+    if (other.length) {
+      const re = new RegExp(`\\b(?:in|at|for|of|playing)\\s+(?:a\\s+)?(${other.join("|")})\\b|\\b(${other.join("|")})\\s+games?\\b`, "i");
+      const lists: [string, number, string][] = [["RuleLookup", 1, "Rule"], ["Quiz", 1, "Question"], ["Checklist", 1, "CheckItem"]];
+      for (const [owner, at, item] of lists)
+        for (const [name, type] of [...types]) {
+          if (type !== owner) continue;
+          const a = argsOf(name)!;
+          const items = listRefs(a.args[at]);
+          // the question names the other game, or the rule's answer is about it ("a game with two betting
+          // rounds (such as lowball or draw) allows ...")
+          const about = new RegExp(`\\((?:such as|e\\.g\\.,?|like)\\s+(?:[^)]*\\b)?(${other.join("|")})\\b`, "i");
+          const flat = (v: string | undefined) => (strArg(v) ?? "").toLowerCase().replace(/[’'`-]/g, "");
+          const drop = items.filter((x) => types.get(x) === item && (re.test(flat(argsOf(x)?.args[0])) || (item === "Rule" && about.test(flat(argsOf(x)?.args[1])))));
+          // a list item of an answer for the other game ("(c) In stud, you pick up your upcards ...") is cut
+          if (item === "Rule")
+            for (const x of items.filter((y) => !drop.includes(y) && types.get(y) === "Rule")) {
+              const r = argsOf(x)!;
+              const ans = strArg(r.args[1]) ?? "";
+              const cut = ans.replace(new RegExp(`\\s*\\([a-z]\\)\\s+(?:In|At)\\s+(?:${other.join("|")})\\b[^.]*\\.`, "gi"), "");
+              if (cut === ans || cut.trim().length < 20) continue;
+              r.args[1] = JSON.stringify(cut.trim());
+              put(x, write(r.m, x, "Rule", r.args));
+              notes.push(`answer part for another game cut: ${x}`);
+            }
+          if (!drop.length || drop.length === items.length) continue;
+          a.args[at] = `[${items.filter((x) => !drop.includes(x)).join(", ")}]`;
+          put(name, write(a.m, name, owner, a.args));
+          notes.push(`rules for another game (${other.join(", ")}): ${drop.join(", ")} left out of ${name}`);
+        }
     }
   }
 

@@ -19,10 +19,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { createParser, type ElementNode, type LibraryJSONSchema } from "@openuidev/lang-core";
 import { POST } from "../src/app/api/build/route";
-import { calcFaults } from "../src/app/api/build/coverage";
+import { calcFaults, docConditions } from "../src/app/api/build/coverage";
+import { calcProblems, type CalcSpec } from "../src/app/api/build/calcs";
+import { checkConsistency } from "../src/app/api/build/consistency";
 import spec from "../src/generated/spec.json";
 import { createMatcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
+import { withoutPhases } from "../src/lib/build-client";
 import { adoptSections, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "../src/lib/program-text";
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
 import { readFieldsForModel, readPages, type EvalPage } from "./eval-pdf.mts";
@@ -58,8 +61,20 @@ const SAMPLES: Sample[] = [
         // line 4 of the Multiple Jobs Worksheet: the annual amount (line 1 or 2c) / pay periods (line 3)
         // A Multiple Jobs calculator, when the app has one, works out line 4: the annual amount (line 1
         // or 2c) / pay periods (line 3). One that doesn't is left out by the route's last guard.
-        // Step 3 applies to everyone (under the income limit): its count questions show whatever the other answers are
-        "Step 3 questions asked whatever the other answers": asks.filter((a) => /child|dependent/i.test(String(a.props.question))).length > 0 && asks.filter((a) => /child|dependent/i.test(String(a.props.question))).every((a) => shownAlways(a, asks)),
+        // Step 3 applies to everyone under its income limit: its count questions show whatever the other
+        // answers are, once the conditions the form prints next to the lines hold
+        "Step 3 questions asked whatever the other answers": asks.filter((a) => /child|dependent/i.test(String(a.props.question))).length > 0 && asks.filter((a) => /child|dependent/i.test(String(a.props.question))).every((a) => shownAlways(a, asks, conditionAsks(asks))),
+        "filing status asked with the form's choices (Step 1(c))": asks.some((a) => a.props.kind === "select" && ((a.props.options as string[]) ?? []).filter((o) => /single|jointly|head of household/i.test(o)).length >= 3),
+        "the $200,000 / $400,000 income condition of Step 3, asked and cited": asks.some((a) => a.props.kind === "yesno" && /200,?000/.test(`${a.props.question} ${a.props.quote}`) && /400,?000/.test(`${a.props.question} ${a.props.quote}`)),
+        "Steps 3–4(b) on only ONE W-4: asked, cited, and those lines filled only on that form": (() => {
+          const one = asks.find((a) => a.props.kind === "yesno" && /only one/i.test(String(a.props.quote ?? "")));
+          if (!one) return false;
+          const ref = new RegExp(`\\b(${[vn(one.props.name), one.statementId].filter(Boolean).join("|")})\\b`);
+          const lines = (re: RegExp) => outs.filter((o) => re.test(String(o.props.label)));
+          const gated = (re: RegExp) => lines(re).length > 0 && lines(re).every((o) => ref.test(String(o.props.showIf ?? "")));
+          // 3(a), 3(b), 3, 4(a), 4(b) only on that form; 4(c) on every form
+          return gated(/\b3\s*\(?[ab]\)?|step\s*3\b|^3\b/i) && gated(/4\s*\(?[ab]\)/i) && !lines(/4\s*\(?c\)/i).some((o) => ref.test(String(o.props.showIf ?? "")));
+        })(),
         "no wrong Multiple Jobs math (2480/26, 1850/12)": of(nodes, "Calculator").filter((c) => /multiple jobs|pay period/i.test(text(c))).every((c) => [[2480, 26], [1850, 12]].every(([a, p]) => near(jobsWorksheet(c, a, p), a / p))),
       };
     },
@@ -69,7 +84,8 @@ const SAMPLES: Sample[] = [
     file: "highway-code-extract.pdf",
     hero: "Quiz",
     story: (nodes) => ({
-      "Quiz with 10+ questions": of(nodes, "Quiz").some((q) => kids(q.props.questions).length >= 10),
+      "Quiz with 10+ questions": of(nodes, "Quiz").some((q) => kids(q.props.questions).filter((x) => ((x.props.choices as string[]) ?? []).includes(String(x.props.answer))).length >= 10),
+      "signs listed by their printed caption (no description of the picture)": !of(nodes, "Rule").some((r) => /\b(red|blue|green|white|yellow|triangle|circle|rectangle|diagonal)\b/i.test(String(r.props.question)) && !/\b(red|blue|green|white|yellow|triangle|circle|rectangle|diagonal)\b/i.test(String(r.props.quote))),
       "stopping distance by speed (6 speeds)": of(nodes, "Calculator").some((c) => /stopping/i.test(text(c)) && kids(c.props.inputs).some((i) => kids(i.props.options).filter((o) => /mph/i.test(String(o.props.label))).length >= 6)),
       "speed limit by vehicle and road (cars on a motorway = 70)": of(nodes, "Calculator").some((c) => speedCell(c, /^cars?\b.*motorcycles/i, /motorway/i) === 70),
       "sign or rule lookup (8+ entries)": [...of(nodes, "RuleLookup").map((r) => kids(r.props.rules)), ...of(nodes, "CodeLookup").map((r) => kids(r.props.codes))].some((l) => l.length >= 8),
@@ -88,6 +104,8 @@ const SAMPLES: Sample[] = [
         }),
         "who shows first, cited": of(nodes, "BettingTracker").some((t) => typeof t.props.showQuote === "string" && !!t.props.showQuote),
         "rules on string bets, misdeals and the showdown": [/string/i, /misdeal/i, /show/i].every((re) => rules.some((r) => re.test(r))),
+        "the string-raise answer explains how to protect a raise (p. 5)": of(nodes, "Rule").some((r) => /string/i.test(String(r.props.question)) && /verbal|declare|single motion|half-bet/i.test(String(r.props.answer))),
+        "no rule for another game (stud, lowball)": !of(nodes, "Rule").some((r) => /\b(stud|lowball|omaha|razz)\b/i.test(String(r.props.question))),
       };
     },
   },
@@ -95,10 +113,11 @@ const SAMPLES: Sample[] = [
 
 const text = (n: unknown) => JSON.stringify(n);
 /** Is the Ask shown for every combination of the yes/no and choice answers (an empty showIf always is)? */
-function shownAlways(ask: ElementNode, asks: ElementNode[]): boolean {
+function shownAlways(ask: ElementNode, asks: ElementNode[], holds: ElementNode[] = []): boolean {
   const cond = String(ask.props.showIf ?? "").trim();
   if (!cond) return true;
-  const choices = asks.filter((a) => a !== ask && (a.props.kind === "yesno" || a.props.kind === "select")).map((a) => ({ a, vals: a.props.kind === "yesno" ? [true, false] : ((a.props.options as string[]) ?? []) as Value[] }));
+  // a condition the form prints next to the lines (income under the limit, the form the steps go on) holds
+  const choices = asks.filter((a) => a !== ask && (a.props.kind === "yesno" || a.props.kind === "select")).map((a) => ({ a, vals: holds.includes(a) ? [true] : a.props.kind === "yesno" ? [true, false] : ((a.props.options as string[]) ?? []) as Value[] }));
   let combos: Record<string, Value>[] = [{}];
   for (const { a, vals } of choices) combos = combos.flatMap((c) => vals.map((v) => ({ ...c, [vn(a.props.name)]: v, ...(a.statementId ? { [a.statementId]: v } : {}) })));
   return combos.slice(0, 512).every((vars) => {
@@ -106,13 +125,25 @@ function shownAlways(ask: ElementNode, asks: ElementNode[]): boolean {
     return tryEvaluate(cond, vars).value === true;
   });
 }
+/** Asks that cite a condition the W-4 prints next to its lines (the income limit, "only ONE" form). */
+let W4_CONDITIONS: string[] = [];
+const conditionAsks = (asks: ElementNode[]) => asks.filter((a) => a.props.kind === "yesno" && (/only one/i.test(String(a.props.quote ?? "")) || W4_CONDITIONS.some((c) => { const q = String(a.props.quote ?? "").replace(/\s+/g, " ").toLowerCase(); return q.length > 10 && c.replace(/\s+/g, " ").toLowerCase().includes(q.slice(0, 30)); })));
 const near = (v: Value | null, want: number) => typeof v === "number" && Math.abs(v - want) < 0.01;
 
 /** A Multiple Jobs calculator worked out for one household: the table amount on line 1 (two jobs), the pay periods on line 3, every other number 0. */
 function jobsWorksheet(c: ElementNode, amount: number, periods: number): Value | null {
   const vars: Record<string, Value> = {};
+  // the annual amount goes on line 1 (an input labelled "Line 1 ..."), else the first amount that isn't 2a-2c
+  const line1 = kids(c.props.inputs).find((i) => i.typeName !== "SelectInput" && /\bline\s*1(?![0-9a-z(])/i.test(String(i.props.label)));
   let gotAmount = false;
   for (const i of kids(c.props.inputs)) {
+    if (line1) {
+      if (i === line1) {
+        vars[vn(i.props.name)] = amount;
+        continue;
+      }
+      gotAmount = true;
+    }
     const label = `${i.props.name} ${i.props.label}`;
     if (i.typeName === "SelectInput") {
       const opts = kids(i.props.options);
@@ -192,6 +223,16 @@ function badCalculators(nodes: ElementNode[], pages: EvalPage[]): string[] {
     if (faults.unread.length) out.push(`Calculator "${c.props.title}" never reads ${faults.unread.join(", ")}`);
     if (unbacked.length) out.push(`Calculator "${c.props.title}" uses ${unbacked.join(", ")}, not on its page`);
     if (echo) out.push(`Calculator "${c.props.title}" only repeats the choice`);
+    // what it computes, run (the route's own check): constant, echo, row values, worksheet arithmetic
+    const spec: CalcSpec = {
+      title: String(c.props.title ?? ""),
+      formula,
+      resultLabel: String(c.props.resultLabel ?? ""),
+      page: typeof c.props.page === "number" ? c.props.page : null,
+      quote: String(c.props.quote ?? ""),
+      inputs: inputs.map((i) => ({ kind: i.typeName === "SelectInput" ? "select" : "number", name: String(i.props.name ?? ""), label: String(i.props.label ?? ""), options: kids(i.props.options).map((o) => ({ label: String(o.props.label ?? ""), value: o.props.value as Value, quote: String(o.props.quote ?? "") })) })),
+    };
+    for (const f of calcProblems(spec, pages, m.page ?? m.cited).faults) if (!/only repeats the choice/.test(f) || !echo) out.push(`Calculator "${c.props.title}" ${f}`);
   }
   for (const o of of(nodes, "Outcome")) {
     const m = matcher.match(typeof o.props.page === "number" ? o.props.page : null, String(o.props.quote ?? ""));
@@ -215,6 +256,7 @@ interface Check {
   /** the type of the first part of the first tab */
   firstPart: string;
   badCalculators: string[];
+  answers?: string[];
   missing: string[];
 }
 
@@ -262,6 +304,11 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
     const m = q ? matcher.match(typeof o.props.page === "number" ? o.props.page : null, q) : null;
     return !m || (m.status !== "verified" && m.status !== "moved");
   });
+  // answers against their quotes (the route's own check, report only)
+  const answers = checkConsistency(splitStatements(program), { name: s.file, pages }, { final: true, dry: true }).problems;
+  // every page argument is a page of the document
+  const badPages = nodes.flatMap((n) => ["page", "showPage", "endPage", "fallbackPage"].map((k) => n.props[k]).filter((v): v is number => typeof v === "number" && (v < 1 || v > pages.length)));
+  const oneStep = of(nodes, "StepWizard").filter((w) => kids(w.props.steps).length < 2).map((w) => String(w.props.title));
   const missing = [
     ...(renders ? [] : [`renders cleanly (${[...errors, ...unresolved.map((u) => `undefined ${u}`), ...shaped.skipped.map((x) => `skipped ${x}`)].slice(0, 4).join("; ")})`]),
     ...(tabs > MAX_TABS ? [`at most ${MAX_TABS} tabs (has ${tabs})`] : []),
@@ -271,8 +318,11 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
     ...Object.entries(story).filter(([, ok]) => !ok).map(([k]) => k),
     ...bad,
     ...(optionMisses.length ? [`every calculator choice has a verified quote (${optionMisses.length} of ${options.length} without: ${optionMisses.slice(0, 4).map((o) => o.props.label).join(", ")})`] : []),
+    ...(answers.length ? [`every answer matches its quote (${answers.length} not: ${answers.slice(0, 3).join(" | ")})`] : []),
+    ...(badPages.length ? [`every page exists (${badPages.length} not: ${[...new Set(badPages)].slice(0, 5).join(", ")})`] : []),
+    ...(oneStep.length ? [`no one-step wizard (${oneStep.join(", ")})`] : []),
   ];
-  return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, firstPart, badCalculators: bad, missing };
+  return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, firstPart, badCalculators: bad, answers, missing };
 }
 
 /** Rank for "the best run" when none qualifies: story parts first, then a clean render, then quotes. */
@@ -299,10 +349,13 @@ function mergeRepeats(program: string): string {
 let calls = 0;
 // The route logs a follow-up call (coverage gaps) on its own line; each one is a model call too.
 const log = console.log;
+/** the route's last "done" line: its repairs, guards and answer checks */
+let lastDone = "";
 console.log = (...a: unknown[]) => {
   const l = a.map(String).join(" ");
   const m = l.match(/follow-up (\d+) call/);
   if (m) calls += Number(m[1]);
+  if (/build call #\d+ done in /.test(l)) lastDone = l;
   log(...a);
 };
 
@@ -318,6 +371,8 @@ interface Attempt {
   check: Check | null;
   /** --from: the attempts file this run came from */
   log?: string;
+  /** the route's summary line for this build (repairs, guards, answer checks, pages set) */
+  routeLog?: string;
 }
 
 async function build(s: Sample, pages: EvalPage[], n: number, fields: Awaited<ReturnType<typeof readFieldsForModel>>): Promise<Attempt> {
@@ -344,10 +399,12 @@ async function build(s: Sample, pages: EvalPage[], n: number, fields: Awaited<Re
     if (firstPart == null && completeStatements(extractProgram(raw)).trim()) firstPart = Date.now() - t0;
   }
   const buildMs = Date.now() - t0;
+  const routeLog = lastDone.replace(/^\[manual-mode\] /, "");
+  lastDone = "";
   if (raw.includes(STREAM_ERROR)) return { sample: s.id, try: n, ok: false, error: raw.slice(raw.indexOf(STREAM_ERROR)).trim(), firstPartMs: firstPart, buildMs, builtAt, program: "", check: null };
   // What the app keeps after a build (build-client.ts), with repeated statements merged.
-  const program = mergeRepeats(adoptSections(extractProgram(raw)));
-  return { sample: s.id, try: n, ok: true, error: null, firstPartMs: firstPart, buildMs, builtAt, program, check: null };
+  const program = mergeRepeats(adoptSections(extractProgram(withoutPhases(raw))));
+  return { sample: s.id, try: n, ok: true, error: null, firstPartMs: firstPart, buildMs, builtAt, program, check: null, routeLog };
 }
 
 function line(a: Attempt): string {
@@ -362,11 +419,38 @@ function args() {
     const i = a.indexOf(`--${k}`);
     return i >= 0 ? a[i + 1] : undefined;
   };
-  return { only: get("only")?.split(","), tries: Number(get("tries") ?? "4"), from: get("from"), dry: a.includes("--dry") };
+  return { only: get("only")?.split(","), tries: Number(get("tries") ?? "4"), from: get("from"), replay: a.includes("--replay"), dry: a.includes("--dry") };
+}
+
+/**
+ * --replay (with --from): each saved program goes through the current route again, with a local
+ * stand-in for the model that streams the saved program as the reply and an empty reply to any
+ * follow-up call. No model call; shows what the current checks and repairs do to a saved build.
+ */
+async function replayServer(): Promise<{ queue: string[]; close: () => void }> {
+  const http = await import("node:http");
+  const queue: string[] = [];
+  const server = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      const reply = queue.shift() ?? "";
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const chunk = (content: string, finish: string | null) => `data: ${JSON.stringify({ id: "r", object: "chat.completion.chunk", created: 0, model: "replay", choices: [{ index: 0, delta: content ? { content } : {}, finish_reason: finish }] })}\n\n`;
+      for (let i = 0; i < reply.length; i += 400) res.write(chunk(reply.slice(i, i + 400), null));
+      res.write(chunk("", "stop"));
+      res.end("data: [DONE]\n\n");
+    });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const port = (server.address() as { port: number }).port;
+  process.env.OPENUI_LLM_API_BASE = `http://127.0.0.1:${port}/v1`;
+  process.env.OPENUI_LLM_API_KEY = "replay";
+  return { queue, close: () => server.close() };
 }
 
 async function main() {
   const o = args();
+  const replay = o.replay && o.from ? await replayServer() : null;
   const root = process.cwd();
   if (!fs.existsSync(path.join(root, "samples"))) throw new Error("run from the project root (scripts/prebuild.sh does)");
   const samples = SAMPLES.filter((s) => !o.only || o.only.includes(s.id));
@@ -380,8 +464,10 @@ async function main() {
 
   for (const s of samples) {
     const pages = await readPages(path.join(root, "samples", s.file));
+    if (s.id === "w4") W4_CONDITIONS = docConditions({ name: s.file, pages }).map((c) => c.text);
     const fields = previous ? [] : await readFieldsForModel(path.join(root, "samples", s.file));
     const mine: Attempt[] = [];
+    const replays: { a: Attempt; i: number }[] = [];
     if (previous) {
       previous.attempts
         .filter((x) => x.sample === s.id)
@@ -389,6 +475,7 @@ async function main() {
           const c = a.ok ? check(a.program, s, pages) : null;
           mine.push({ ...a, try: i + 1, check: c });
           console.log(`[prebuild] ${s.id} try ${i + 1} (saved, ${a.log}): ${line({ ...a, check: c })}`);
+          if (replay && a.ok) replays.push({ a, i });
         });
     } else {
       for (let n = 1; n <= o.tries; n++) {
@@ -399,8 +486,18 @@ async function main() {
         if (a.check?.qualifies) break;
       }
     }
+    // each saved program again through the current route (the stand-in model replies with it)
+    for (const { a, i } of replays) {
+      replay!.queue.splice(0, replay!.queue.length, a.program);
+      const b = await build(s, pages, i + 1, []);
+      if (b.ok) b.check = check(b.program, s, pages);
+      const r: Attempt = { ...b, builtAt: a.builtAt, buildMs: a.buildMs, firstPartMs: a.firstPartMs, log: `${a.log} (replayed)` };
+      mine.push(r);
+      console.log(`[prebuild] ${s.id} try ${i + 1} replayed through the current route: ${line(r)}`);
+    }
     attempts.push(...mine);
-    const done = mine.filter((a) => a.check);
+    // replayed: the program as the current route sends it comes before the saved one
+    const done = mine.filter((a) => a.check).sort((x, y) => Number(!!y.log?.endsWith("(replayed)")) - Number(!!x.log?.endsWith("(replayed)")));
     const pick = done.find((a) => a.check?.qualifies) ?? [...done].sort((x, y) => rank(y.check as Check) - rank(x.check as Check))[0];
     if (!pick?.check) {
       console.log(`[prebuild] ${s.id}: no usable run, public/prebuilt/${s.id}.json left as it was`);
@@ -422,6 +519,11 @@ async function main() {
       tabs: c.tabTitles,
       story: c.story,
       firstPart: c.firstPart,
+      // the route's answer-quote check on this build: repaired from the page, or left out
+      answerChecks: (() => {
+        const m = pick.routeLog?.match(/answers: (\d+) repaired, (\d+) left out/);
+        return m ? { repaired: Number(m[1]), leftOut: Number(m[2]) } : { repaired: 0, leftOut: 0 };
+      })(),
       qualifies: c.qualifies,
       missing: c.missing,
       program: pick.program,
@@ -431,6 +533,13 @@ async function main() {
     console.log(`[prebuild] ${s.id}: wrote public/prebuilt/${s.id}.json from try ${pick.try}${c.qualifies ? "" : ` (best run; misses ${c.missing.join(", ")})`}`);
   }
 
+  if (replay) {
+    replay.close();
+    // the replayed builds (0 model calls), next to the logs they came from
+    const out = o.dry ? path.join((await import("node:os")).tmpdir(), "mm-prebuild-replay.json") : path.join(root, "eval/results", `prebuild-replay-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${samples.map((x) => x.id).join("-")}.json`);
+    fs.writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), model: previous?.model ?? null, calls: 0, replayed: o.from, attempts: attempts.filter((a) => a.log?.endsWith("(replayed)")) }, null, 1));
+    console.log(`[prebuild] replayed builds in ${out}`);
+  }
   if (!previous) {
     const log = path.join(root, "eval/results", `prebuild-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}-${samples.map((x) => x.id).join("-")}.json`);
     fs.mkdirSync(path.dirname(log), { recursive: true });

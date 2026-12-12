@@ -232,6 +232,30 @@ export const LIST_TYPES: Map<string, (Set<string> | null)[]> = (() => {
   return out;
 })();
 
+/** Positional parameter names per component, from the library's signatures. */
+export const PARAMS: Map<string, string[]> = (() => {
+  const out = new Map<string, string[]>();
+  for (const c of Object.values((librarySpec as { components: Record<string, { signature: string }> }).components)) {
+    const m = c.signature.match(/^(\w+)\((.*)\)$/);
+    if (m) out.set(m[1], splitArgs(m[2]).map((a) => a.replace(/\??:.*$/, "").trim()));
+  }
+  return out;
+})();
+export const paramIndex = (type: string, prop: string) => PARAMS.get(type)?.indexOf(prop) ?? -1;
+
+/** Each page argument and the quote argument after it ("page"/"quote", "showPage"/"showQuote", ...), as positions. */
+export const PAGE_QUOTE: Map<string, [number, number][]> = (() => {
+  const out = new Map<string, [number, number][]>();
+  for (const [type, ps] of PARAMS) {
+    const pairs: [number, number][] = [];
+    ps.forEach((p, i) => {
+      if (/page$/i.test(p) && /quote$/i.test(ps[i + 1] ?? "")) pairs.push([i, i + 1]);
+    });
+    if (pairs.length) out.set(type, pairs);
+  }
+  return out;
+})();
+
 /** Kinds a second list may legitimately name again (the prompt asks for one input per Calculator, but sharing works). */
 const SHAREABLE = new Set(["NumberInput", "SelectInput", "Section", "StepWizard", "TroubleshootTree", "Checklist", "CodeLookup", "RuleLookup", "Calculator", "FormWizard", "TurnTracker", "Interview", "Quiz", "BettingTracker", "Table", "Callout", "Text", "PageChip", "DocReader", "DocSearch"]);
 
