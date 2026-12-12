@@ -19,9 +19,10 @@ export interface AppChrome {
   revisedParts: Set<string>;
   /** open the tab holding this section or part (nonce: ask again for the same one) */
   focus: { section?: string | null; part?: string | null; nonce: number } | null;
-  /** a part to point at (compare view): pulses once. item = the entry to open in it (a rule's
-   *  question, a code, a problem); closest = the app has no part that really answers the question */
-  spot: { part: string; item?: string; type?: string; closest?: boolean; nonce: number } | null;
+  /** a part to point at (Ask, compare view): pulses once. item = the entry to open in it (a rule's
+   *  question, a code, a problem, an interview question's name); option = the interview choice that
+   *  answers; closest = the app has no part that really answers the question */
+  spot: { part: string; item?: string; type?: string; option?: string; closest?: boolean; nonce: number } | null;
   /** the app reports the parts it left out because they can't render */
   onShape?: (skipped: string[]) => void;
   /** manual | procedure | rulebook | other, for wording */

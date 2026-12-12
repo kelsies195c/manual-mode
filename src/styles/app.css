@@ -715,3 +715,88 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
 @media (min-width: 1101px) {
   .mm-samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* -- Ask: a question opens the screen of the app that answers it --------------- */
+
+.mm-ask { display: grid; gap: var(--mm-space-2); margin: 0 0 var(--mm-space-5); }
+.mm-ask__box {
+  display: flex;
+  align-items: center;
+  gap: var(--mm-space-2);
+  min-height: 52px;
+  padding: 5px 5px 5px var(--mm-space-4);
+  border: 1px solid var(--mm-rule-2);
+  border-radius: var(--mm-radius-card);
+  background: var(--mm-sheet);
+}
+.mm-ask__box:focus-within { border-color: var(--mm-accent); box-shadow: 0 0 0 3px var(--mm-accent-tint-2); }
+.mm-ask__label { display: inline-flex; align-items: center; gap: var(--mm-space-1); color: var(--mm-ink); font-size: var(--mm-text-sm); font-weight: var(--mm-weight-bold); white-space: nowrap; }
+.mm-ask__input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--mm-ink); font: inherit; font-size: var(--mm-text-md); }
+.mm-ask__input::placeholder { color: var(--mm-ink-4); }
+.mm-ask__input:focus { outline: none; }
+.mm-ask__examples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2); }
+.mm-ask__try { color: var(--mm-ink-3); font-size: var(--mm-text-xs); font-weight: var(--mm-weight-semibold); }
+.mm-ask__examples button {
+  min-height: 32px;
+  padding: 0 var(--mm-space-3);
+  border: 1px solid var(--mm-rule-2);
+  border-radius: var(--mm-radius-round);
+  background: var(--mm-sheet);
+  color: var(--mm-ink-2);
+  font: inherit;
+  font-size: var(--mm-text-sm);
+  cursor: pointer;
+}
+.mm-ask__examples button:hover { border-color: var(--mm-ink-3); color: var(--mm-ink); }
+.mm-ask__examples button.is-on { border-color: var(--mm-marker); background: var(--mm-marker-tint); color: var(--mm-marker-ink); }
+.mm-ask__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--mm-space-3);
+  padding: var(--mm-space-2) var(--mm-space-2) var(--mm-space-2) var(--mm-space-4);
+  border-left: 4px solid var(--mm-marker);
+  border-radius: 0 var(--mm-radius-control) var(--mm-radius-control) 0;
+  background: var(--mm-marker-tint);
+  font-size: var(--mm-text-sm);
+  animation: mm-step-in var(--mm-dur-enter) var(--mm-ease-print) both;
+}
+.mm-ask__result.is-closest,
+.mm-ask__result.is-none { border-left-color: var(--mm-rule-2); background: var(--mm-sheet-2); }
+.mm-ask__tag { padding: 1px 8px; border-radius: var(--mm-radius-round); background: var(--mm-marker); color: var(--mm-marker-ink); font-size: var(--mm-text-xs); font-weight: var(--mm-weight-bold); white-space: nowrap; }
+.mm-ask__tag.is-closest { background: var(--mm-sheet); color: var(--mm-ink-2); box-shadow: inset 0 0 0 1px var(--mm-rule-2); }
+.mm-ask__where { min-width: 0; color: var(--mm-ink-2); }
+.mm-ask__where strong { color: var(--mm-ink); font-weight: var(--mm-weight-semibold); }
+.mm-ask__compare { display: inline-flex; align-items: center; gap: var(--mm-space-1); }
+.mm-ask__clear { margin-left: auto; }
+/* the toggle in the app bar is the way back from the comparison, not the way in */
+.mm-toggle--quiet .mm-toggle__label { color: var(--mm-ink-2); font-weight: var(--mm-weight-medium); }
+@media (max-width: 760px) {
+  .mm-ask { margin-bottom: var(--mm-space-4); }
+  .mm-ask__box { min-height: 48px; padding-left: var(--mm-space-3); }
+  /* one row of questions to swipe, so the app starts right under it */
+  .mm-ask__examples { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--mm-space-3) * -1); padding: 0 var(--mm-space-3) 2px; scrollbar-width: none; }
+  .mm-ask__examples::-webkit-scrollbar { display: none; }
+  .mm-ask__examples button { flex: none; white-space: nowrap; }
+}
+
+/* An interview opened by Ask: the question and the choice that answers it carry the marker. */
+.mm-interview__card.is-spot,
+.mm-interview__field.is-spot { box-shadow: inset 4px 0 0 var(--mm-marker); }
+.mm-interview__field.is-spot { padding-left: var(--mm-space-3); border-radius: var(--mm-radius-control); }
+.mm-interview__opt.is-spot:not([aria-pressed="true"]) { border-color: var(--mm-marker-ink); background: var(--mm-marker-tint); box-shadow: 0 0 0 2px var(--mm-marker); }
+.mm-interview__answers li.is-spot { background: var(--mm-marker-tint); box-shadow: inset 4px 0 0 var(--mm-marker); }
+.mm-interview__opt.is-spot { position: relative; }
+.mm-interview__opt.is-spot::after {
+  content: "Answers your question";
+  position: absolute;
+  top: -9px;
+  right: var(--mm-space-3);
+  padding: 0 6px;
+  border-radius: var(--mm-radius-round);
+  background: var(--mm-marker);
+  color: var(--mm-marker-ink);
+  font-size: 11px;
+  font-weight: var(--mm-weight-bold);
+  line-height: 18px;
+}

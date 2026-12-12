@@ -7,12 +7,12 @@
 // A box that asks for one of the person's own details (their name, address, postcode, email) starts
 // filled from "Your details" (lib/profile.ts), marked as such and editable, so the filled PDF has it.
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { formulaNumbers, printedOn, tryEvaluate, type Value } from "@/lib/expr";
 import { keysOf, usePersisted } from "@/lib/persist";
 import { numOr, strings, text } from "@/lib/sub";
 import { useCite, useDoc } from "@/lib/doc-context";
-import { useEnter } from "@/lib/app-chrome";
+import { useChrome, useEnter } from "@/lib/app-chrome";
 import { devNote, formatAmount, unitLeads } from "@/lib/format";
 import { Icon } from "../Icon";
 import { Cite, RegisterCites } from "./Cite";
@@ -136,6 +136,9 @@ function detailAnswers(asks: AskP[], printedOf: (a: AskP) => string, p: Profile,
   return out;
 }
 
+/** The question Ask opened ("What if I paid already?" opens "Which ground applies?" on ground D). */
+const SpotContext = createContext<{ ask: string; option?: string } | null>(null);
+
 export function InterviewView({ title, questions, results, doneText, sid }: { title: string; questions: unknown; results?: unknown; doneText?: string; sid?: string }) {
   const asks = asksOf(questions);
   const outs = elements<OutcomeP>(results, "Outcome").filter((o) => text(o.label));
@@ -196,6 +199,18 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
       go(stepIndex(list, varName(a.name)) + 1, values);
     } else setSt({ ...st, values });
   };
+  // Ask opened a question of this interview: go to its step (a finished interview stays finished and
+  // marks the answer in its list) and mark the question and the choice that answers.
+  const { spot } = useChrome();
+  const [spotted, setSpotted] = useState<{ ask: string; option?: string } | null>(null);
+  useEffect(() => {
+    if (!spot || spot.type !== "Ask" || spot.part !== sid || !spot.item) return setSpotted(null);
+    const ask = spot.item;
+    setSpotted({ ask, option: spot.option });
+    const k = steps.findIndex((x) => x.asks.some((a) => varName(a.name) === ask));
+    if (k >= 0 && !st.done && k !== idx) setSt({ ...saved, at: steps[k].key, done: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot?.nonce]);
   // Lines are worked out in order; a line can add earlier lines by their statement names (out1 + out2).
   const lineVars = linesVars(outs, vars);
   const lines = outs.filter((o) => applies(o.showIf, lineVars));
@@ -229,6 +244,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   const pdfFill = fields.length > 0 && fill.some((f) => f.field);
 
   return (
+    <SpotContext.Provider value={spotted}>
     <div ref={root} className={`mm-interview${st.done ? " is-done" : ""}${enter}`}>
       <RegisterCites cites={[...asks.filter((a) => text(a.quote)), ...outs]} />
       <div className="mm-interview__head">
@@ -283,7 +299,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
                   ...x.asks.map((a) => {
                     const v = st.values[varName(a.name)] ?? "";
                     return (
-                      <li key={varName(a.name)}>
+                      <li key={varName(a.name)} className={spotted?.ask === varName(a.name) ? "is-spot" : undefined}>
                         <span>{text(a.question)}</span>
                         <button type="button" className="mm-linkbtn" onClick={() => go(k)} aria-label={`Change your answer to: ${text(a.question)}`}>
                           {shownValue(a, v)}
@@ -317,6 +333,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
         {outs.length ? <Lines title={title} lines={lines} vars={lineVars} done={st.done} answered={answered} /> : null}
       </div>
     </div>
+    </SpotContext.Provider>
   );
 }
 
@@ -376,8 +393,10 @@ function AskCard({
   const lead = unitLeads(unit);
   const [draft, setDraft] = useState(value);
   const opts = strings(a.options);
+  const sp = useContext(SpotContext);
+  const marked = sp?.ask === varName(a.name);
   return (
-    <div className={`mm-interview__card${weak ? " is-unverified" : ""}`}>
+    <div className={`mm-interview__card${weak ? " is-unverified" : ""}${marked ? " is-spot" : ""}`}>
       <div className="mm-interview__num" aria-hidden="true">
         {n}
       </div>
@@ -398,7 +417,7 @@ function AskCard({
       ) : kind === "select" ? (
         <div className="mm-interview__opts" role="group" aria-labelledby={`${id}-q`}>
           {opts.map((o) => (
-            <button key={o} type="button" className="mm-interview__opt" aria-pressed={value === o} onClick={() => onAnswer(o, true)}>
+            <button key={o} type="button" className={`mm-interview__opt${marked && sp?.option === o ? " is-spot" : ""}`} aria-pressed={value === o} onClick={() => onAnswer(o, true)}>
               {o}
             </button>
           ))}
@@ -566,8 +585,10 @@ function StepField({ a, value, printed, mine, ownHelp, onAnswer }: { a: AskP; va
   const lead = unitLeads(unit);
   const opts = strings(a.options);
   const example = text(a.example);
+  const sp = useContext(SpotContext);
+  const marked = sp?.ask === varName(a.name);
   return (
-    <div className={`mm-interview__field${weak ? " is-unverified" : ""}`} role={kind === "yesno" || kind === "select" ? "group" : undefined} aria-labelledby={`${id}-l`}>
+    <div className={`mm-interview__field${weak ? " is-unverified" : ""}${marked ? " is-spot" : ""}`} role={kind === "yesno" || kind === "select" ? "group" : undefined} aria-labelledby={`${id}-l`}>
       <div className="mm-interview__field-head">
         <label className="mm-interview__field-label" id={`${id}-l`} htmlFor={kind === "yesno" || kind === "select" ? undefined : id}>
           {text(a.question)}
@@ -588,7 +609,7 @@ function StepField({ a, value, printed, mine, ownHelp, onAnswer }: { a: AskP; va
       ) : kind === "select" ? (
         <div className="mm-interview__opts mm-interview__opts--sm">
           {opts.map((o) => (
-            <button key={o} type="button" className="mm-interview__opt" aria-pressed={value === o} onClick={() => onAnswer(value === o ? "" : o)}>
+            <button key={o} type="button" className={`mm-interview__opt${marked && sp?.option === o ? " is-spot" : ""}`} aria-pressed={value === o} onClick={() => onAnswer(value === o ? "" : o)}>
               {o}
             </button>
           ))}

@@ -1,4 +1,4 @@
-// Example requests shown as placeholders: "Change it" and "Ask a chatbot instead". They follow what
+// Example requests shown as placeholders: "Change it" and "Compare with a chatbot". They follow what
 // the app is (its kind and the tools it has) and what the document talks about, so the example is
 // one this app could really take ("Track the pot" for a hand tracker without a pot), never a
 // generic line that fits nothing.
