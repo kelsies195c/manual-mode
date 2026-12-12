@@ -1,0 +1,71 @@
+{
+ "date": "2026-12-12T02:11:07.732Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "contract",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 3627,
+   "buildMs": 8483,
+   "builtAt": "2026-12-12T02:10:59.245Z",
+   "program": "root = ManualApp(\"Cloud Service Agreement\", \"Common Paper CSA v1.0\", \"form\", [fill, rules, read])\nfill = Section(\"Fill it in\", [form])\nrules = Section(\"Rules\", [faq])\nread = Section(\"Read\", [note, text, doc])",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [],
+    "unresolved": [
+     "form",
+     "faq",
+     "note",
+     "text",
+     "doc"
+    ],
+    "skipped": [
+     "fill (Section \"Fill it in\")",
+     "rules (Section \"Rules\")",
+     "read (Section \"Read\")"
+    ],
+    "tabs": 0,
+    "tabTitles": [],
+    "quotes": {
+     "total": 0,
+     "found": 0,
+     "exact": 0,
+     "close": 0,
+     "notFound": []
+    },
+    "story": {
+     "Interview over the Cover Page with 6+ text or date questions": false,
+     "8–16 steps, 3+ of them asking several boxes printed together": false,
+     "every step asks in plain words (a question, not the printed label)": false,
+     "fill-back: both parties' names land in PROVIDER and CUSTOMER": false,
+     "fill-back: subscription period, fees and payment period (2 of 3)": false,
+     "fill-back: governing law and the chosen courts": false,
+     "fill-back: both signers' names": false,
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal": false
+    },
+    "firstPart": "",
+    "filled": [],
+    "badCalculators": [],
+    "answers": [],
+    "missing": [
+     "renders cleanly (undefined form; undefined faq; undefined note; undefined text)",
+     "90% of quotes found (0 of 0)",
+     "the first tab opens on the Interview (opens on nothing)",
+     "Interview over the Cover Page with 6+ text or date questions",
+     "8–16 steps, 3+ of them asking several boxes printed together",
+     "every step asks in plain words (a question, not the printed label)",
+     "fill-back: both parties' names land in PROVIDER and CUSTOMER",
+     "fill-back: subscription period, fees and payment period (2 of 3)",
+     "fill-back: governing law and the chosen courts",
+     "fill-back: both signers' names",
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal"
+    ]
+   },
+   "routeLog": "build call #1 done in 8478 ms (first token 2 ms): 3 statements, follow-up 1 call for 2 gap(s): +2 statement(s) in 3143 ms (runaway)"
+  }
+ ]
+}

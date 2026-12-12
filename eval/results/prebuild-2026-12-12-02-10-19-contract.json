@@ -1,0 +1,114 @@
+{
+ "date": "2026-12-12T02:10:19.186Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 2,
+ "attempts": [
+  {
+   "sample": "contract",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 1833,
+   "buildMs": 25989,
+   "builtAt": "2026-12-12T02:09:53.125Z",
+   "program": "root = ManualApp(\"Cloud Service Agreement\", \"Common Paper CSA v1.0\", \"form\", [rules, fill])\nfill = Section(\"Fill it in\", [form])\nx1_form = Interview(\"Cloud Service Agreement\", [x1_1, x1_2, x1_3, x1_4, x1_5, x1_6, x1_7, x1_8, x1_9, x1_10, x1_11, x1_12, x1_13, x1_14, x1_15, x1_16, x1_17, x1_18, x1_19, x1_20, x1_21, x1_22, x1_23, x1_24, x1_25, x1_26, x1_27, x1_28, x1_29, x1_30, x1_31, x1_32], [x1_out1, x1_out2, x1_out3, x1_out4, x1_out5, x1_out6, x1_out7, x1_out8, x1_out9, x1_out10, x1_out11, x1_out12, x1_out13, x1_out14, x1_out15, x1_out16, x1_out17, x1_out18, x1_out19, x1_out20, x1_out21, x1_out22, x1_out23, x1_out24, x1_out25, x1_out26, x1_out27, x1_out28, x1_out29, x1_out30, x1_out31, x1_out32, x1_out33, x1_out34, x1_out35, x1_out36, x1_out37, x1_out38, x1_out39, x1_out40, x1_out42, x1_out44, x1_31_line, x1_32_line], \"Sign and submit this agreement.\")\nx1_1 = Ask(\"cloudService\", \"What is the cloud service?\", \"text\", null, null, null, null, 1, \"Cloud Service\", null, \"Acme Cloud Service\")\nx1_2 = Ask(\"affiliatesAuthorized\", \"Does this apply: “Affiliates are authorized to access Customer’s account”?\", \"yesno\", null, null, null, null, 1, \"Affiliates are authorized to access Customer’s account.\", null, null)\nx1_3 = Ask(\"subscriptionStartDate\", \"What is the subscription start date?\", \"date\", null, null, null, null, 1, \"Subscription Start Date\", null, \"2025-01-01\")\nx1_4 = Ask(\"subscriptionPeriod\", \"What is the subscription period?\", \"text\", null, null, null, null, 1, \"Subscription Period\", null, \"12 months\")\nx1_5 = Ask(\"autoRenewalChoice\", \"Which of these applies to you?\", \"select\", [\"Non-Renewal Notice Date: At least Subscription Period\", \"Modifying Section 6.1 of the Standard Terms, the Subscription Period does not automatically renew an\"], null, null, null, 1, \"Auto-renewal\", null, \"Non-Renewal Notice Date: At least Subscription Period\")\nx1_6 = Ask(\"autoRenewalText\", \"What is the auto-renewal?\", \"text\", null, \"autoRenewalChoice == \\\"Modifying Section 6.1 of the Standard Terms, the Subscription Period does not automatically renew an\\\"\", null, null, 1, \"Auto-renewal\", null, \"Modifying Section 6.1 of the Standard Terms, the Subscription Period does not automatically renew an\")\nx1_7 = Ask(\"maxUsers\", \"Does this apply: “Maximum number of users”?\", \"yesno\", null, null, null, null, 1, \"Maximum number of users:\", null, null)\nx1_8 = Ask(\"maxUsersValue\", \"What is the maximum number of users?\", \"number\", null, \"maxUsers == true\", null, null, 1, \"Maximum number of users:\", null, 10)\nx1_9 = Ask(\"consumptionLimit\", \"Does this apply: “Consumption of up to”?\", \"yesno\", null, null, null, null, 1, \"Consumption of up to:\", null, null)\nx1_10 = Ask(\"consumptionLimitValue\", \"What goes in “Consumption of up to”?\", \"text\", null, \"consumptionLimit == true\", null, null, 1, \"Consumption limit\", null, \"100 GB\")\nx1_11 = Ask(\"additionalParams\", \"Does this apply: “Additional parameters or limitations”?\", \"yesno\", null, null, null, null, 1, \"Additional parameters or limitations:\", null, null)\nx1_12 = Ask(\"additionalParamsValue\", \"What is the additional parameters or limitations?\", \"text\", null, \"additionalParams == true\", null, null, 1, \"Additional parameters or limitations\", null, \"No external integrations\")\nx1_13 = Ask(\"sla\", \"What is the SLA?\", \"text\", null, null, null, null, 1, \"SLA\", null, \"99.9% uptime\")\nx1_14 = Ask(\"technicalSupport\", \"What is the technical support?\", \"text\", null, null, null, null, 1, \"Technical Support\", null, \"24/7 email\")\nx1_15 = Ask(\"cloudServiceFees\", \"What is the cloud service fees?\", \"text\", null, null, null, null, 2, \"Cloud Service Fees\", null, \"$500/month\")\nx1_16 = Ask(\"feeIncrease\", \"Does this apply: “Fee may increase”?\", \"yesno\", null, null, null, null, 2, \"Fee may increase\", null, null)\nx1_17 = Ask(\"feeIncreaseValue\", \"What is the fee may increase?\", \"text\", null, \"feeIncrease == true\", null, null, 2, \"Fee may increase\", null, \"5% per renewal\")\nx1_18 = Ask(\"feesInclusiveTaxes\", \"Does this apply: “Modifying Section 5.1, fees are inclusive of taxes”?\", \"yesno\", null, null, null, null, 2, \"Modifying Section 5.1, fees are inclusive of taxes.\", null, null)\nx1_19 = Ask(\"paymentPeriod\", \"What is the payment period?\", \"text\", null, null, null, null, 2, \"Payment Period\", null, \"30 days\")\nx1_20 = Ask(\"invoicePeriod\", \"What is the invoice period?\", \"text\", null, null, null, null, 2, \"Invoice Period\", null, \"Monthly\")\nx1_21 = Ask(\"professionalServices\", \"Does this apply: “The Professional Services are”?\", \"yesno\", null, null, null, null, 2, \"The Professional Services are:\", null, null)\nx1_22 = Ask(\"professionalServicesValue\", \"What goes in “The Professional Services are”?\", \"text\", null, \"professionalServices == true\", null, null, 2, \"Professional Services\", null, \"Setup and training\")\nx1_23 = Ask(\"professionalServicesEnd\", \"Does this apply: “The Professional Services will end on”?\", \"yesno\", null, null, null, null, 2, \"The Professional Services will end on:\", null, null)\nx1_24 = Ask(\"professionalServicesEndDate\", \"What goes in “The Professional Services will end on”?\", \"date\", null, \"professionalServicesEnd == true\", null, null, 2, \"The Professional Services will end on:\", null, \"2025-12-31\")\nx1_25 = Ask(\"professionalServicesFees\", \"Does this apply: “Fees for Professional Services”?\", \"yesno\", null, null, null, null, 2, \"Fees for Professional Services:\", null, null)\nx1_26 = Ask(\"professionalServicesFeesValue\", \"What is the fees for professional services?\", \"text\", null, \"professionalServicesFees == true\", null, null, 2, \"Fees for Professional Services\", null, \"$2,000 flat\")\nx1_27 = Ask(\"effectiveDate\", \"What is the effective date?\", \"date\", null, null, null, null, 2, \"Effective Date\", null, \"2025-01-01\")\nx1_28 = Ask(\"providerCoveredClaims\", \"What is the provider covered claims?\", \"text\", null, null, null, null, 2, \"Provider Covered Claims\", null, \"Breach of Section 4, 12\")\nx1_29 = Ask(\"customerCoveredClaims\", \"What is the customer covered claims?\", \"text\", null, null, null, null, 2, \"Customer Covered Claims\", null, \"Unauthorized use\")\nx1_30 = Ask(\"generalCapChoice\", \"Which of these applies to you?\", \"select\", [\"x the fees paid or payable by Customer to Provider in the 12 month period\", \"\", \"The greater of Customer to Provider in the 12 month period immediately before the claim.\"], null, null, null, 2, \"General Cap Amount\", null, \"x the fees paid or payable by Customer to Provider in the 12 month period\")\nx1_31 = Ask(\"generalCapFixed\", \"What goes in “The greater of”?\", \"text\", null, \"generalCapChoice == \\\"The greater of Customer to Provider in the 12 month period immediately before the claim.\\\"\", null, null, 2, \"The greater of\", null, \"$10,000\")\nx1_32 = Ask(\"generalCapMultiplier\", \"What is the or?\", \"text\", null, \"generalCapChoice == \\\"The greater of Customer to Provider in the 12 month period immediately before the claim.\\\"\", null, null, 2, \"or\", null, \"2x fees\")\nx1_out1 = Outcome(\"Cloud Service\", \"cloudService\", 1, \"Cloud Service\", null, null, \"Cloud Service\")\nx1_out2 = Outcome(\"Affiliates are authorized to access Customer’s account.\", \"affiliatesAuthorized\", 1, \"Affiliates are authorized to access Customer’s account.\", null, null, \"Check Box1\")\nx1_out3 = Outcome(\"Subscription Start Date\", \"subscriptionStartDate\", 1, \"Subscription Start Date\", null, null, \"Subscription Start Date\")\nx1_out4 = Outcome(\"Subscription Period\", \"subscriptionPeriod\", 1, \"Subscription Period\", null, null, \"Subscription Period\")\nx1_out5 = Outcome(\"Auto-renewal\", \"autoRenewalText\", 1, \"Auto-renewal\", null, null, \"Auto-renewal\")\nx1_out6 = Outcome(\"Maximum number of users:\", \"maxUsersValue\", 1, \"Maximum number of users:\", null, \"maxUsers == true\", \"User limit\")\nx1_out7 = Outcome(\"Consumption of up to:\", \"consumptionLimitValue\", 1, \"Consumption limit\", null, \"consumptionLimit == true\", \"Consumption limit\")\nx1_out8 = Outcome(\"Additional parameters or limitations:\", \"additionalParamsValue\", 1, \"Additional parameters or limitations\", null, \"additionalParams == true\", \"Additional parameters or limitations\")\nx1_out9 = Outcome(\"SLA\", \"sla\", 1, \"SLA\", null, null, \"SLA\")\nx1_out10 = Outcome(\"Technical Support\", \"technicalSupport\", 1, \"Technical Support\", null, null, \"Technical Support\")\nx1_out11 = Outcome(\"Cloud Service Fees\", \"cloudServiceFees\", 2, \"Cloud Service Fees\", null, null, \"Cloud Service Fees\")\nx1_out12 = Outcome(\"Fee may increase\", \"feeIncreaseValue\", 2, \"Fee may increase\", null, \"feeIncrease == true\", \"Fee may increase\")\nx1_out13 = Outcome(\"Modifying Section 5.1, fees are inclusive of taxes.\", \"feesInclusiveTaxes\", 2, \"Modifying Section 5.1, fees are inclusive of taxes.\", null, null, \"Check Box6\")\nx1_out14 = Outcome(\"Payment Period\", \"paymentPeriod\", 2, \"Payment Period\", null, null, \"Payment Period\")\nx1_out15 = Outcome(\"Invoice Period\", \"invoicePeriod\", 2, \"Invoice Period\", null, null, \"Invoice Period\")\nx1_out16 = Outcome(\"The Professional Services are:\", \"professionalServicesValue\", 2, \"Professional Services\", null, \"professionalServices == true\", \"Professional Services\")\nx1_out17 = Outcome(\"The Professional Services will end on:\", \"professionalServicesEndDate\", 2, \"The Professional Services will end on:\", null, \"professionalServicesEnd == true\", \"The Professional Services will end on:\")\nx1_out18 = Outcome(\"Fees for Professional Services:\", \"professionalServicesFeesValue\", 2, \"Fees for Professional Services\", null, \"professionalServicesFees == true\", \"Fees for Professional Services\")\nx1_out19 = Outcome(\"Effective Date\", \"effectiveDate\", 2, \"Effective Date\", null, null, \"Effective Date\")\nx1_out20 = Outcome(\"Provider Covered Claims\", \"providerCoveredClaims\", 2, \"Provider Covered Claims\", null, null, \"Provider Covered Claims\")\nx1_out21 = Outcome(\"Customer Covered Claims\", \"customerCoveredClaims\", 2, \"Customer Covered Claims\", null, null, \"Customer Covered Claims\")\nx1_out22 = Outcome(\"General Cap Amount\", \"generalCapChoice == \\\"x the fees paid or payable by Customer to Provider in the 12 month period\\\" ? \\\"x the fees paid or payable by Customer to Provider in the 12 month period\\\" : generalCapChoice == \\\"\\\" ? \\\"\\\" : generalCapFixed + \\\" \\\" + generalCapMultiplier\", 2, \"General Cap Amount\", null, null, \"General Cap Amount\")\nx1_out23 = Outcome(\"Increased Cap Amount\", \"generalCapChoice == \\\"x the fees paid or payable by Customer to Provider in the 12 month period\\\" ? \\\"x the fees paid or payable by Customer to Provider in the 12 month period\\\" : generalCapChoice == \\\"\\\" ? \\\"\\\" : generalCapFixed + \\\" \\\" + generalCapMultiplier\", 3, \"Increased Cap Amount\", null, null, \"Increased Cap Amount\")\nx1_out24 = Outcome(\"By Provider:\", \"By Provider\", 3, \"By Provider\", null, null, \"By Provider\")\nx1_out25 = Outcome(\"By Customer:\", \"By Customer\", 3, \"By Customer\", null, null, \"By Customer\")\nx1_out26 = Outcome(\"The laws of the State of\", \"governingLaw\", 3, \"The laws of the State of\", null, null, \"Governing Law\")\nx1_out27 = Outcome(\"Chosen Courts\", \"chosenCourts\", 3, \"Chosen Courts\", null, null, \"Chosen Courts\")\nx1_out28 = Outcome(\"Commercial Insurance Minimums\", \"commercialInsuranceMinimum\", 3, \"Commercial Insurance Minimums\", null, null, \"Commercial Insurance Minimum\")\nx1_out29 = Outcome(\"Commercial Insurance Aggregate\", \"commercialInsuranceAggregate\", 3, \"Commercial Insurance Aggregate\", null, null, \"Commercial Insurance Aggregate\")\nx1_out30 = Outcome(\"E&O Minimum\", \"eAndOMinimum\", 3, \"E&O Minimum\", null, null, \"E&O Minimum\")\nx1_out31 = Outcome(\"E&O Aggregate\", \"eAndOAggregate\", 3, \"E&O Aggregate\", null, null, \"E&O Aggregate\")\nx1_out32 = Outcome(\"Cyber minimum\", \"cyberMinimum\", 3, \"Cyber minimum\", null, null, \"Cyber minimum\")\nx1_out33 = Outcome(\"Cyber aggregate\", \"cyberAggregate\", 3, \"Cyber aggregate\", null, null, \"Cyber aggregate\")\nx1_out34 = Outcome(\"DPA\", \"dpa\", 3, \"DPA\", null, null, \"DPA\")\nx1_out35 = Outcome(\"Acceptable Use Policy\", \"acceptableUsePolicy\", 3, \"Acceptable Use Policy\", null, null, \"Acceptable Use Policy\")\nx1_out36 = Outcome(\"Security Policy available\", \"securityPolicyAvailable\", 4, \"Security Policy available\", null, null, \"Security Policy available\")\nx1_out37 = Outcome(\"Security Policy\", \"securityPolicy\", 4, \"SOC 2 Type II PCI Level 2 HIPAA FedRAMP Authorized Other:\", null, null, \"Security Policy\")\nx1_out38 = Outcome(\"PROVIDER\", \"providerSignerName\", 4, \"Print Name\", null, null, \"Provider Signer Name\")\nx1_out39 = Outcome(\"CUSTOMER\", \"customerSignerName\", 4, \"Print Name\", null, null, \"Customer Signer Name\")\nx1_out40 = Outcome(\"Title\", \"providerSignerTitle\", 4, \"Title\", null, null, \"Provider Signer Title\")\nx1_out41 = Outcome(\"Title\", \"customerSignerTitle\", 4, \"Title\", null, null, \"Customer Signer Title\")\nx1_out42 = Outcome(\"Notice Address Use email or postal address\", \"providerNoticeAddress\", 4, \"Notice Address Use email or postal address\", null, null, \"Provider Notice Address\")\nx1_out43 = Outcome(\"Notice Address Use email or postal address\", \"customerNoticeAddress\", 4, \"Notice Address Use email or postal address\", null, null, \"Customer Notice Address\")\nx1_out44 = Outcome(\"Date\", \"providerSignDate\", 4, \"Date\", null, null, \"Provider Sign Date\")\nx1_out45 = Outcome(\"Date\", \"customerSignDate\", 4, \"Date\", null, null, \"Customer Sign Date\")\nrules = Section(\"Rules\", [x1_form, faq])\nfaq = RuleLookup(\"What the contract says\", [r1])\nr1 = Rule(\"Can I modify the Standard Terms?\", \"Any modifications to the Standard Terms should be made on the Cover Page. If there is any inconsistency between the parts of the Agreement, the part listed earlier will control over the part listed later for that inconsistency.\", 1, \"Any modifications to the Standard Terms should be made on the Cover Page.\")\nx1_31_line = Outcome(\"The greater of\", \"generalCapFixed\", 2, \"The greater of\", null, \"generalCapChoice == \\\"The greater of Customer to Provider in the 12 month period immediately before the claim.\\\"\", \"General Cap Option: Fixed\")\nx1_32_line = Outcome(\"or\", \"generalCapMultiplier\", 2, \"or\", null, \"generalCapChoice == \\\"The greater of Customer to Provider in the 12 month period immediately before the claim.\\\"\", \"General Cap Option: Multiplier\")",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [
+     "field \"/example\" expects string but got number"
+    ],
+    "unresolved": [
+     "form"
+    ],
+    "skipped": [
+     "fill (Section \"Fill it in\")"
+    ],
+    "tabs": 1,
+    "tabTitles": [
+     "Rules"
+    ],
+    "quotes": {
+     "total": 77,
+     "found": 70,
+     "exact": 69,
+     "close": 1,
+     "notFound": [
+      {
+       "page": 1,
+       "quote": "Consumption limit"
+      },
+      {
+       "page": 1,
+       "quote": "Consumption limit"
+      },
+      {
+       "page": 3,
+       "quote": "Commercial Insurance Aggregate"
+      },
+      {
+       "page": 3,
+       "quote": "E&O Minimum"
+      },
+      {
+       "page": 3,
+       "quote": "E&O Aggregate"
+      },
+      {
+       "page": 3,
+       "quote": "Cyber minimum"
+      },
+      {
+       "page": 3,
+       "quote": "Cyber aggregate"
+      }
+     ]
+    },
+    "story": {
+     "Interview over the Cover Page with 6+ text or date questions": true,
+     "8–16 steps, 3+ of them asking several boxes printed together": false,
+     "every step asks in plain words (a question, not the printed label)": true,
+     "fill-back: both parties' names land in PROVIDER and CUSTOMER": false,
+     "fill-back: subscription period, fees and payment period (2 of 3)": true,
+     "fill-back: governing law and the chosen courts": false,
+     "fill-back: both signers' names": false,
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal": false
+    },
+    "firstPart": "Interview",
+    "filled": [
+     "Cloud Service=Example Analytics, Business plan",
+     "Check Box1=true",
+     "Subscription Start Date=20 November 2026",
+     "Subscription Period=12 months",
+     "Consumption limit=Example",
+     "Additional parameters or limitations=Example",
+     "SLA=Example",
+     "Technical Support=Example",
+     "Cloud Service Fees=$12,000 per year",
+     "Fee may increase=$12,000 per year",
+     "Check Box6=true",
+     "Payment Period=30 days from Customer’s receipt of invoice",
+     "Invoice Period=Annually",
+     "Professional Services=Example Analytics, Business plan",
+     "The Professional Services will end on=20 November 2026",
+     "Fees for Professional Services=$12,000 per year",
+     "Effective Date=20 November 2026",
+     "Provider Covered Claims=Example Cloud Ltd",
+     "Customer Covered Claims=Example Customer Inc.",
+     "Group1=Choice1=true"
+    ],
+    "badCalculators": [],
+    "answers": [],
+    "missing": [
+     "renders cleanly (field \"/example\" expects string but got number; undefined form; skipped fill (Section \"Fill it in\"))",
+     "8–16 steps, 3+ of them asking several boxes printed together",
+     "fill-back: both parties' names land in PROVIDER and CUSTOMER",
+     "fill-back: governing law and the chosen courts",
+     "fill-back: both signers' names",
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal"
+    ]
+   },
+   "routeLog": "build call #1 done in 25984 ms (first token 2 ms): 3 statements, answers: 34 repaired, 0 left out (x1_31_line: copies x1_31 into the box \"General Cap Option: Fixed\"; x1_32_line: copies x1_32 into the box \"General Cap Option: Multiplier\"; x1_1: asked in plain words: \"What is the cloud service?\" (was \"Cloud Service\"); x1_2: asked in plain words: \"Does this apply: “Affiliates are authorized to access Custom\" (was \"Affiliates are authorized to access Cust\"); x1_3: asked in plain words: \"What is the subscription start date?\" (was \"Subscription Start Date\"); x1_4: asked in plain words: \"What is the subscription period?\" (was \"Subscription Period\"); x1_5: asked in plain words: \"Which of these applies to you?\" (was \"Auto-renewal\"); x1_6: asked in plain words: \"What is the auto-renewal?\" (was \"Auto-renewal\"); x1_7: asked in plain words: \"Does this apply: “Maximum number of users”?\" (was \"Maximum number of users:\"); x1_8: asked in plain words: \"What is the maximum number of users?\" (was \"Maximum number of users:\"); x1_9: asked in plain words: \"Does this apply: “Consumption of up to”?\" (was \"Consumption of up to:\"); x1_10: asked in plain words: \"What goes in “Consumption of up to”?\" (was \"Consumption limit\"); x1_11: asked in plain words: \"Does this apply: “Additional parameters or limitations”?\" (was \"Additional parameters or limitations:\"); x1_12: asked in plain words: \"What is the additional parameters or limitations?\" (was \"Additional parameters or limitations\"); x1_13: asked in plain words: \"What is the SLA?\" (was \"SLA\"); x1_14: asked in plain words: \"What is the technical support?\" (was \"Technical Support\"); x1_15: asked in plain words: \"What is the cloud service fees?\" (was \"Cloud Service Fees\"); x1_16: asked in plain words: \"Does this apply: “Fee may increase”?\" (was \"Fee may increase\"); x1_17: asked in plain words: \"What is the fee may increase?\" (was \"Fee may increase\"); x1_18: asked in plain words: \"Does this apply: “Modifying Section 5.1, fees are inclusive \" (was \"Modifying Section 5.1, fees are inclusiv\"); x1_19: asked in plain words: \"What is the payment period?\" (was \"Payment Period\"); x1_20: asked in plain words: \"What is the invoice period?\" (was \"Invoice Period\"); x1_21: asked in plain words: \"Does this apply: “The Professional Services are”?\" (was \"The Professional Services are:\"); x1_22: asked in plain words: \"What goes in “The Professional Services are”?\" (was \"Professional Services\"); x1_23: asked in plain words: \"Does this apply: “The Professional Services will end on”?\" (was \"The Professional Services will end on:\"); x1_24: asked in plain words: \"What goes in “The Professional Services will end on”?\" (was \"The Professional Services will end on:\"); x1_25: asked in plain words: \"Does this apply: “Fees for Professional Services”?\" (was \"Fees for Professional Services:\"); x1_26: asked in plain words: \"What is the fees for professional services?\" (was \"Fees for Professional Services\"); x1_27: asked in plain words: \"What is the effective date?\" (was \"Effective Date\"); x1_28: asked in plain words: \"What is the provider covered claims?\" (was \"Provider Covered Claims\"); x1_29: asked in plain words: \"What is the customer covered claims?\" (was \"Customer Covered Claims\"); x1_30: asked in plain words: \"Which of these applies to you?\" (was \"General Cap Amount\"); x1_31: asked in plain words: \"What goes in “The greater of”?\" (was \"The greater of\"); x1_32: asked in plain words: \"What is the or?\" (was \"or\")), follow-up 1 call for 2 gap(s): +81 statement(s) in 22463 ms (length), follow-up adopted x1_form, x1_out33, x1_out34, x1_out35, x1_out36, x1_out37, x1_out38, x1_out39, x1_out40, x1_out42, x1_out44, dropped 12 never-written or misplaced name(s) from lists: numbers, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12 in root, faq, guards: 2 fix(es) (main tool's tab first: rules; first tab opens on x1_form)"
+  }
+ ]
+}
