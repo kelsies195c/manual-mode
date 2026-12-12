@@ -213,6 +213,8 @@
 .mm-interview__text { flex: 1 1 280px; max-width: 460px; }
 .mm-interview__text--date { flex: 0 1 220px; }
 .mm-interview__printed { color: var(--mm-ink-3); font-size: var(--mm-text-xs); line-height: var(--mm-leading-snug); letter-spacing: 0.01em; }
+/* an answer Your details gave: the same dashed mark as its box on the filled PDF */
+.mm-interview__mine { display: inline-flex; align-items: center; gap: var(--mm-space-1); justify-self: start; width: max-content; padding: 1px var(--mm-space-2); border: 1.5px dashed var(--mm-accent); border-radius: var(--mm-radius-chip); color: var(--mm-accent); font-size: var(--mm-text-xs); font-weight: 600; line-height: var(--mm-leading-snug); }
 /* a step of several boxes the form prints together */
 .mm-interview__fields { display: grid; gap: var(--mm-space-4); }
 .mm-interview__field { display: grid; min-width: 0; gap: var(--mm-space-1); padding-top: var(--mm-space-3); border-top: 1px dashed var(--mm-rule); }

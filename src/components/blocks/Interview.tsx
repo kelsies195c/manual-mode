@@ -4,6 +4,8 @@
 // arithmetic over the answers (same safe evaluator as Calculator); a line whose formula uses a number
 // that isn't on its cited page is flagged, like a Calculator's. The lines update live beside the
 // questions, so the reader sees the form fill in as they answer.
+// A box that asks for one of the person's own details (their name, address, postcode, email) starts
+// filled from "Your details" (lib/profile.ts), marked as such and editable, so the filled PDF has it.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { formulaNumbers, printedOn, tryEvaluate, type Value } from "@/lib/expr";
@@ -18,6 +20,8 @@ import { FilledDoc } from "./FilledDoc";
 import { DateInput } from "./DateInput";
 import { groupSteps } from "@/lib/steps";
 import type { FillLine } from "@/lib/fill";
+import { useProfile, valueFor, wantsOf, type Profile } from "@/lib/profile";
+import type { PageInfo } from "@/lib/pdf";
 
 interface AskP {
   name?: unknown;
@@ -109,11 +113,48 @@ const stepIndex = (steps: StepT[], at: string) => Math.max(0, steps.findIndex((s
 /** one question on its own: answered with one tap, the step moves on */
 const single = (s: StepT) => s.asks.length === 1 && (!s.group || s.group.toLowerCase() === text(s.asks[0].question).trim().toLowerCase());
 
+/**
+ * The answers Your details give: a text box (or a date of birth) whose printed label, else its
+ * question, asks for one of the person's details. A detail two questions of one step ask for (two
+ * parties' names) is left to the person, as on the PDF.
+ */
+function detailAnswers(asks: AskP[], printedOf: (a: AskP) => string, p: Profile, pages: PageInfo[]): Record<string, string> {
+  const want = asks
+    .filter((a) => kindOf(a) === "text" || kindOf(a) === "date")
+    .map((a) => {
+      const label = printedOf(a).replace(/^[\d.\s]+/, "") || text(a.question);
+      const w = wantsOf(label) ?? wantsOf(text(a.question));
+      return w && (kindOf(a) === "text") !== (w === "dob") ? { a, w, label } : null;
+    })
+    .filter((x): x is { a: AskP; w: NonNullable<ReturnType<typeof wantsOf>>; label: string } => !!x);
+  const out: Record<string, string> = {};
+  for (const x of want) {
+    if (want.some((y) => y !== x && y.w === x.w && text(y.a.group) === text(x.a.group))) continue;
+    const v = valueFor(x.w, p, x.label, pages);
+    if (v) out[varName(x.a.name)] = x.w === "dob" ? p.dob : v;
+  }
+  return out;
+}
+
 export function InterviewView({ title, questions, results, doneText, sid }: { title: string; questions: unknown; results?: unknown; doneText?: string; sid?: string }) {
   const asks = asksOf(questions);
   const outs = elements<OutcomeP>(results, "Outcome").filter((o) => text(o.label));
   const enter = useEnter();
-  const [st, setSt] = usePersisted<{ values: Record<string, string>; at: string; done: boolean }>(keysOf("interview", title, sid), undefined, { values: {}, at: "", done: false });
+  const [saved, setSt] = usePersisted<{ values: Record<string, string>; at: string; done: boolean }>(keysOf("interview", title, sid), undefined, { values: {}, at: "", done: false });
+  // the printed label of the box an answer goes into: the line that copies it, else its quote
+  const printedOf = (a: AskP): string => {
+    const own = [varName(a.name), a.alias].filter(Boolean);
+    const o = outs.find((x) => own.includes(text(x.formula).trim()));
+    const label = text(o?.label) || (text(a.quote).length <= 80 ? text(a.quote) : "");
+    const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return label && flat(label) !== flat(text(a.question)) ? label.replace(/[\s:]+$/, "") : "";
+  };
+  // Your details fill the boxes that ask for them until the person answers otherwise
+  const profile = useProfile();
+  const { doc } = useDoc();
+  const mine = detailAnswers(asks, printedOf, profile, doc?.pages ?? []);
+  const st = { ...saved, values: { ...Object.fromEntries(Object.entries(mine).filter(([k]) => !(k in saved.values))), ...saved.values } };
+  const fromMe = (a: AskP) => !!mine[varName(a.name)] && st.values[varName(a.name)] === mine[varName(a.name)];
   const vars = varsOf(asks, st.values);
   // Only the questions that apply to the answers so far, in the form's order, as steps.
   const shown = asks.filter((a) => applies(a.showIf, vars));
@@ -147,14 +188,6 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
       go(stepIndex(list, varName(a.name)) + 1, values);
     } else setSt({ ...st, values });
   };
-  // the printed label of the box an answer goes into: the line that copies it, else its quote
-  const printedOf = (a: AskP): string => {
-    const own = [varName(a.name), a.alias].filter(Boolean);
-    const o = outs.find((x) => own.includes(text(x.formula).trim()));
-    const label = text(o?.label) || (text(a.quote).length <= 80 ? text(a.quote) : "");
-    const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    return label && flat(label) !== flat(text(a.question)) ? label.replace(/[\s:]+$/, "") : "";
-  };
   // Lines are worked out in order; a line can add earlier lines by their statement names (out1 + out2).
   const lineVars = linesVars(outs, vars);
   const lines = outs.filter((o) => applies(o.showIf, lineVars));
@@ -167,8 +200,14 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
     return shown.find((a) => kindOf(a) === "select" && (varName(a.name) === f || a.alias === f));
   };
   const copied = new Set(lines.map(selectOf).filter(Boolean));
+  // a line that only copies an answer Your details gave
+  const lineFromMe = (o: OutcomeP) => {
+    const f = text(o.formula).trim();
+    const a = asks.find((x) => varName(x.name) === f || x.alias === f);
+    return !!a && fromMe(a);
+  };
   const fill: FillLine[] = [
-    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, unit: text(o.unit) || undefined, ...(selectOf(o) ? { choice: true } : {}) })),
+    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, unit: text(o.unit) || undefined, ...(selectOf(o) ? { choice: true } : {}), ...(lineFromMe(o) ? { mine: true } : {}) })),
     ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)] && !copied.has(a)).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
     // the boxes of lines that don't apply stay blank and are not "left for you" (another ground's details)
     ...outs.filter((o) => !lines.includes(o) && text(o.field)).map((o) => ({ label: text(o.label), value: null, field: text(o.field) })),
@@ -200,6 +239,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
               n={idx + 1}
               value={st.values[varName(cur.asks[0].name)] ?? ""}
               printed={printedOf(cur.asks[0])}
+              mine={fromMe(cur.asks[0])}
               headRef={head}
               onAnswer={(v, adv) => answer(cur.asks[0], v, adv)}
               onBack={idx > 0 ? () => go(idx - 1) : undefined}
@@ -213,6 +253,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
               n={idx + 1}
               values={st.values}
               printedOf={printedOf}
+              fromMe={fromMe}
               headRef={head}
               onAnswer={(a, v) => answer(a, v, false)}
               onBack={idx > 0 ? () => go(idx - 1) : undefined}
@@ -267,6 +308,16 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   );
 }
 
+/** The mark on an answer Your details gave (it stays editable like any other). */
+function FromDetails() {
+  return (
+    <span className="mm-interview__mine">
+      <Icon name="user" className="mm-icon--sm" />
+      From your details
+    </span>
+  );
+}
+
 function shownValue(a: AskP, v: string): string {
   if (v === "") return "Not answered";
   const kind = kindOf(a);
@@ -287,6 +338,7 @@ function AskCard({
   n,
   value,
   printed,
+  mine,
   headRef,
   onAnswer,
   onBack,
@@ -297,6 +349,7 @@ function AskCard({
   n: number;
   value: string;
   printed?: string;
+  mine?: boolean;
   headRef: React.RefObject<HTMLHeadingElement | null>;
   onAnswer: (v: string, advance: boolean) => void;
   onBack?: () => void;
@@ -321,6 +374,7 @@ function AskCard({
       </h4>
       {printed ? <p className="mm-interview__printed">On the form: “{printed}”</p> : null}
       {text(a.help) ? <p className="mm-interview__help">{text(a.help)}</p> : null}
+      {mine && draft === value ? <FromDetails /> : null}
       {kind === "yesno" ? (
         <div className="mm-interview__opts mm-interview__opts--two" role="group" aria-labelledby={`${id}-q`}>
           {["yes", "no"].map((o) => (
@@ -429,6 +483,7 @@ function StepCard({
   n,
   values,
   printedOf,
+  fromMe,
   headRef,
   onAnswer,
   onBack,
@@ -439,6 +494,7 @@ function StepCard({
   n: number;
   values: Record<string, string>;
   printedOf: (a: AskP) => string;
+  fromMe: (a: AskP) => boolean;
   headRef: React.RefObject<HTMLHeadingElement | null>;
   onAnswer: (a: AskP, v: string) => void;
   onBack?: () => void;
@@ -468,7 +524,7 @@ function StepCard({
       {help.length === 1 ? <p className="mm-interview__help">{help[0]}</p> : null}
       <div className="mm-interview__fields">
         {step.asks.map((a) => (
-          <StepField key={varName(a.name)} a={a} value={values[varName(a.name)] ?? ""} printed={printedOf(a)} ownHelp={help.length > 1} onAnswer={(v) => onAnswer(a, v)} />
+          <StepField key={varName(a.name)} a={a} value={values[varName(a.name)] ?? ""} printed={printedOf(a)} mine={fromMe(a)} ownHelp={help.length > 1} onAnswer={(v) => onAnswer(a, v)} />
         ))}
       </div>
       <div className="mm-interview__foot">
@@ -489,7 +545,7 @@ function StepCard({
   );
 }
 
-function StepField({ a, value, printed, ownHelp, onAnswer }: { a: AskP; value: string; printed: string; ownHelp: boolean; onAnswer: (v: string) => void }) {
+function StepField({ a, value, printed, mine, ownHelp, onAnswer }: { a: AskP; value: string; printed: string; mine: boolean; ownHelp: boolean; onAnswer: (v: string) => void }) {
   const id = useId();
   const kind = kindOf(a);
   const quote = text(a.quote);
@@ -508,6 +564,7 @@ function StepField({ a, value, printed, ownHelp, onAnswer }: { a: AskP; value: s
       </div>
       {printed ? <span className="mm-interview__printed">On the form: “{printed}”</span> : null}
       {ownHelp && text(a.help) ? <span className="mm-interview__help">{text(a.help)}</span> : null}
+      {mine ? <FromDetails /> : null}
       {kind === "yesno" ? (
         <div className="mm-interview__opts mm-interview__opts--two mm-interview__opts--sm">
           {["yes", "no"].map((o) => (

@@ -28,6 +28,8 @@ export interface FillLine {
   choice?: boolean;
   /** the amount's unit ("$"), for showing it when it has to be written in by hand */
   unit?: string;
+  /** the answer came from Your details (shown dashed on the filled page) */
+  mine?: boolean;
 }
 
 export interface Placed {
@@ -278,6 +280,8 @@ export interface LeftItem {
   /** only when it applies to the person (boxes to tick if they apply) */
   optional?: boolean;
   sign?: boolean;
+  /** the document says the form isn't accepted without it */
+  required?: boolean;
 }
 
 const short = (s: string) => {
@@ -296,14 +300,51 @@ const some = (labels: string[], n = 3) => {
 const MAX_LEFT = 4;
 
 /**
+ * What the document says a form can't do without: "Your form will not be accepted without a full
+ * address and postcode." -> the sentence and its words (address, postcode). The empty boxes whose
+ * labels say those words are listed first in what is left, never as optional.
+ */
+export function requiredBy(pages: PageInfo[]): { sentence: string; words: string[]; page: number }[] {
+  const out: { sentence: string; words: string[]; page: number }[] = [];
+  for (const p of pages) {
+    const flat = p.text.replace(/\s*\n\s*/g, " ");
+    for (const m of flat.matchAll(/[^.!?:]*\b(?:will not|won['’]t|cannot|can['’]t|could not)\s+be\s+(?:accepted|processed|considered)\s+without\s+([^.!?]{3,80})[.!?]/gi)) {
+      const words = wordsOf(m[1]).filter((w) => !/^(full|complete|valid|correct|proper|all|both|their|its|our|we)$/.test(w));
+      if (words.length) out.push({ sentence: m[0].trim().replace(/^(?:note\s*\d+\s*:?\s*)/i, ""), words, page: p.n });
+    }
+  }
+  return out;
+}
+
+/** An empty box whose label says a word the document requires ("First line of address", "Postcode"); not an
+ * optional one, a second line, or a box that only shares the word ("email address" is not an address). */
+function requiredBox(f: FormField, need: string[]): boolean {
+  const l = f.label.toLowerCase();
+  if (/optional|if applicable|if known|if any|second line|line 2|\b(e-?mail|web)\b/.test(l)) return false;
+  const have = new Set(wordsOf(l));
+  return need.some((w) => have.has(w));
+}
+
+/**
  * What is left on the filled pages, as a few plain actions grouped by the form's blocks (at most four,
  * signing last): the boxes no line reached ("Write in “Title”, “Notice Address”"), a block of boxes to
  * tick if they apply, and who signs where ("Both parties sign the Cover Page").
  */
 export function leftForYou(fields: FormField[], placed: Placed[], pages: PageInfo[]): { items: LeftItem[]; headline: string } {
   const filled = new Set(placed.filter((p) => p.field).map((p) => p.field as FormField));
+  // a box with something in it (a placed line can leave its box blank: nothing to enter)
+  const written = new Set(placed.filter((p) => p.field && p.value != null && p.value !== "" && p.value !== false).map((p) => p.field as FormField));
   const onPages = new Set([...filled].map((f) => f.page));
   const items: LeftItem[] = [];
+  // boxes the document says it can't be accepted without, still empty: first, in its words
+  const required = new Set<FormField>();
+  for (const r of requiredBy(pages)) {
+    const empty = fields.filter((f) => !isTick(f) && !written.has(f) && !/signature/i.test(f.label) && requiredBox(f, r.words) && !required.has(f));
+    if (!empty.length) continue;
+    empty.forEach((f) => required.add(f));
+    const page = empty[0].page;
+    items.push({ where: empty[0].section || `page ${page}`, page, what: `Write in ${some(empty.map((f) => f.label), 3)}: the form says “${r.sentence.replace(/[.\s]*$/, "")}.”`, required: true });
+  }
   const blocks = new Map<string, FormField[]>();
   for (const f of fields) {
     if (!onPages.has(f.page)) continue;
@@ -317,7 +358,7 @@ export function leftForYou(fields: FormField[], placed: Placed[], pages: PageInf
     if (/\bonly\b|office use|official use/i.test(section)) continue;
     // a block the lines already filled (an amount or a word went in): its other boxes were the person's choice
     if (fs.some((f) => filled.has(f) && !isTick(f))) continue;
-    const texts = fs.filter((f) => !isTick(f) && !filled.has(f) && !/signature/i.test(f.label));
+    const texts = fs.filter((f) => !isTick(f) && !filled.has(f) && !required.has(f) && !/signature/i.test(f.label));
     const ticks = fs.filter(isTick);
     const picked = ticks.some((f) => filled.has(f));
     const where = section || `page ${page}`;
@@ -346,7 +387,7 @@ export function leftForYou(fields: FormField[], placed: Placed[], pages: PageInf
   }
   // at most four: what must be written first, then what to tick if it applies, signing last
   const sign = items.find((i) => i.sign);
-  const rest = items.filter((i) => !i.sign).sort((a, b) => Number(!!a.optional) - Number(!!b.optional));
+  const rest = items.filter((i) => !i.sign).sort((a, b) => Number(!a.required) - Number(!b.required) || Number(!!a.optional) - Number(!!b.optional));
   const room = MAX_LEFT - (sign ? 1 : 0);
   let kept = rest;
   if (rest.length > room) {

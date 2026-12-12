@@ -99,7 +99,10 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   const file = `${doc.name.replace(/\.pdf$/i, "")}-filled.pdf`;
   const boxes = values.length + mine.fills.length;
   const markOf = (f: FormField, fromMe: boolean) => ({ x: f.x, y: f.y, w: f.w, h: f.h, mine: fromMe });
-  const marks = [...values.filter((p) => p.field?.page === previewPage).map((p) => markOf(p.field!, false)), ...mine.fills.filter((m) => m.field.page === previewPage).map((m) => markOf(m.field, true))];
+  const marks = [...values.filter((p) => p.field?.page === previewPage).map((p) => markOf(p.field!, !!p.line.mine)), ...mine.fills.filter((m) => m.field.page === previewPage).map((m) => markOf(m.field, true))];
+  // what Your details filled: answers the interview took from them, and boxes no answer took
+  const fromAnswers = values.filter((p, i) => p.line.mine && values.findIndex((q) => q.line === p.line) === i);
+  const mineList = [...fromAnswers.map((p) => ({ key: p.field!.key, label: p.field!.label || p.line.label, value: String(p.line.value) })), ...mine.fills.map((m) => ({ key: m.field.key, label: m.field.label, value: m.value }))];
   const askable = mine.askable.filter((a) => !mineFields.has(a.field));
   const askWords = [...new Set(askable.map((a) => WANTS_WORD[a.wants]))];
   return (
@@ -148,14 +151,14 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
           <Icon name="lock" className="mm-icon--sm" />
           Filled in your browser — nothing is uploaded.
         </p>
-        {mine.fills.length ? (
+        {mineList.length ? (
           <div className="mm-filled__mine">
             <span className="mm-label">From your details</span>
             <ul className="mm-filled__minelist">
-              {mine.fills.map((m) => (
-                <li key={m.field.key}>
+              {mineList.map((m) => (
+                <li key={m.key}>
                   <span className="mm-filled__minebox" aria-hidden="true" />
-                  <span className="mm-filled__minelabel">{m.field.label}</span>
+                  <span className="mm-filled__minelabel">{m.label}</span>
                   <strong className="mm-filled__minevalue">{m.value}</strong>
                 </li>
               ))}
