@@ -40,6 +40,12 @@ To build your own apps (and use **Build it live**, **Change it** and **Ask a cha
 
 5. **Hand back the document**: when the PDF is a fillable form (AcroForm), the end of the interview (and a form's review) gives back the real PDF with the answers in its own boxes: **Download your filled …**, **Open the PDF here**, a preview of the page drawn by pdf.js from the saved file, and what is left for the person in the form's words ("Add what only you can write in Step 1, then sign and date Step 5"). pdf.js fills a copy in the browser; nothing is uploaded. Field names in real forms are opaque (`f1_06`), so each line finds its box by what the page prints: its line number right before a box ("3(a) $"), else the field key the model picked from the field list it was given, else a field with the same printed label, else the box at the end of the line's cited quote. A PDF without fillable fields shows no button.
 
+6. **Your desk**: with saved documents the home screen opens on the desk. Each document card shows its progress (questions answered, filled form downloaded, checklist n of m, quiz n of m, due dates) and its next step. **Next up** merges the open things of every document: dated items first (soonest first), then each document's next steps (unanswered questions, a filled form to download, what is left to write and sign, unticked checklist items, a quiz to finish). Each links into its part of the app and cites its page, with the quote checked against the saved PDF; checklist items and "left for you" lines can be ticked right there. A ready-made app goes on the desk by itself as soon as you start working in it (the toast can undo that). All of it is read from the saved program and state (`src/lib/desk.ts`); there is no model call.
+
+7. **Fill once**: **Your details** (name, address, town, postcode, email, phone, date of birth, company) are kept in this browser only and can be deleted with one button. When a fillable PDF is filled, a box no answer took whose printed label asks for one of them ("First name and middle initial", "Last name(s)", "Building and street", "Town or city", "Name of company") is filled too (`src/lib/profile.ts`). Matching reads the label's words; boxes about someone else (an employer, a spouse, an office, "if applicable") are skipped, and a detail two boxes on one page ask for is left to you. The done screen lists the boxes that came from your details, dashes their outline on the page preview, and has **Edit your details**. An empty detail fills nothing.
+
+8. **Dates and real actions**: a `Deadline` part shows a time limit the document sets as a date row ("Due Mon 11 Jan 2027 · 28 days from the notice date you entered"). The due date is the start date plus the document's days; the start date comes from a date the person entered in the app's form (`from`) or one they set on the row ("Set the start date"); nothing is guessed. **Add to calendar** saves an `.ics` file made in the browser (an all-day event with a reminder two days before), **Copy** puts the line on the clipboard (Interview lines and answers have Copy too), **Print** prints the app as a document (every tab, no buttons) or, from a filled form, the filled PDF's pages.
+
 If the finished program doesn't parse (no root, missing references, dropped components), the app retries once and tells the model what was wrong.
 
 ## Run it
@@ -70,6 +76,25 @@ Sample documents live in `samples/` (sources in `samples/src/`); the home screen
 
 Without a key, the server says so (`/api/status`): the home screen hides "Build it live" and the build, edit and chatbot routes answer "Live building needs a model key".
 
+### Host a demo
+
+Manual Mode is a plain Next.js app; any Node 22 host runs it:
+
+```bash
+npm ci
+npm run build && npm start      # serves on 127.0.0.1:3000; for a public host use: npx next start --hostname 0.0.0.0 --port $PORT
+```
+
+Environment variables (all optional):
+
+| Variable | What it does |
+|---|---|
+| `OPENUI_LLM_API_KEY` | The model key. Without it the demo is **ready-made only**: the sample apps open and work, and so do Your details, the desk, Next up, filled PDFs, Add to calendar, Copy and Print. Build it live, Change it and the chatbot show the calm "needs a model key" note, and dropping a new PDF says so. |
+| `OPENUI_LLM_API_BASE` | An OpenAI-compatible endpoint (default: OpenAI). |
+| `OPENUI_LLM_MODEL` | The model name (default `gpt-4o-mini`). |
+
+The key stays on the server (`/api/status` only says whether there is one). Everything a visitor does is kept in their own browser: saved apps in IndexedDB, Your details and desk ticks in localStorage. Nothing they type or upload is stored on the server.
+
 ### The ready-made sample apps
 
 `public/prebuilt/<sample>.json` holds each sample's program with how it was built (model, date, build time, time to the first part, quote counts). `scripts/prebuild.sh` makes them: it builds each sample through the real `/api/build` handler and keeps a run only if it renders with no skipped part, has at most 5 tabs, at least 90% of its quotes are found in the PDF, it has the sample's story parts (W-4: an Interview with a multiple-jobs question, the Step 2(c) box as a yes/no line, Step 3 from $2,200 per child and $500 per other dependent, the 4(a), 4(b) and 4(c) lines, the Step 3 questions asked whatever the other answers, filing status with the form's choices, the $200,000/$400,000 condition asked and cited, the only-one-form rule asked and cited with Steps 3–4(b) filled only on that form and 4(c) on every form, and no Multiple Jobs calculator that gets 2480/26 or 1850/12 wrong; Highway Code: a quiz of 10+ questions whose answer is one of their choices, stopping distance by speed for 6 speeds, a speed limit by vehicle and road that gives 70 for cars on a motorway, a sign or rule lookup of 8+ entries, signs by caption and not by a description of the picture; poker: a BettingTracker with 4 rounds, the first left of the blinds and the rest left of the button, who shows first cited, rules on string bets, misdeals and the showdown, a string-raise answer that says how to protect a raise, no rule for another game), the app opens on its main tool, no calculator the app would flag or that fails the run checks, a quote found on its page for every calculator choice, every answer passing the answer-quote check, every page argument a page of the PDF, and no one-step wizard. All three shipped apps pass every gate (`qualifies: true`). The program is kept as the route sent it. Every attempt is logged in `eval/results/prebuild-*.json`; `scripts/prebuild.sh --from <logs>` re-checks them and writes the files again with no model call, and `--from <logs> --replay` sends each saved program through the current route again (a local stand-in replies with the saved program, so no model call) and prefers that result. The shipped apps are live builds of this round passed through the final route this way (see docs/EVALS.md, Round 5). The program is kept as the route sent it. Every attempt is logged in `eval/results/prebuild-*.json`; `scripts/prebuild.sh --from <logs>` re-checks them and writes the files again with no model call. `scripts/smoke-search.sh` checks the document search on the 100-page SideKick guide and its wiring, with no model call.
@@ -95,6 +120,7 @@ Defined in `src/lib/library.tsx` (each prop documented there, which is what the 
 | `BettingTracker(title, rounds, minPlayers?, maxPlayers?, showdown?, …)` + `BetRound` | Card games with a button and blinds: seats, whose turn, fold/check/call/bet/raise, round closing, who shows first |
 | `Table`, `Callout`, `Text`, `PageChip` | Reference and text |
 | `DocReader`, `DocSearch` | Reader fallback for non-manuals; search for long documents |
+| `Deadline(label, rule, days?, from?, page, quote)` | A time limit the document sets, as a due date with Add to calendar; `from` names a date Field whose answer starts the count |
 
 Styles: the design system in `design/` (`tokens.css`, `components.css`, bundled OFL fonts) is imported as is; `src/styles/app.css` adds the live-app layer (workspace layout, interactive parts, phone step mode). Motion follows `design/motion.md` and stops under `prefers-reduced-motion`.
 
@@ -106,15 +132,19 @@ src/app/api/chat      plain chatbot answer, for comparison
 src/lib/pdf.ts        pdf.js ingest, page rendering, filling a form copy
 src/lib/form-fields.ts  a fillable PDF's fields with the words printed next to each
 src/lib/fill.ts       which answer goes into which field, and what is left to fill by hand
+src/lib/profile.ts    Your details (localStorage) and which boxes they fill
+src/lib/desk.ts       each saved app's progress and the Next up list
+src/lib/deadline.ts   due dates and the .ics file
 src/lib/verify.ts     quote matching
 src/lib/expr.ts       safe formula evaluator
 src/lib/prompt.ts     system prompt
 src/lib/library.tsx   OpenUI component library
 src/components/       Home, Workspace (build + app view), SourceDrawer, PagesColumn, ChatPanel, blocks/
 scripts/shots.mjs     drives the app in headless Chrome and saves screenshots (dev tool)
+scripts/desk-shots.mjs  the desk end to end (details, W-4, quiz, a TE13 app from scripts/fixtures through a mocked build), no model call
 scripts/check-quotes.mts  re-checks a saved program's quotes against a PDF (dev tool)
 scripts/fill-check.sh     lists a PDF's fields, fills it from a program's Interview, reads a filled PDF's values (dev tool)
 scripts/prebuild.mts  builds and checks the ready-made sample apps in public/prebuilt/
 ```
 
-Limits: text PDFs only (no OCR). Filling covers text fields, checkboxes and radio buttons of AcroForm PDFs (not XFA-only forms); a zero amount or an unticked box is left blank. Everything runs locally; there is no account or cloud sync.
+Limits: text PDFs only (no OCR). Filling covers text fields, checkboxes and radio buttons of AcroForm PDFs (not XFA-only forms); a zero amount or an unticked box is left blank. Everything runs locally; there is no account or cloud sync, so the desk and Your details live in one browser.
