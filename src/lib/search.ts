@@ -37,6 +37,15 @@ const SYNONYMS: Record<string, string[]> = {
   start: ["setup", "begin"],
   win: ["scoring", "end", "victory"],
   ends: ["end", "final"],
+  kid: ["children", "child"],
+  kids: ["children", "child"],
+  child: ["children"],
+  cancel: ["terminate", "termination"],
+  quit: ["terminate", "termination"],
+  data: ["content"],
+  legal: ["allowed", "permitted"],
+  allowed: ["permitted"],
+  renew: ["renewal", "renewals"],
 };
 
 export function queryStems(q: string): string[] {
@@ -88,7 +97,7 @@ export interface PartHit {
 }
 
 /** Words of a question that say nothing about its subject. */
-const ASKING = new Set("what whats how why who which where whom my me mine get got happens happen there here use using used need needs have has make".split(" "));
+export const ASKING = new Set("what whats how why who which where whom my me mine get got happens happen there here use using used need needs have has make".split(" "));
 
 /** Share of the question's own words (or their everyday synonyms) that a text contains. */
 export function coverage(question: string, text: string): number {

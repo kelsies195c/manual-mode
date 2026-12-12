@@ -198,13 +198,14 @@ export function RuleLookupView({ title, rules, placeholder, sid }: { title: stri
   const { docKind, spot } = useChrome();
   const example = docKind === "rulebook" ? "the name of an action or a card" : docKind === "procedure" || docKind === "form" ? "an expense, an amount or a form" : docKind === "code" ? "a sign, a road or a vehicle" : "a part, a light or a task";
   const { q, setQ, shown: found } = useFilter(list, fields);
-  // The compare view points at one rule: show that rule alone, marked, until the reader asks for all.
+  // Ask (or the compare view) points at one rule: show that rule alone, marked, until the reader asks
+  // for all or asks something this list doesn't answer.
   const [pinned, setPinned] = useState<string | null>(null);
   useEffect(() => {
     if (spot?.type === "Rule" && spot.item && spot.part === sid && list.some((r) => text(r.question) === spot.item)) {
       setQ("");
       setPinned(spot.item);
-    }
+    } else setPinned(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spot?.nonce]);
   const pin = pinned && !q ? list.find((r) => text(r.question) === pinned) : undefined;

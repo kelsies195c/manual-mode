@@ -1,7 +1,8 @@
 "use client";
 // The build view and the app view. Build: the PDF's pages on the left (the cited page lights up),
 // the app printing in on the right. App: a contents rail with page ranges and the trust meter, the
-// app sheet, and "Change it" under it. Plus the source drawer, Save, and "Ask a chatbot instead".
+// app sheet with "Ask" over it (a question opens the screen that answers it) and "Change it" under
+// it. Plus the source drawer, Save, and "Compare with a chatbot".
 
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -13,14 +14,15 @@ import { AppStateContext, createAppStateStore } from "@/lib/app-state";
 import { library } from "@/lib/library";
 import { adoptSections, sectionTitleAt } from "@/lib/program-text";
 import { revisionOf, rootSections, sectionTitles, stateSurvival, writtenSections } from "@/lib/revisions";
-import { findPart } from "@/lib/search";
+import { askExamples, routeQuestion } from "@/lib/ask";
 import { askHint, changeHint } from "@/lib/hints";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
-import { deleteApp, newId, saveApp, type SavedApp } from "@/lib/store";
+import { deleteApp, newId, saveApp, stashState, type SavedApp } from "@/lib/store";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
+import { AskBar, type Asked } from "./AskBar";
 import { ChatPanel } from "./ChatPanel";
 import { Icon } from "./Icon";
 import { PagesColumn } from "./PagesColumn";
@@ -91,6 +93,9 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
   const [savedId, setSavedId] = useState<string | null>(source.kind === "saved" ? source.app.id : null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">(source.kind === "saved" ? "saved" : "idle");
   const [chat, setChat] = useState(false);
+  // "Ask": the question last asked and the screen it opened; a question taken on to the chatbot.
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [chatQ, setChatQ] = useState<string | undefined>(undefined);
   const [change, setChange] = useState("");
   const [renderErrors, setRenderErrors] = useState<OpenUIError[]>([]);
   const [revised, setRevised] = useState<{ sections: Set<string>; parts: Set<string> }>(() => ({ sections: new Set(), parts: new Set() }));
@@ -420,29 +425,64 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
     if (delta > 8) (own ? el : window).scrollBy({ top: delta, behavior: "smooth" });
   }, [program, streamingNew]);
 
-  // Compare: open the part of the app that answers the same question (most shared words over
-  // section titles, part titles, item labels and quotes) and point at it.
+  // Ask (and the compare view): open the screen of the app that answers a question (its tab, the
+  // entry in it, the interview at that question) and mark it. Matching only, no model call.
   const showRelevantPart = useCallback((question: string) => {
-    const hit = findPart(programRef.current, question);
-    if (!hit) return;
+    const hit = routeQuestion(programRef.current, question);
+    if (!hit) {
+      setSpot(null);
+      return null;
+    }
     const nonce = Date.now();
     setFocus({ section: hit.section, part: hit.part, nonce });
-    setSpot({ part: hit.part, item: hit.item?.label, type: hit.item?.type, closest: hit.strength === "closest", nonce });
+    setSpot({ part: hit.part, item: hit.item, type: hit.type, option: hit.option, closest: hit.strength === "closest", nonce });
+    return hit;
+  }, []);
+  const ask = useCallback(
+    (question: string) => {
+      // Asking is reading, not working in the app: a ready-made app doesn't go on the desk for it.
+      lastAct.current = 0;
+      setAsked({ question, hit: showRelevantPart(question) });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showRelevantPart],
+  );
+  const clearAsk = useCallback(() => {
+    setAsked(null);
+    setSpot(null);
   }, []);
 
-  // Bring a focused part into view once its tab is open.
+  // Bring a focused part into view once its tab is open. A part Ask opened scrolls only as far as
+  // needed to show it (and the entry marked in it, such as an interview's choice), so a short tab
+  // keeps the question and its answer on one screen.
+  const spotRef = useRef(spot);
+  spotRef.current = spot;
   useEffect(() => {
     if (!focus?.part) return;
     const id = focus.part;
+    const asked = spotRef.current?.nonce === focus.nonce;
     let n = 0;
     const tick = () => {
       const els = [...(mainRef.current?.querySelectorAll<HTMLElement>(`[data-mm-part="${CSS.escape(id)}"]`) ?? [])].filter((el) => el.offsetParent !== null);
       if (!els.length) return void (n++ < 20 && setTimeout(tick, 50));
       const el = els[0];
+      // the entry inside the part (an interview's question opens a moment later)
+      const mark = [".mm-interview__opt.is-spot", ".mm-interview__answers li.is-spot", ".mm-interview__field.is-spot", ".mm-interview__card.is-spot"].map((q) => el.querySelector<HTMLElement>(q)).find(Boolean) ?? null;
+      if (asked && spotRef.current?.type === "Ask" && !mark && n++ < 20) return void setTimeout(tick, 50);
       const scroller = mainRef.current && mainRef.current.scrollHeight > mainRef.current.clientHeight + 4 && getComputedStyle(mainRef.current).overflowY !== "visible" ? mainRef.current : null;
-      const top = el.getBoundingClientRect().top - (scroller ? scroller.getBoundingClientRect().top : 0);
+      const base = scroller ? scroller.getBoundingClientRect().top : 0;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      (scroller ?? window).scrollBy({ top: top - 88, behavior: reduce ? "auto" : "smooth" });
+      const off = window.innerWidth <= 760 ? 132 : 88;
+      const r = el.getBoundingClientRect();
+      const top = r.top - base;
+      let delta = top - off;
+      if (asked) {
+        const vh = scroller ? scroller.clientHeight : window.innerHeight;
+        const room = vh - (window.innerWidth <= 760 ? 110 : 150);
+        const bottom = (mark ? mark.getBoundingClientRect().bottom : Math.min(r.bottom, r.top + 320)) - base;
+        delta = top < off ? top - off : bottom > room ? Math.min(bottom - room, (mark ? mark.getBoundingClientRect().top - base : top) - off) : 0;
+      }
+      if (delta) (scroller ?? window).scrollBy({ top: delta, behavior: reduce ? "auto" : "smooth" });
     };
     const t = setTimeout(tick, 60);
     return () => clearTimeout(t);
@@ -538,11 +578,14 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
     (s: Record<string, unknown>) => {
       appState.current = s;
       stateStore.set(s);
+      // Written through at once, so a reload or Back right after an answer keeps it.
+      if (savedIdRef.current) stashState(savedIdRef.current, s);
       if (!savedIdRef.current && source.kind === "prebuilt" && !autoAdded.current && Date.now() - lastAct.current < 2000) {
         autoAdded.current = true;
         const id = newId();
         savedIdRef.current = id;
         setSavedId(id);
+        stashState(id, s);
         void persist(id).then(() => {
           onSaved?.(id);
           setToast({
@@ -667,6 +710,7 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
   const failedNew = phase.kind === "error" && !phase.edit;
   const view: "build" | "app" | "compare" = chat && doc ? "compare" : phase.kind === "reading" || streamingNew || (failedNew && !program) || (failedNew && phase.why === "stopped") ? "build" : "app";
   const docName = doc?.name ?? (source.kind === "new" ? source.name : "");
+  const examples = useMemo(() => (program && phase.kind === "ready" ? askExamples(program, docName) : []), [program, phase.kind, docName]);
   const pagesForColumn = doc?.pages ?? readPages;
   const total = doc?.pageCount ?? (phase.kind === "reading" ? phase.total : 0);
   const progress =
@@ -750,16 +794,19 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
             <span className="mm-bar__spacer" />
             <button
               type="button"
-              className={`mm-toggle${view === "build" ? " mm-hide-sm" : ""}`}
+              className={`mm-toggle mm-toggle--quiet${view === "build" || !chat ? " mm-hide-sm" : ""}`}
               role="switch"
               aria-checked={chat}
-              aria-label={live === false ? "Ask a chatbot instead (needs a model key)" : "Ask a chatbot instead"}
+              aria-label={live === false ? "Compare with a chatbot (needs a model key)" : "Compare with a chatbot"}
               title={live === false ? "The chatbot needs a model key on the server. See the README." : undefined}
-              onClick={() => setChat((v) => !v)}
+              onClick={() => {
+                setChatQ(undefined);
+                setChat((v) => !v);
+              }}
               disabled={!doc || (live === false && !chat)}
             >
               <span className="mm-toggle__track" aria-hidden="true" />
-              <span className="mm-toggle__label">Ask a chatbot instead</span>
+              <span className="mm-toggle__label">Compare with a chatbot</span>
               <Icon name="chat" className="mm-toggle__icon" />
             </button>
             {view === "build" ? (
@@ -824,7 +871,7 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
                 <Trust verified={citeStats.verified} close={citeStats.close} weak={citeStats.weak} />
               </aside>
             ) : null}
-            {view === "compare" && doc ? <ChatPanel doc={doc} hint={hints?.ask} onAsk={showRelevantPart} /> : null}
+            {view === "compare" && doc ? <ChatPanel doc={doc} hint={hints?.ask} initial={chatQ} onAsk={showRelevantPart} /> : null}
 
             <main key="stage" ref={mainRef} className={view === "build" ? "mm-build__main" : "mm-stage"} aria-busy={streamingNew || undefined}>
               {view === "compare" ? (
@@ -859,6 +906,23 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
                     {friendlyWhy(phase.retry)}
                   </div>
                 </div>
+              ) : null}
+              {view === "app" && program && doc && phase.kind === "ready" ? (
+                <AskBar
+                  examples={examples}
+                  asked={asked}
+                  onAsk={ask}
+                  onClear={clearAsk}
+                  docKind={kind}
+                  onCompare={
+                    live === false
+                      ? undefined
+                      : (q) => {
+                          setChatQ(q);
+                          setChat(true);
+                        }
+                  }
+                />
               ) : null}
               {program && source.kind === "prebuilt" && !doc ? (
                 <SkeletonApp note="Opening the ready-made app" />

@@ -178,10 +178,10 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
             <span>
               {askable.length === 1 ? "1 box asks" : `${askable.length} boxes ask`} for your {list(askWords)}.{" "}
               {hasProfile(profile) ? "Add the missing details once and they are filled on every form." : "Add your details once and Manual Mode fills them on every form."}
+              <button type="button" className="mm-linkbtn" onClick={() => setEditing(true)}>
+                {hasProfile(profile) ? "Edit your details" : "Add your details"}
+              </button>
             </span>
-            <button type="button" className="mm-linkbtn" onClick={() => setEditing(true)}>
-              {hasProfile(profile) ? "Edit your details" : "Add your details"}
-            </button>
           </p>
         ) : null}
         {left.items.length ? (

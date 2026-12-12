@@ -1,13 +1,13 @@
 "use client";
-// "Ask a chatbot instead": the same model, answering in plain Markdown, set next to the app so the
-// difference is real, not mocked.
+// "Compare with a chatbot": the same model, answering in plain Markdown, set next to the app so the
+// difference is real, not mocked. Opened from Ask with a question, it asks that question at once.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { askChat } from "@/lib/build-client";
 import type { DocData } from "@/lib/pdf";
 import { Icon } from "./Icon";
 
-export function ChatPanel({ doc, hint: given, onAsk }: { doc: DocData; hint?: string; onAsk?: (question: string) => void }) {
+export function ChatPanel({ doc, hint: given, initial, onAsk }: { doc: DocData; hint?: string; initial?: string; onAsk?: (question: string) => void }) {
   const [q, setQ] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
@@ -16,10 +16,21 @@ export function ChatPanel({ doc, hint: given, onAsk }: { doc: DocData; hint?: st
   const abort = useRef<AbortController | null>(null);
   const hint = given || "What is this document about?";
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const question = q.trim() || hint;
-    if (busy) return;
+    if (!busy) void send(q.trim() || hint);
+  };
+  // A question brought from Ask is asked once, when the panel opens.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (initial && !sent.current) {
+      sent.current = true;
+      void send(initial);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
+  const send = async (question: string) => {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
