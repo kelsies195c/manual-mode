@@ -1,14 +1,15 @@
 # Manual Mode sample documents
 
-Three real documents everyone has fought with: a tax form, the rules of the road, poker night. None of them was written for Manual Mode, and all three may be copied and shared under the terms below. The home screen lists them from `public/samples/manifest.json`; `scripts/build-samples.sh` rebuilds the PDFs from the sources in `samples/src/`.
+Real paperwork, filled back, and the rules you play by: a tax form, a SaaS contract, a court form and poker night. None of them was written for Manual Mode, and all four may be copied and shared under the terms below. The home screen lists them from `public/samples/manifest.json`; `scripts/build-samples.sh` rebuilds the PDFs (it downloads the three published PDFs and checks their SHA-256).
 
-| PDF | Pages | Characters (pdf.js) | What it is |
+| PDF | Pages | Characters (pdftotext) | What it is |
 |---|---:|---:|---|
-| `irs-form-w4-2026.pdf` | 5 | ~25,700 | IRS Form W-4 (2026), Employee's Withholding Certificate, with its instructions and worksheets, unmodified |
-| `highway-code-extract.pdf` | 27 | ~48,600 | The Highway Code (England, Scotland and Wales): rules 103 to 158, rules 226 to 237, light signals and traffic signs, printed from GOV.UK |
-| `roberts-rules-of-poker-holdem.pdf` | 14 | ~42,700 | Robert's Rules of Poker, Version 11, by Robert Ciaffone: the introduction and Sections 3, 4, 5 and 14, word for word |
+| `irs-form-w4-2026.pdf` | 5 | ~25,900 | IRS Form W-4 (2026), Employee's Withholding Certificate, with its instructions and worksheets, unmodified (fillable) |
+| `common-paper-csa-v1.0.pdf` | 9 | ~40,600 | Common Paper Cloud Service Agreement, Version 1.0: Cover Page (fillable) and Standard Terms, unmodified |
+| `hmcts-te13-unpaid-penalty-charge.pdf` | 5 | ~6,200 | HMCTS form TE13, Witness statement – unpaid penalty charge (10.26), unmodified (fillable), plus one page with the GOV.UK "How to challenge" text |
+| `roberts-rules-of-poker-holdem.pdf` | 14 | ~43,100 | Robert's Rules of Poker, Version 11, by Robert Ciaffone: the introduction and Sections 3, 4, 5 and 14, word for word |
 
-All three stay under the 60,000 characters the model reads whole (`FULL_DOC_CHARS`), so no part of them is excerpted.
+All four stay under the 60,000 characters the model reads whole (`FULL_DOC_CHARS`), so no part of them is excerpted.
 
 ## 1. IRS Form W-4 (2026)
 
@@ -16,19 +17,24 @@ All three stay under the 60,000 characters the model reads whole (`FULL_DOC_CHAR
 - License: public domain. It is a work of the United States federal government, which has no copyright protection under 17 U.S.C. § 105.
 - Manual Mode is not affiliated with the IRS. The app helps fill the form; it is not tax advice.
 
-## 2. The Highway Code (extract)
+## 2. Common Paper Cloud Service Agreement, Version 1.0
 
-- File: `highway-code-extract.pdf`, printed with headless Chrome from `samples/src/highway-code/index.html`, which `samples/src/highway-code/fetch.mjs` writes from the official GOV.UK pages (through the GOV.UK Content API, which returns the same page body as the website), fetched on 2026-12-11:
-  - https://www.gov.uk/guidance/the-highway-code/general-rules-techniques-and-advice-for-all-drivers-and-riders-103-to-158 (last updated on GOV.UK 2023-09-17)
-  - https://www.gov.uk/guidance/the-highway-code/driving-in-adverse-weather-conditions-226-to-237 (2021-09-14)
-  - https://www.gov.uk/guidance/the-highway-code/light-signals-controlling-traffic (2021-09-14)
-  - https://www.gov.uk/guidance/the-highway-code/traffic-signs (2025-10-22)
-- What was changed: links are shown as plain text; the "Download … (PDF)" boxes are left out; each sign image and its caption are laid out as one figure in a grid; images are downsampled to 150 dpi (Ghostscript) to keep the PDF at 1 MB. **One addition:** the "Typical stopping distances" diagram of rule 126 is an image on GOV.UK (and an image-only PDF at https://assets.publishing.service.gov.uk/media/65f97642aa9b760011fbda4e/the-highway-code-stopping-distances.pdf), so its figures are transcribed under the diagram as a table, labelled "the figures of the gov.uk diagram above, transcribed as text for this sample". Quotes about stopping distances are checked against that transcription.
-- Why an extract: the whole Code (rules 1 to 307, signs, markings and annexes) is several times the 60,000 characters the model reads whole. The extract keeps the parts a theory test leans on most: speed limits, stopping distances, signals, lines and lane markings, lights, adverse weather, light signals and traffic signs.
-- License: Open Government Licence v3.0 (GOV.UK footer: "All content is available under the Open Government Licence v3.0, except where otherwise stated"; © Crown copyright). The licence (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) allows copying, publishing, adapting and combining the information, provided you "acknowledge the source of the Information in your product or application by including or linking to any attribution statement specified by the Information Provider(s) and, where possible, provide a link to this licence; If the Information Provider does not provide a specific attribution statement, you must use the following: Contains public sector information licensed under the Open Government Licence v3.0."
-- **Required attribution** (on the PDF's first page, here, in the README and on the home screen card): *Contains public sector information licensed under the Open Government Licence v3.0.* Source: The Highway Code, Department for Transport and Driver and Vehicle Standards Agency, https://www.gov.uk/guidance/the-highway-code. Manual Mode is not endorsed by DfT or DVSA, and this extract is not the official Highway Code.
+- File: `common-paper-csa-v1.0.pdf`, downloaded on 2026-12-12 from https://commonpaper.com/standards/cloud-service-agreement/1.0/cover-page-and-standard-terms-pdf (which redirects to https://commonpaper.com/wp-content/uploads/2022/07/Common-Paper-Cloud-Service-Agreement-v1-cover-page-and-standard-terms.pdf). 9 pages: the Cover Page with its fillable fields (pages 1-4) and the Standard Terms (pages 5-9). Not modified. SHA-256 `8e43ea4ac50463644cf9af7ad63b72a511db0b97e087ace8992864c4676f8f57`.
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. The evidence, as read on 2026-12-12:
+  - every page of the PDF ends with "Common Paper Cloud Service Agreement (Version 1.0) free to use under CC BY 4.0.";
+  - https://commonpaper.com/standards/cloud-service-agreement/ says "Common Paper agreements are free to use and modify under CC BY 4.0" and "All Common Paper agreements are released under the Creative Commons CC BY 4.0 license, which enables you to use the agreements in any way, as long as you leave in the attribution";
+  - https://commonpaper.com/standards/cloud-service-agreement/1.0/ says "Version 1.0 • Released February 4, 2022" and that it is "available for free under the CC BY 4.0 Creative Commons license".
+- **Attribution** (here, in the README and on the home screen card): *Common Paper Cloud Service Agreement (Version 1.0), © Common Paper, Inc., https://commonpaper.com/standards/cloud-service-agreement/, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Not modified.* The filled copies the app produces keep the attribution footer on every page; the app only writes into the Cover Page's own form fields.
+- Manual Mode is not affiliated with Common Paper. The app helps fill the cover page and find clauses; it is not legal advice.
 
-## 3. Robert's Rules of Poker, Version 11 (Hold'em chapters)
+## 3. HMCTS form TE13 (Witness statement – unpaid penalty charge)
+
+- Form: `TE13_1026_save.pdf`, downloaded on 2026-12-12 from https://assets.publishing.service.gov.uk/media/6acc97d5a57ddfe32196aaa1/TE13_1026_save.pdf, linked from the GOV.UK page "Apply to challenge a traffic enforcement order: Form TE13" (HM Courts & Tribunals Service, https://www.gov.uk/government/publications/apply-to-challenge-a-traffic-enforcement-order-form-te13, first published 14 October 2026, last updated 6 November 2026). PDF title "TE13 - Witness statement – unpaid penalty charge", 4 pages, 43 fillable fields, footer "TE13 Witness statement – unpaid penalty charge (10.26)" and "©Crown copyright 2026". SHA-256 of the form `f3dfcc80a41a813b6a363229c73e190368bc1a527cccc1142eed589e0c60992c`.
+- File: `hmcts-te13-unpaid-penalty-charge.pdf` = that form, pages 1-4 unchanged (its fields kept), plus **one added page 5**, printed with headless Chrome from `samples/src/te13/index.html`. Page 5 copies the "How to challenge" text of the GOV.UK page word for word ("Use this form to challenge a court order (‘order of recovery’) within 21 days.", the Traffic Enforcement Centre's address and email, "You may be able to get more time to challenge an order of recovery."), so the 21-day time limit can be cited from the PDF. It is headed "Added to this sample by Manual Mode: not part of form TE13" and names its source. The pages are joined with `qpdf`. SHA-256 of the sample `a0841d6c8d55f2c6a3374b3f06025651449954bcabf7f4f08bcb63effa505b00`.
+- License: Open Government Licence v3.0 (GOV.UK footer: "All content is available under the Open Government Licence v3.0, except where otherwise stated"; © Crown copyright). The licence (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) allows copying, publishing, adapting and combining the information, provided you acknowledge the source with the attribution statement: "Contains public sector information licensed under the Open Government Licence v3.0."
+- **Required attribution** (on page 5 of the PDF, here, in the README and on the home screen card): *Contains public sector information licensed under the Open Government Licence v3.0.* Source: form TE13, HM Courts & Tribunals Service, https://www.gov.uk/government/publications/apply-to-challenge-a-traffic-enforcement-order-form-te13. Manual Mode is not endorsed by HMCTS; it helps fill the form and is not legal advice.
+
+## 4. Robert's Rules of Poker, Version 11 (Hold'em chapters)
 
 - File: `roberts-rules-of-poker-holdem.pdf`, printed with headless Chrome from `samples/src/roberts-rules/index.html`, which `samples/src/roberts-rules/build-html.mjs` writes from `samples/src/roberts-rules/RobsPkrRules11.txt`.
 - Source: `RobsPkrRules11.doc`, "Robert's Rules of Poker, Version 11", as published by the author, Robert (Bob) Ciaffone, on his own website pokercoach.us. The site now redirects to an unrelated betting site (the author died in 2022), so the file was downloaded from the Internet Archive's copy of the author's site: https://web.archive.org/web/20091014040607/http://www.pokercoach.us:80/RobsPkrRules11.doc (SHA-256 `3300e9d02a989cb1b769f42a7eafd57704542d2b42ca021e75b95a2d470de5be`; document properties: last saved by Bob Ciaffone, 2007-07-08). Version 11 is the latest version the archive holds from the author's site. `RobsPkrRules11.txt` is that file converted to text with LibreOffice, not edited.
@@ -39,9 +45,8 @@ All three stay under the 60,000 characters the model reads whole (`FULL_DOC_CHAR
 ## Rebuild
 
 ```bash
-node samples/src/highway-code/fetch.mjs        # refresh the GOV.UK text (optional)
 node samples/src/roberts-rules/build-html.mjs  # rewrite the poker extract HTML (optional)
-./scripts/build-samples.sh                     # download the W-4, print the two extracts
+./scripts/build-samples.sh                     # download the W-4, the CSA and TE13; print TE13's page 5 and the poker extract
 ```
 
-`build-samples.sh` needs network (the IRS PDF and the GOV.UK images), Google Chrome at `/opt/google/chrome/chrome` (or `CHROME=`) and Ghostscript. It checks the W-4's SHA-256 and stops if the IRS has published a different file.
+`build-samples.sh` needs network, Google Chrome at `/opt/google/chrome/chrome` (or `CHROME=`) and qpdf. It checks the SHA-256 of each downloaded PDF and stops if a publisher has put out a different file.

@@ -30,6 +30,10 @@ export interface FormField {
   tag?: string;
   /** heading of the block the field is in, from the page's left margin */
   section?: string;
+  /** a text field drawn as a row of character boxes ("comb"): how many boxes */
+  comb?: number;
+  /** a date written in character boxes under printed "Day Month Year" (or "Month Day Year") */
+  dateOrder?: "dmy" | "mdy" | "ymd";
 }
 
 interface Widget {
@@ -47,6 +51,8 @@ interface Widget {
   hidden?: boolean;
   options?: { exportValue?: string; displayValue?: string }[];
   subtype?: string;
+  comb?: boolean;
+  maxLen?: number;
 }
 
 /** Read the form's fields; [] for a PDF without fillable fields. */
@@ -58,6 +64,11 @@ export async function readFormFields(pdf: PDFDocumentProxy, pages: PageInfo[]): 
     const vp = page.getViewport({ scale: 1 });
     const annots = (await page.getAnnotations({ intent: "display" })) as Widget[];
     const ctx = pageContext(info);
+    for (const a of annots) {
+      if (a.subtype !== "Widget" || !a.fieldName || a.hidden || !a.rect) continue;
+      const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
+      ctx.boxes.push({ x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) });
+    }
     for (const a of annots) {
       if (a.subtype !== "Widget" || !a.fieldName || a.readOnly || a.hidden || a.pushButton) continue;
       const type = a.fieldType === "Tx" ? "text" : a.fieldType === "Ch" ? "choice" : a.checkBox ? "checkbox" : a.radioButton ? "radio" : null;
@@ -82,9 +93,16 @@ export async function readFormFields(pdf: PDFDocumentProxy, pages: PageInfo[]): 
         label: "",
       };
       const near = describe(f, ctx);
-      f.label = cleanLabel(a.alternativeText?.trim() || near.label);
+      // the tooltip, unless it names something else than the words printed at the box (a copied
+      // field's tooltip: "County" on the box printed "Country")
+      const tip = a.alternativeText?.trim() ?? "";
+      const printed = `${near.label} ${near.above}`;
+      f.label = cleanLabel(tip && (!words(printed) || sharesWord(tip, printed)) ? tip : near.label || tip);
       f.tag = near.tag;
       f.section = near.section;
+      if (type === "text" && a.comb && a.maxLen && a.maxLen > 0) f.comb = a.maxLen;
+      const order = dateOrderOf(`${near.above} ${near.label}`);
+      if (type === "text" && order) f.dateOrder = order;
       fields.push(f);
       if (type === "text" || type === "choice") byName.set(a.fieldName, f);
     }
@@ -141,10 +159,27 @@ interface PageCtx {
   rows: Row[];
   lineH: number;
   headings: { y: number; text: string }[];
+  /** the form's field boxes on this page (filled in by readFormFields) */
+  boxes: { x: number; y: number; w: number; h: number }[];
 }
 
 const LEADER = /^[\s.·…_]+$/;
 const words = (s: string) => s.match(/[A-Za-z]{2,}/g)?.length ?? 0;
+const STOPS = new Set(["the", "of", "and", "or", "a", "an", "to", "in", "on", "for", "if", "is", "your", "you"]);
+const wordSet = (s: string) => new Set((s.toLowerCase().match(/[a-z]{2,}/g) ?? []).filter((w) => !STOPS.has(w)));
+const sharesWord = (a: string, b: string) => {
+  const B = wordSet(b);
+  return [...wordSet(a)].some((w) => B.has(w));
+};
+/** "Day Month Year" printed at a box of digits: the order a date is written in. */
+function dateOrderOf(s: string): FormField["dateOrder"] {
+  const t = s.toLowerCase();
+  const d = t.search(/\b(day|dd)\b/);
+  const m = t.search(/\b(month|mm)\b/);
+  const y = t.search(/\b(year|yyyy|yy)\b/);
+  if (d < 0 || m < 0 || y < 0) return undefined;
+  return y < m && m < d ? "ymd" : m < d ? "mdy" : "dmy";
+}
 
 export function pageContext(p: PageInfo): PageCtx {
   const items: Item[] = p.items.map((it) => ({ ...it, s: p.text.slice(it.a, it.b) })).filter((it) => it.s.trim()).map((it) => ({ ...it, leader: LEADER.test(it.s) }));
@@ -158,7 +193,7 @@ export function pageContext(p: PageInfo): PageCtx {
     else rows.push({ cy, items: [it] });
   }
   for (const r of rows) r.items.sort((a, b) => a.x - b.x);
-  return { rows, lineH, headings: headings(items, p.width, lineH) };
+  return { rows, lineH, headings: headings(items, p.width, lineH), boxes: [] };
 }
 
 /** Headings in the left margin: short items at the page's left edge that no text follows closely on
@@ -195,9 +230,9 @@ const join = (its: Item[]) =>
     .replace(/\s+([.,;:)])/g, "$1")
     .trim();
 
-const cut = (s: string, from: "start" | "end") => (s.length <= 90 ? s : from === "end" ? `…${s.slice(s.length - 88).replace(/^\S*\s/, "")}` : `${s.slice(0, 88).replace(/\s\S*$/, "")}…`);
+const cut = (s: string, from: "start" | "end", max = 90) => (s.length <= max ? s : from === "end" ? `…${s.slice(s.length - max + 2).replace(/^\S*\s/, "")}` : `${s.slice(0, max - 2).replace(/\s\S*$/, "")}…`);
 
-function describe(f: FormField, ctx: PageCtx): { label: string; tag?: string; section?: string } {
+function describe(f: FormField, ctx: PageCtx): { label: string; above: string; tag?: string; section?: string } {
   const cy = f.y + f.h / 2;
   const tol = Math.max(f.h / 2, ctx.lineH * 0.6);
   let rowIdx = -1;
@@ -213,12 +248,46 @@ function describe(f: FormField, ctx: PageCtx): { label: string; tag?: string; se
     leftRun.unshift(left[i]);
   }
   const right: Item[] = [];
+  // the words after the box, up to a gap wider than a few spaces or a change of type size (another
+  // column: a side note)
+  const colGap = Math.max(ctx.lineH * 1.6, 14);
+  const apart = (a: Item, b: Item) => {
+    const gap = b.x - (a.x + a.w);
+    return gap > colGap || (gap > 3 && Math.abs(a.h - b.h) / Math.max(a.h, b.h) > 0.05);
+  };
   if (row)
     for (const it of body(row.items).filter((it) => it.x >= f.x + f.w - 1)) {
       const prev = right[right.length - 1];
-      if ((prev ? it.x - (prev.x + prev.w) : it.x - (f.x + f.w)) > 40) break;
+      if (prev ? apart(prev, it) : it.x - (f.x + f.w) > 40) break;
       right.push(it);
     }
+  // a tick box's words wrapped onto the next lines, indented like the first ("A. [ ] I did not receive
+  // the Penalty Charge Notice to owner/ | Enforcement Notice."), up to a blank line, another indent,
+  // another box, or the label of a box below
+  const isTick = f.type === "checkbox" || f.type === "radio";
+  if (isTick && row && right.length && !/[.:;?]$/.test(right[right.length - 1].s.trim())) {
+    const x0 = right[0].x;
+    const edge = Math.max(...right.map((it) => it.x + it.w)) + colGap;
+    let lastCy = row.cy;
+    for (let i = rowIdx + 1; i < ctx.rows.length; i++) {
+      const r = ctx.rows[i];
+      if (r.cy - lastCy > ctx.lineH * 1.7) break;
+      const its = body(r.items).filter((it) => !it.leader && it.x >= f.x - 40 && it.x < edge);
+      if (!its.length) continue;
+      if (Math.abs(its[0].x - x0) > 3 || Math.abs(its[0].h - right[0].h) / right[0].h > 0.05) break;
+      const top = r.cy - its[0].h / 2;
+      if (ctx.boxes.some((b) => !(Math.abs(b.x - f.x) < 1 && Math.abs(b.y - f.y) < 1) && b.y < r.cy + its[0].h / 2 && b.y + b.h > top && b.x < its[0].x + its[0].w)) break;
+      if (ctx.boxes.some((b) => b.y >= r.cy && b.y - r.cy < ctx.lineH * 1.6 && b.x < its[its.length - 1].x + its[its.length - 1].w && b.x + b.w > its[0].x)) break;
+      const run: Item[] = [its[0]];
+      for (const it of its.slice(1)) {
+        if (apart(run[run.length - 1], it)) break;
+        run.push(it);
+      }
+      right.push(...run);
+      lastCy = r.cy;
+      if (/[.:;?]$/.test(run[run.length - 1].s.trim())) break;
+    }
+  }
   const leftText = join(leftRun);
   const tag = leftText.match(/(?:^|\s)(\d{1,2}[a-z]?(?:\([a-z0-9]{1,2}\))?)\s*\$?$/i)?.[1]?.toLowerCase();
   // a short left run ("total here 3 $") reads with the row above it
@@ -252,7 +321,7 @@ function describe(f: FormField, ctx: PageCtx): { label: string; tag?: string; se
   const tick = f.type === "checkbox" || f.type === "radio";
   const label = tick
     ? words(join(right))
-      ? cut(join(right), "start")
+      ? cut(join(right), "start", 240)
       : words(leftLabel)
         ? cut(leftLabel, "end")
         : cut(aboveText, "start")
@@ -262,7 +331,7 @@ function describe(f: FormField, ctx: PageCtx): { label: string; tag?: string; se
         ? cut(aboveText, "start")
         : cut(leftLabel, "end");
   const section = [...ctx.headings].reverse().find((h) => h.y <= f.y + 2)?.text;
-  return { label, tag: tag && /\d/.test(tag) ? tag : undefined, section };
+  return { label, above: aboveText, tag: tag && /\d/.test(tag) ? tag : undefined, section };
 }
 
 function cleanLabel(s: string): string {

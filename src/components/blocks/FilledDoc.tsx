@@ -51,7 +51,8 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   }, [doc, fields, placed, mine, mineFields]);
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
-  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "");
+  // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)
+  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice));
   const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? mine.fills[0]?.field.page ?? 1;
   const writes = [...values.map((p) => ({ ids: p.field!.ids, value: p.value as string | boolean })), ...mine.fills.map((m) => ({ ids: m.field.ids, value: m.value }))];
   const key = JSON.stringify(writes);

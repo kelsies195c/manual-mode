@@ -391,7 +391,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
 
         <div className="mm-shelf-head">
           <h2 className="mm-h2">Try a sample</h2>
-          <p>Real documents everyone has fought with, as ready-made apps.</p>
+          <p>Real paperwork, filled back, and the rules you play by: a tax form, a SaaS contract, a court form and poker night.</p>
         </div>
         {samplesGrid}
 

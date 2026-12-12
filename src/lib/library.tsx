@@ -305,11 +305,11 @@ const TurnTracker = defineComponent({
 const Ask = defineComponent({
   name: "Ask",
   description:
-    "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document.",
+    "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses; a \"tick only one\" list of grounds is one select) | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document.",
   props: z.object({
     name: z.string(),
     question: z.string(),
-    kind: z.enum(["yesno", "number", "select"]),
+    kind: z.enum(["yesno", "number", "select", "text", "date"]),
     options: z.array(z.string()).optional(),
     showIf: z.string().optional(),
     help: z.string().optional(),
@@ -323,7 +323,7 @@ const Ask = defineComponent({
 const Outcome = defineComponent({
   name: "Outcome",
   description:
-    "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies.",
+    "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box); a detail line copies its text or date answer (formula = that Ask's name). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies.",
   props: z.object({ label: z.string(), formula: z.string(), page, quote, unit: z.string().optional(), showIf: z.string().optional(), field: formField }),
   component: () => null,
 });
@@ -423,7 +423,7 @@ const DocSearch = defineComponent({
 const Deadline = defineComponent({
   name: "Deadline",
   description:
-    "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the Field (kind date) in this app's FormWizard that holds the start date, when there is one; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one.",
+    "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the date that starts the limit when the app asks for it: a Field (kind date) of its FormWizard or an Ask (kind date) of its Interview; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one.",
   props: z.object({
     label: z.string(),
     rule: z.string(),

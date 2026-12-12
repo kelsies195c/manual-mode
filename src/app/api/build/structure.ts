@@ -227,14 +227,16 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
     }
   }
 
-  // 1b. An Interview asks only what its lines compute with: an Ask of another kind (a name, an
-  // address) can't be worked into a line, so it and the lines that only copy it are left out.
+  // 1b. An Interview asks only what its lines can use: yes/no, numbers, choices, and the details a
+  // form asks for (a name, an address, a reference: text; a date), which a line copies into its box.
+  // An Ask of any other kind can't be worked into a line, so it and the lines that only copy it are
+  // left out.
   for (const [name, type] of [...types]) {
     if (type !== "Interview") continue;
     const iv = argsOf(name);
     if (!iv) continue;
     const asks = listRefs(iv.args[1]);
-    const drop = asks.filter((q) => { const k = strArg(argsOf(q)?.args[2]); return argsOf(q)?.m[4] === "Ask" && !!k && !["yesno", "number", "select"].includes(k); });
+    const drop = asks.filter((q) => { const k = strArg(argsOf(q)?.args[2]); return argsOf(q)?.m[4] === "Ask" && !!k && !["yesno", "number", "select", "text", "date"].includes(k); });
     if (!drop.length) continue;
     const gone = new Set(drop.flatMap((q) => [q, strArg(argsOf(q)?.args[0]) ?? q]));
     const outs = listRefs(iv.args[2]);

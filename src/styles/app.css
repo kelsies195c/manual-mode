@@ -697,3 +697,8 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
   .mm-status.has-tail .mm-status__text { display: none; }
   .mm-status.has-tail .mm-status__count--tail { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: var(--mm-text-xs); line-height: 1.25; }
 }
+
+/* Four samples: two by two on wide screens (the design system's grid has three columns). */
+@media (min-width: 1101px) {
+  .mm-samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

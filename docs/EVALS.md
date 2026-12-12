@@ -1,6 +1,43 @@
 # Evals: how reliably Manual Mode builds good apps
 
-All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38.
+All numbers below come from `scripts/eval.mts` and the JSON files in `eval/results/`, with the free model the app uses (`qwen3-next-80b-instruct`, temperature 0.2). Round 1: 90 live model calls. Round 2: 76. Round 3: 59. Round 4 (the real samples): 58. Round 5 (answers checked against their quotes): 38. Round 6 (paperwork filled back): 38.
+
+## Round 6: real paperwork, filled back (38 live calls)
+
+The Highway Code sample was replaced by two fillable documents: the Common Paper Cloud Service Agreement v1.0 (CC BY 4.0) and HMCTS form TE13 (OGL v3). Every paperwork sample now ends in its own PDF, filled. The prebuild gates fill example answers ("Jane Example", "Example Cloud Ltd", PCN "ABC 1234567 D E") through the same placing code the app uses, and check which boxes they land in.
+
+| Sample | Opens on | Tabs | Quotes found | Answers (final pass) | Build | First part |
+|---|---|---|---|---|---|---|
+| W-4 | Interview: exemption first, then filing status, 2(c), income condition, only-one-form, … | 2 | 26/26 (25 word for word) | 12 repaired, 0 left out | 65.5 s | 2.5 s |
+| Contract (CSA) | Interview over the Cover Page (44 questions) | 2 | 105/105 (97 word for word) | 12 repaired, 0 left out | 48.3 s | 1.1 s |
+| TE13 | Interview: the 21-day limit first, then PCN, name, address, grounds A–D, statement of truth; a 21-day Deadline | 2 | 66/66 (65 word for word) | 15 repaired, 0 left out | 41.0 s | 2.5 s |
+| Poker | BettingTracker | 4 | 44/44 (42 word for word) | 0 repaired, 1 left out | 24.7 s | 2.0 s |
+
+All four pass every gate (`qualifies: true`). W-4 and poker are Round 5 live builds sent through the final route again (0 calls); the contract and TE13 are live builds of this round, sent through the final route the same way. Replays: `eval/results/prebuild-replay-2026-12-12-01-44-05-w4-contract-parking-poker.json`. Two contract builds qualify; the shipped one is try 3 of `prebuild-2026-12-12-01-18-54-contract.json` (`PICK_contract=3`), which asks 44 questions where try 2 asks 56.
+
+Live runs: TE13 3 builds (6 calls), contract 16 builds (32 calls). As built live, no contract or TE13 build passed every gate; replayed through the final route, 1 of 3 TE13 builds and 2 of 16 contract builds do. Of the 14 contract builds that fail, replayed: 7 stopped early on runaway output after 2-3 statements (the last 4 in a row after one prompt change, which was reverted), 4 leave the PROVIDER and CUSTOMER boxes empty, and 3 have no rule on renewal. Early builds also added Numbers and Setup tabs of calculators and checklists, which the guards left out; the prompt now gives a contract exactly two tabs. Attempts: `eval/results/prebuild-2026-12-12-01-{02,05}-*-parking.json`, `prebuild-2026-12-12-01-{09,12,15,18,20,22}-*-contract.json`.
+
+What changed in the route (all generic, none names a sample):
+
+- **Header and footer lines** repeated in the top or bottom band of most pages are cut from the page text before quoting, so no quote starts with "Form W-4 (2026) Page 2" or a licence footer.
+- **Text and date questions.** `Ask` takes `kind: text | date`; a detail line copies the answer into its box. Dates go into Day/Month/Year comb boxes as DDMMYYYY; a value is spread over adjacent comb boxes (the PCN over its four groups).
+- **Field labels** fall back to the printed words when the tooltip shares none with them (TE13's "County" tooltip on the Country box), and wrapped tick-box labels are read in full (grounds A–D).
+- **Form rules repaired on the server:** "Complete Steps 1(a), 1(b), and 5. Do not complete any other steps" gates every other step on the exemption answer and asks it first; a choice whose options are printed boxes ticks its own box, and a separate yes/no line for the same box is removed and only asked for that option; a detail asked but copied by no line goes into the box printed with its words; the form's printed time limit is asked first and gets a `Deadline` (21 days, cited); two details printed alike ("Title") say whose they are; first-person statements become questions ("Are you authorised by the respondent to sign this statement?"); a signature box is never filled.
+- **Coverage asks for** a printed time limit no question asks, and the boxes a detail interview leaves empty (16 at most, short labels first).
+
+Checked by hand (`scripts/shots.mjs fill` in headless Chrome and in Thorium 138, the download read back with pdf.js, `scripts/fill-check.sh values`, rendered with pdftoppm and looked at):
+
+- **W-4**, married filing jointly, 2 children, 1 other dependent, $1,200 other income, $50 extra: c1_1 (MFJ), 3(a) 4,400, 3(b) 500, 3 4,900, 4(a) 1,200, 4(c) 50; 2(c) blank. Claiming exemption: only the exempt box is ticked; every other line on page 1 is blank.
+- **TE13**, ground A: PCN "A B C | 1 2 3 4 5 6 7 | D | E" in its boxes, name, registration "EX12 ABC", title, names, address, postcode "EX1 2PL" in its comb, email, ground A ticked and B–D blank, "I believe" and "I am authorised" ticked, Respondent ticked, date "20 11 2026" in its Day/Month/Year boxes, full name; the signature box empty.
+- **Contract**: Cloud Service, Subscription Start Date and Effective Date "20 November 2026", Subscription Period "12 months", auto-renewal option ticked, Cloud Service Fees "$12,000 per year", Payment Period, Invoice Period "Annually", PROVIDER "Example Cloud Ltd", CUSTOMER "Example Customer Inc.", the provider signer's name, both titles and both dates; signatures empty.
+- Chrome and Thorium 138 downloads give the same field values for all three forms.
+
+Remaining issues:
+
+- The contract interview asks 44 questions, many of them the Cover Page's checkbox labels as printed ("Fee may increase"), instead of the 14–22 the prompt asks for; it asks neither governing law nor the chosen courts, and only the provider's signer name (the customer's is left for the person). The gate passes with 5 of its 6 boxes.
+- The TE13 select question reads as printed ("The respondent, declares that: (tick only one option)").
+- On the filled contract, "Left for you" places the signatures under the Cover Page's last section heading ("sign Changes to Standard Terms") rather than the signature block.
+- Live builds of the contract rarely pass on their own: the shipped one is a live build repaired by the final route.
 
 ## Round 5: the answer must be what its quote says (38 live calls)
 

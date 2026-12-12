@@ -25,7 +25,7 @@
 import type { DocPayload } from "@/lib/llm";
 import { printedOn } from "@/lib/expr";
 import { contentWords, createMatcher, normalizeQuote, stem, type Matcher } from "@/lib/verify";
-import { docConditions, docLines, type Gap } from "./coverage";
+import { docConditions, docLines, docTimeLimits, type Gap } from "./coverage";
 import { CALL, HEAD, listRefs, paramIndex as at, splitArgs } from "./tidy";
 
 const strOf = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? (JSON.parse(a.trim()) as string) : null);
@@ -270,7 +270,8 @@ function passageAfter(text: string, end: number, maxWords = 70): string {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     // the next numbered rule, a heading, or a citation line ("Laws RTA 1988 sect 36") ends the passage
-    if (i > 0 && (/^\s*$/.test(l) || /^\s*(\d{1,2}\.|\(\w\)|Rule \d+|Laws?\s+[A-Z]|[A-Z][A-Z \-–]{5,}$)/.test(l))) break;
+    // (or the next lettered option of a form: "B. I made representations …")
+    if (i > 0 && (/^\s*$/.test(l) || /^\s*(\d{1,2}\.|[A-H]\.\s|\(\w\)|Rule \d+|Laws?\s+[A-Z]|[A-Z][A-Z \-–]{5,}$)/.test(l))) break;
     kept.push(l.trim());
   }
   const flat = kept.join(" ").replace(/\s+/g, " ").trim();
@@ -308,11 +309,26 @@ function signGroup(ctx: Ctx, page: number, end: number): string | null {
 }
 
 /** "there are only two jobs total" -> "Are there only two jobs total?" */
+/** A form's first-person statement as a yes/no question: "I am authorised by the respondent …" -> "Are you authorised by the respondent …?" */
+export function statementQuestion(statement: string): string {
+  const c = statement.trim().replace(/[.,:;]+$/, "").replace(/^but\s+/i, "");
+  const you = (t: string) => t.replace(/\bmy\b/g, "your").replace(/\bme\b/g, "you").replace(/\bI\b/g, "you");
+  let m;
+  if ((m = c.match(/^I am\s+(.*)$/))) return `Are you ${you(m[1])}?`;
+  if ((m = c.match(/^(?:I\s+)?(have|had)\s+(.*)$/i))) return `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} you ${you(m[2])}?`;
+  if ((m = c.match(/^I\s+(\w+)\s+(.*)$/))) return `Do you ${m[1]} ${you(m[2])}?`;
+  if ((m = c.match(/^(the\s+.+?)\s+(has|have|had|was|were|is|are)\s+(.*)$/i))) return `${m[2][0].toUpperCase()}${m[2].slice(1).toLowerCase()} ${m[1][0].toLowerCase()}${m[1].slice(1)} ${you(m[3])}?`;
+  // anything else (a contract's checkbox label: "Fee may increase") is left as printed
+  return statement;
+}
+
 function asQuestion(clause: string): string {
   const c = clause.trim().replace(/[.,:;]+$/, "");
   const m = c.match(/^(there|you|your spouse|it)\s+(are|is|have|has|were|was|will|can)\s+(.*)$/i);
   if (m) {
     const [, who, verb, rest] = m;
+    // "you have not completed …" (a perfect tense) -> "Have you not completed …?"
+    if (/^(have|has)$/i.test(verb) && /^(not\s+)?\w+(ed|en|ne|t)\b/i.test(rest)) return `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase()} ${who.toLowerCase()} ${rest}?`;
     if (/^(have|has)$/i.test(verb)) return `Do${/^(it|your spouse)$/i.test(who) ? "es" : ""} ${who.toLowerCase()} ${verb.toLowerCase() === "has" ? "have" : "have"} ${rest}?`;
     return `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase()} ${who.toLowerCase()} ${rest}?`;
   }
@@ -513,6 +529,27 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
   // the lines they govern are filled only when they hold. A condition asked only in some case (the
   // only-one-form rule, asked when there is more than one job) holds in the other cases.
   if (!opts.dry) conditionAsks(p, doc, fixed);
+  // A case in which the form says to fill only some steps ("To claim exemption … check the box …
+  // Then, complete Steps 1(a), 1(b), and 5. Do not complete any other steps."): asked first, and in
+  // that case every other step's question is skipped and its line left blank.
+  if (!opts.dry) onlyStepsRule(p, doc, fixed);
+  // A box that is one option of a choice ("tick only one option": grounds A–D) is ticked by that choice;
+  // a separate yes/no line for the same box could tick a second option.
+  if (!opts.dry) choiceBoxes(p, doc, fixed);
+  if (!opts.dry) detailLines(p, doc, fixed);
+  if (!opts.dry) limitFirst(p, doc, fixed);
+  if (!opts.dry) sameQuestions(p, fixed);
+  // a yes/no written as the form's statement ("I am authorised by …") is asked as a question
+  if (!opts.dry)
+    for (const [a, t] of p.types)
+      if (t === "Ask" && p.str(a, "kind") === "yesno") {
+        const q = (p.str(a, "question") ?? "").trim();
+        if (!q || q.endsWith("?")) continue;
+        const asked = statementQuestion(q);
+        if (asked === q) continue;
+        p.set(a, { question: lit(asked) });
+        fixed(a, `asked as a question: "${asked.slice(0, 60)}"`);
+      }
 
   // a lookup, quiz or checklist with nothing left in it is not shown
   if (!opts.dry)
@@ -581,7 +618,8 @@ function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: str
       }
       const name = p.str(a, "name") ?? a;
       const ref = new RegExp(`\\b(${[name, a].map((x) => x.replace(/\W/g, "\\$&")).join("|")})\\b(\\s*==\\s*true)?`, "g");
-      const when = (p.str(a, "showIf") ?? "").trim();
+      // the case in which the form fills only some steps (onlyStepsRule) skips this question on its own
+      const when = withoutStepGates(p, (p.str(a, "showIf") ?? "").trim());
       // asked only in some case: the lines it governs are filled in the other cases too
       if (when)
         for (const x of [...outs, ...asks.filter((y) => y !== a)]) {
@@ -633,6 +671,233 @@ function conditionAsks(p: Prog, doc: DocPayload, fixed: (item: string, what: str
       moved.splice(first, 0, a);
       p.set(iv, { questions: `[${moved.join(", ")}]` });
       fixed(a, `asked before the questions of the lines it governs`);
+    }
+  }
+}
+
+/** A condition without the gates onlyStepsRule adds ("(c) && !(exempt == true)" -> "c"). */
+function withoutStepGates(p: Prog, c: string): string {
+  let out = c;
+  for (const [n, t] of p.types) {
+    if (t !== "Ask" || !/other steps/.test(p.str(n, "help") ?? "")) continue;
+    const gate = `!(${p.str(n, "name") ?? n} == true)`;
+    if (out === gate) return "";
+    out = out.split(` && ${gate}`).join("");
+    const m = out.match(/^\((.*)\)$/);
+    if (m && m[1].split("(").length === m[1].split(")").length) out = m[1];
+  }
+  return out;
+}
+
+/** The step a question or line names ("Step 3(a): …" -> "3(a)", "Step 5" -> "5"). */
+const stepOf = (s: string) => s.match(/\bsteps?\s*(\d+(?:\s*\([a-z]\))?)/i)?.[1].replace(/\s/g, "").toLowerCase() ?? null;
+
+function onlyStepsRule(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  for (const page of doc.pages) {
+    const flat = page.text.replace(/\s*\n\s*/g, " ");
+    for (const m of flat.matchAll(/\bcomplete (?:only )?(Steps?\s+[^.]{1,80}?)\.\s*Do not complete any other steps?\b\.?/gi)) {
+      const allowed = (m[1].match(/\d+(?:\([a-z]\))?/gi) ?? []).map((x) => x.toLowerCase());
+      if (!allowed.length || m.index == null) continue;
+      const ok = (step: string | null) => !!step && (allowed.includes(step) || (!/\(/.test(step) ? false : allowed.includes(step.replace(/\(.*$/, ""))));
+      // the passage the rule closes: the paragraph before it on its page
+      const passage = flatText(flat.slice(Math.max(0, m.index - 1200), m.index + m[0].length));
+      for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+        const asks = p.list(iv, "questions");
+        const outs = p.list(iv, "results");
+        // the yes/no question whose quote is the nearest before the rule
+        const trigger = asks
+          .map((a) => {
+            const q = flatText(p.str(a, "quote") ?? "");
+            return { a, at: p.str(a, "kind") === "yesno" && q.length > 20 ? passage.lastIndexOf(q.slice(0, 40)) : -1 };
+          })
+          .filter((x) => x.at >= 0)
+          .sort((x, y) => y.at - x.at)[0]?.a;
+        if (!trigger) continue;
+        const name = p.str(trigger, "name") ?? trigger;
+        const refOf = (x: string) => new RegExp(`\\b(${[p.str(x, "name") ?? x, x].map((y) => y.replace(/\W/g, "\\$&")).join("|")})\\b`);
+        const me = refOf(trigger);
+        const gate = `!(${name} == true)`;
+        const gateIt = (x: string) => {
+          const c = (p.str(x, "showIf") ?? "").trim();
+          if (c.includes(gate)) return false;
+          p.set(x, { showIf: lit(c ? `(${c}) && ${gate}` : gate) });
+          return true;
+        };
+        // lines: the case's own box stays, and the lines of the steps it lists; the rest are blank in that case
+        const keptOuts = new Set(outs.filter((o) => {
+          const f = (p.str(o, "formula") ?? "").trim();
+          return (me.test(f) && f.replace(new RegExp(me.source, "g"), "").replace(/[\s()=!]|true|false/g, "") === "") || ok(stepOf(p.str(o, "label") ?? ""));
+        }));
+        let gated = 0;
+        for (const o of outs) if (!keptOuts.has(o) && gateIt(o)) gated++;
+        // questions: kept when they name a listed step or only feed its lines; the rest are skipped
+        for (const a of asks) {
+          if (a === trigger) continue;
+          const named = stepOf(`${p.str(a, "question") ?? ""} ${p.str(a, "help") ?? ""}`);
+          const feeds = outs.filter((o) => refOf(a).test(p.str(o, "formula") ?? ""));
+          if (named ? ok(named) : feeds.length > 0 && feeds.every((o) => keptOuts.has(o))) continue;
+          if (gateIt(a)) gated++;
+        }
+        // asked before any question it skips, with the form's words
+        const order = p.list(iv, "questions");
+        const first = order.findIndex((a) => a !== trigger && (p.str(a, "showIf") ?? "").includes(gate));
+        const here = order.indexOf(trigger);
+        if (first >= 0 && here > first) {
+          const moved = order.filter((a) => a !== trigger);
+          moved.splice(first, 0, trigger);
+          p.set(iv, { questions: `[${moved.join(", ")}]` });
+        }
+        if (!(p.str(trigger, "help") ?? "").includes("other steps")) p.set(trigger, { help: lit(`The form: “${m[0].replace(/^complete/, "Complete")}”`) });
+        if (gated || here > first) fixed(trigger, `"${m[0]}": asked first; in that case ${gated} other questions and lines are skipped`);
+      }
+    }
+  }
+}
+
+/** Words of a label or option, for telling which printed box an option is. */
+const optWords = (t: string) => [...new Set((t.toLowerCase().replace(/^\s*\(?[a-z0-9]\)?[.:)]\s+/, "").match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2))];
+
+function choiceBoxes(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const ticks = (doc.fields ?? []).filter((f) => /check|radio/i.test(f.type));
+  if (!ticks.length) return;
+  const boxOf = (opt: string) => {
+    const want = optWords(opt);
+    const scored = ticks
+      .map((f) => {
+        const have = optWords(f.label.replace(/\s*\([^)]*\)\s*$/, ""));
+        const shared = want.filter((w) => have.includes(w)).length;
+        return { f, w: want.length ? shared / want.length : 0, h: have.length ? shared / have.length : 0 };
+      })
+      .filter((x) => x.w >= 0.75 && (x.h >= 0.75 || (x.w >= 0.9 && x.h >= 0.35)))
+      .sort((a, b) => b.w + b.h - (a.w + a.h));
+    return scored[0]?.f;
+  };
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const asks = p.list(iv, "questions");
+    for (const sel of asks.filter((a) => p.str(a, "kind") === "select")) {
+      const name = p.str(sel, "name") ?? sel;
+      const opts = p.strList(sel, "options");
+      const boxes = new Map<string, { key: string }>();
+      for (const o of opts) {
+        const f = boxOf(o);
+        if (f) boxes.set(o, f);
+      }
+      if (boxes.size < 2) continue;
+      for (const out of p.list(iv, "results")) {
+        const key = p.str(out, "field") ?? "";
+        const formula = (p.str(out, "formula") ?? "").trim();
+        if (!key || formula === name || formula === sel) continue;
+        const opt = [...boxes].find(([, f]) => f.key === key)?.[0];
+        if (!opt) continue;
+        // the yes/no that fed it is asked only for that option, and the line goes: the choice ticks the box
+        const ask = asks.find((a) => a !== sel && (p.str(a, "name") === formula || a === formula));
+        const owner = p.remove(out);
+        if (!owner.length) continue;
+        if (ask) {
+          const gate = `${name} == ${JSON.stringify(opt)}`;
+          const c = (p.str(ask, "showIf") ?? "").trim();
+          if (!c.includes(gate)) p.set(ask, { showIf: lit(c ? `(${c}) && ${gate}` : gate) });
+        }
+        fixed(out, `ticked the box of the option "${opt.slice(0, 40)}" a second way; the choice ${sel} ticks it${ask ? `, and ${ask} is asked only for that option` : ""}`);
+      }
+    }
+  }
+}
+
+/**
+ * A detail asked (a text or date Ask) that no line copies goes into the box printed with its words:
+ * the one text field with that label, or among several ("Title" for each party) the one whose key
+ * names the Ask ("providerSignerTitle" -> "Provider Signer Title").
+ */
+function detailLines(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const texts = (doc.fields ?? []).filter((f) => f.type === "text");
+  if (!texts.length) return;
+  const norm = (t: string) => t.toLowerCase().replace(/[\s:.…]+$/g, "").replace(/\s+/g, " ").trim();
+  const words = (t: string) => new Set(t.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().match(/[a-z0-9]+/g) ?? []);
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const results = p.list(iv, "results");
+    const used = new Set(results.map((o) => p.str(o, "field") ?? "").filter(Boolean));
+    const read = new Set(results.map((o) => (p.str(o, "formula") ?? "").trim()));
+    const added: string[] = [];
+    for (const a of p.list(iv, "questions")) {
+      if (!["text", "date"].includes(p.str(a, "kind") ?? "")) continue;
+      const name = p.str(a, "name") ?? a;
+      if (read.has(name) || read.has(a)) continue;
+      const said = [p.str(a, "quote"), p.str(a, "question")].filter(Boolean).map((t) => norm(t!));
+      const cands = texts.filter((f) => !used.has(f.key) && (said.includes(norm(f.label)) || said.includes(norm(f.key))));
+      const mine = words(name);
+      const score = (k: string) => [...words(k)].filter((w) => mine.has(w)).length;
+      const best = cands.sort((x, y) => score(y.key) - score(x.key));
+      if (!best.length || (best.length > 1 && score(best[0].key) === score(best[1].key))) continue;
+      const f = best[0];
+      const out = `${a}_line`;
+      if (p.latest.has(out)) continue;
+      const showIf = p.raw(a, "showIf") ?? "null";
+      p.put(out, `${out} = Outcome(${lit(f.label.replace(/[\s:…]+$/, ""))}, ${lit(name)}, ${p.num(a, "page") ?? f.page}, ${lit(p.str(a, "quote") ?? f.label)}, null, ${showIf}, ${lit(f.key)})`);
+      used.add(f.key);
+      added.push(out);
+      fixed(out, `copies ${a} into the box "${f.key}"`);
+    }
+    if (added.length) p.set(iv, { results: `[${[...results, ...added].join(", ")}]` });
+  }
+}
+
+/** The question about the form's own time limit ("within 21 days") comes first: past it, the rest may not matter.
+ * The limit also gets a Deadline beside the Interview when the model wrote none. */
+function limitFirst(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const limits = docTimeLimits(doc);
+  if (!limits.length) return;
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const k = qs.findIndex((a) => p.str(a, "kind") === "yesno" && !p.str(a, "showIf") && limits.some((l) => [p.str(a, "quote"), p.str(a, "question")].some((t) => t && t.toLowerCase().includes(l.limit.toLowerCase()))));
+    if (k > 0) {
+      p.set(iv, { questions: `[${[qs[k], ...qs.filter((_, i) => i !== k)].join(", ")}]` });
+      fixed(qs[k], "asked first: the form's time limit");
+    }
+    // and the limit as a due date beside the Interview, when the app has none
+    if ([...p.types.values()].includes("Deadline")) continue;
+    const l = limits.find((x) => /day|week/i.test(x.limit));
+    const section = [...p.types].find(([n, t]) => t === "Section" && p.list(n, "children").includes(iv))?.[0];
+    if (!l || !section) continue;
+    const n = Number(l.limit.match(/\d+/)?.[0]) * (/week/i.test(l.limit) ? 7 : 1);
+    const act = l.text.match(/^(?:use|send|return|complete|submit|file)\s+(?:this|the)\s+form\s+to\s+(.+?)\s+within\b/i)?.[1];
+    const label = act ? act[0].toUpperCase() + act.slice(1) : "Send the form";
+    const due = `${iv}_due`;
+    if (p.latest.has(due)) continue;
+    p.put(due, `${due} = Deadline(${lit(label)}, ${lit(l.text.replace(/\.+$/, ""))}, ${n}, null, ${l.page}, ${lit(l.text)})`);
+    p.set(section, { children: `[${[...p.list(section, "children"), due].join(", ")}]` });
+    fixed(due, `the form's time limit as a due date: ${n} days`);
+  }
+}
+
+/** Two questions printed alike ("Title" for each party) say whose they are, from their names: "Provider signer: Title". */
+function sameQuestions(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const by = new Map<string, string[]>();
+    for (const a of qs) {
+      const q = (p.str(a, "question") ?? "").trim().toLowerCase();
+      // details (text or date) only: a yes/no and its amount share a label on purpose
+      if (q && ["text", "date"].includes(p.str(a, "kind") ?? "")) by.set(q, [...(by.get(q) ?? []), a]);
+    }
+    for (const [q, same] of by) {
+      if (same.length < 2) continue;
+      const have = new Set(q.match(/[a-z0-9]+/g) ?? []);
+      const whose = same.map((a) =>
+        (p.str(a, "name") ?? a)
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+          .toLowerCase()
+          .split(/[^a-z]+/)
+          .filter((w) => w && !have.has(w)),
+      );
+      // only when every one gets its own words
+      const tags = whose.map((w) => w.join(" "));
+      if (tags.some((t) => !t) || new Set(tags).size < tags.length) continue;
+      same.forEach((a, k) => {
+        const asked = `${tags[k][0].toUpperCase()}${tags[k].slice(1)}: ${p.str(a, "question")}`;
+        p.set(a, { question: lit(asked) });
+        fixed(a, `asked as "${asked.slice(0, 40)}" (printed twice)`);
+      });
     }
   }
 }

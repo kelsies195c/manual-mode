@@ -10,7 +10,7 @@
 // written into its file. The model's program is never edited: only exact repeats of a statement
 // name are merged (the later statement wins, as in the parser).
 //
-// Run: scripts/prebuild.sh [--only w4,highway,poker] [--tries 4]
+// Run: scripts/prebuild.sh [--only w4,contract,parking,poker] [--tries 4]
 //      scripts/prebuild.sh --from eval/results/prebuild-<a>.json,prebuild-<b>.json
 //        (re-check the saved attempts of one or more runs and write the files again, no model call; --dry: check only)
 // Every attempt (programs and checks, no key, no prompt) goes to eval/results/prebuild-<date>.json.
@@ -28,7 +28,8 @@ import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from 
 import { withoutPhases } from "../src/lib/build-client";
 import { adoptSections, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "../src/lib/program-text";
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
-import { readFieldsForModel, readPages, type EvalPage } from "./eval-pdf.mts";
+import { readFieldsForModel, readForm, readPages, type EvalPage } from "./eval-pdf.mts";
+import { placeLines, type FillLine } from "../src/lib/fill";
 
 const parser = createParser((spec as unknown as { schema: LibraryJSONSchema }).schema, "ManualApp");
 const MIN_FOUND = 0.9;
@@ -40,15 +41,17 @@ interface Sample {
   file: string;
   /** the tool the first tab must open on (the hero task) */
   hero: string;
-  story: (nodes: ElementNode[]) => Record<string, boolean>;
+  story: (nodes: ElementNode[], form: Form | null) => Record<string, boolean>;
 }
+
+type Form = Awaited<ReturnType<typeof readForm>>;
 
 const SAMPLES: Sample[] = [
   {
     id: "w4",
     file: "irs-form-w4-2026.pdf",
     hero: "Interview",
-    story: (nodes) => {
+    story: (nodes, form) => {
       const outs = of(nodes, "Outcome");
       const line = (re: RegExp) => outs.filter((o) => re.test(String(o.props.label)));
       const nums = outs.flatMap((o) => formulaNumbers(String(o.props.formula ?? "")));
@@ -63,7 +66,18 @@ const SAMPLES: Sample[] = [
         // or 2c) / pay periods (line 3). One that doesn't is left out by the route's last guard.
         // Step 3 applies to everyone under its income limit: its count questions show whatever the other
         // answers are, once the conditions the form prints next to the lines hold
-        "Step 3 questions asked whatever the other answers": asks.filter((a) => /child|dependent/i.test(String(a.props.question))).length > 0 && asks.filter((a) => /child|dependent/i.test(String(a.props.question))).every((a) => shownAlways(a, asks, conditionAsks(asks))),
+        "Step 3 questions asked whatever the other answers": asks.filter((a) => /child|dependent/i.test(String(a.props.question))).length > 0 && asks.filter((a) => /child|dependent/i.test(String(a.props.question))).every((a) => shownAlways(a, asks, conditionAsks(asks), exemptAsks(asks))),
+        // "To claim exemption … Then, complete Steps 1(a), 1(b), and 5. Do not complete any other steps."
+        "claiming exemption is asked first; then Steps 1(c)–4 are skipped and only the exempt box is filled": (() => {
+          const ex = exemptAsks(asks)[0];
+          const iv = of(nodes, "Interview")[0];
+          if (!ex || !iv) return false;
+          const order = kids(iv.props.questions);
+          const r = runInterview(iv, (a) => (a === ex ? true : exampleAnswer(a, W4_EXAMPLE)));
+          const firstStep = order.findIndex((a) => /step\s*[234]/i.test(String(a.props.question)));
+          return order.indexOf(ex) >= 0 && (firstStep < 0 || order.indexOf(ex) < firstStep) && r.shown.every((a) => a === ex || !/step\s*(1\s*\(c\)|[234])/i.test(String(a.props.question))) && r.lines.every((l) => l.value === true ? /exempt/i.test(l.label) : !isFilled(l.value));
+        })(),
+        "fill-back: example answers land in the W-4's boxes (2(c), 3(a), 3(b), 3, 4(a), 4(c), filing status)": fillGate(nodes, form, W4_EXAMPLE, { c1_1: /^true$/, c1_2: /^true$/, f1_06: /^4,400$/, f1_07: /^500$/, f1_08: /^4,900$/, f1_09: /^1,200$/, f1_11: /^50$/ }, ["c1_3", "f1_10"]),
         "filing status asked with the form's choices (Step 1(c))": asks.some((a) => a.props.kind === "select" && ((a.props.options as string[]) ?? []).filter((o) => /single|jointly|head of household/i.test(o)).length >= 3),
         "the $200,000 / $400,000 income condition of Step 3, asked and cited": asks.some((a) => a.props.kind === "yesno" && /200,?000/.test(`${a.props.question} ${a.props.quote}`) && /400,?000/.test(`${a.props.question} ${a.props.quote}`)),
         "Steps 3–4(b) on only ONE W-4: asked, cited, and those lines filled only on that form": (() => {
@@ -80,16 +94,33 @@ const SAMPLES: Sample[] = [
     },
   },
   {
-    id: "highway",
-    file: "highway-code-extract.pdf",
-    hero: "Quiz",
-    story: (nodes) => ({
-      "Quiz with 10+ questions": of(nodes, "Quiz").some((q) => kids(q.props.questions).filter((x) => ((x.props.choices as string[]) ?? []).includes(String(x.props.answer))).length >= 10),
-      "signs listed by their printed caption (no description of the picture)": !of(nodes, "Rule").some((r) => /\b(red|blue|green|white|yellow|triangle|circle|rectangle|diagonal)\b/i.test(String(r.props.question)) && !/\b(red|blue|green|white|yellow|triangle|circle|rectangle|diagonal)\b/i.test(String(r.props.quote))),
-      "stopping distance by speed (6 speeds)": of(nodes, "Calculator").some((c) => /stopping/i.test(text(c)) && kids(c.props.inputs).some((i) => kids(i.props.options).filter((o) => /mph/i.test(String(o.props.label))).length >= 6)),
-      "speed limit by vehicle and road (cars on a motorway = 70)": of(nodes, "Calculator").some((c) => speedCell(c, /^cars?\b.*motorcycles/i, /motorway/i) === 70),
-      "sign or rule lookup (8+ entries)": [...of(nodes, "RuleLookup").map((r) => kids(r.props.rules)), ...of(nodes, "CodeLookup").map((r) => kids(r.props.codes))].some((l) => l.length >= 8),
-    }),
+    id: "contract",
+    file: "common-paper-csa-v1.0.pdf",
+    hero: "Interview",
+    story: (nodes, form) => {
+      const asks = of(nodes, "Ask");
+      const rules = of(nodes, "Rule").map((r) => `${r.props.question} ${r.props.answer}`);
+      return {
+        "Interview over the Cover Page with 6+ text or date questions": asks.filter((a) => a.props.kind === "text" || a.props.kind === "date").length >= 6,
+        "fill-back: provider, customer, subscription period, fees, payment period and governing law land in their boxes": fillGate(nodes, form, CONTRACT_EXAMPLE, { PROVIDER: /Example Cloud/, CUSTOMER: /Example Customer/, "Subscription Period": /12 months/, "Cloud Service Fees": /12,000/, "Payment Period": /30 days/, "Governing Law": /Delaware/ }, [], 4),
+        "what the contract says: 8+ rules on termination, the liability cap, data and renewal": rules.length >= 8 && [/terminat/i, /liabilit/i, /\bdata\b|customer content/i, /renew/i].every((re) => rules.some((r) => re.test(r))),
+      };
+    },
+  },
+  {
+    id: "parking",
+    file: "hmcts-te13-unpaid-penalty-charge.pdf",
+    hero: "Interview",
+    story: (nodes, form) => {
+      const asks = of(nodes, "Ask");
+      const grounds = asks.filter((a) => a.props.kind === "select" && [/did not receive/i, /representations/i, /appealed/i, /paid in full/i].every((re) => ((a.props.options as string[]) ?? []).some((o) => re.test(o))));
+      return {
+        "the grounds A–D asked as ONE choice in the form's words": grounds.length === 1,
+        "the 21-day limit asked and cited": asks.some((a) => /21 days/i.test(`${a.props.question} ${a.props.quote} ${a.props.help}`) && /21 days/i.test(String(a.props.quote ?? ""))),
+        "the 21-day limit as a Deadline (days 21, cited)": of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? ""))),
+        "fill-back: PCN over its four box groups, name, registration, address, postcode and ground A's box": fillGate(nodes, form, PARKING_EXAMPLE, { Text1: /^ABC$/, Text2: /^1234567$/, Text3: /^D$/, Text4: /^E$/, "Text Field 95": /EX12 ?ABC/, "Text Field 80": /Example Street/, Text5: /^EX1 ?2PL$/, "Check Box 33": /^true$/ }, ["Check Box 32", "Check Box 31", "Check Box 27"]),
+      };
+    },
   },
   {
     id: "poker",
@@ -113,11 +144,12 @@ const SAMPLES: Sample[] = [
 
 const text = (n: unknown) => JSON.stringify(n);
 /** Is the Ask shown for every combination of the yes/no and choice answers (an empty showIf always is)? */
-function shownAlways(ask: ElementNode, asks: ElementNode[], holds: ElementNode[] = []): boolean {
+function shownAlways(ask: ElementNode, asks: ElementNode[], holds: ElementNode[] = [], fails: ElementNode[] = []): boolean {
   const cond = String(ask.props.showIf ?? "").trim();
   if (!cond) return true;
-  // a condition the form prints next to the lines (income under the limit, the form the steps go on) holds
-  const choices = asks.filter((a) => a !== ask && (a.props.kind === "yesno" || a.props.kind === "select")).map((a) => ({ a, vals: holds.includes(a) ? [true] : a.props.kind === "yesno" ? [true, false] : ((a.props.options as string[]) ?? []) as Value[] }));
+  // a condition the form prints next to the lines (income under the limit, the form the steps go on) holds;
+  // the case in which the form fills only some steps (claiming exemption) doesn't
+  const choices = asks.filter((a) => a !== ask && (a.props.kind === "yesno" || a.props.kind === "select")).map((a) => ({ a, vals: fails.includes(a) ? [false] : holds.includes(a) ? [true] : a.props.kind === "yesno" ? [true, false] : ((a.props.options as string[]) ?? []) as Value[] }));
   let combos: Record<string, Value>[] = [{}];
   for (const { a, vals } of choices) combos = combos.flatMap((c) => vals.map((v) => ({ ...c, [vn(a.props.name)]: v, ...(a.statementId ? { [a.statementId]: v } : {}) })));
   return combos.slice(0, 512).every((vars) => {
@@ -129,6 +161,125 @@ function shownAlways(ask: ElementNode, asks: ElementNode[], holds: ElementNode[]
 let W4_CONDITIONS: string[] = [];
 const conditionAsks = (asks: ElementNode[]) => asks.filter((a) => a.props.kind === "yesno" && (/only one/i.test(String(a.props.quote ?? "")) || W4_CONDITIONS.some((c) => { const q = String(a.props.quote ?? "").replace(/\s+/g, " ").toLowerCase(); return q.length > 10 && c.replace(/\s+/g, " ").toLowerCase().includes(q.slice(0, 30)); })));
 const near = (v: Value | null, want: number) => typeof v === "number" && Math.abs(v - want) < 0.01;
+/** The question of a case in which the form fills only some steps (the server says so in its help). */
+const exemptAsks = (asks: ElementNode[]) => asks.filter((a) => a.props.kind === "yesno" && /other steps/i.test(String(a.props.help ?? "")));
+const isFilled = (v: Value | null) => v === true || (typeof v === "number" && v !== 0) || (typeof v === "string" && v.trim() !== "");
+
+// ── Example answers (made up, no real person) and the fill-back check ──
+
+type Example = { yes?: RegExp[]; no?: RegExp[]; numbers?: [RegExp, number][]; pick?: [RegExp, RegExp][]; text?: [RegExp, string][] };
+const W4_EXAMPLE: Example = {
+  yes: [/only two jobs|two jobs total/i, /\bone form\b|only one/i, /200,?000/i],
+  no: [/exempt|no federal income tax liability/i],
+  numbers: [[/children|child/i, 2], [/other dependents/i, 1], [/other income/i, 1200], [/additional tax|extra withholding/i, 50]],
+  pick: [[/filing status/i, /^single/i]],
+};
+const CONTRACT_EXAMPLE: Example = { yes: [/./] };
+const PARKING_EXAMPLE: Example = {
+  yes: [/21 days|in time|within/i, /./],
+  pick: [[/ground|declare|which of|apply to you|option/i, /did not receive/i], [/sign|who|capacity|role/i, /^respondent/i]],
+};
+const TEXT_EXAMPLES: [RegExp, string][] = [
+  [/e-?mail/i, "jane@example.com"],
+  [/post ?code|zip/i, "EX1 2PL"],
+  [/registration|number plate/i, "EX12 ABC"],
+  [/penalty charge number|\bpcn\b/i, "ABC 1234567 D E"],
+  [/case reference|receipt reference|reference number/i, "EX-2026-0001"],
+  [/signer'?s? title|job title|position/i, "Director"],
+  [/\btitle\b/i, "Ms"],
+  [/first name/i, "Jane"],
+  [/last name|surname/i, "Example"],
+  [/sign(er|ed by)|print name|full name|respondent.?s name|your name/i, "Jane Example"],
+  [/company name/i, "Example Ltd"],
+  [/notice address/i, "legal@example.com"],
+  [/provider/i, "Example Cloud Ltd"],
+  [/customer/i, "Example Customer Inc."],
+  [/second line/i, "Flat 2"],
+  [/address|first line|street/i, "1 Example Street"],
+  [/town|city/i, "Exampletown"],
+  [/county/i, "Exampleshire"],
+  [/country/i, "United Kingdom"],
+  [/governing law|law of|laws of/i, "the State of Delaware"],
+  [/courts?/i, "the state and federal courts in Delaware"],
+  [/subscription period|length of|term of/i, "12 months"],
+  [/payment period|pay (each|the|an)? ?invoice|days to pay/i, "30 days from Customer’s receipt of invoice"],
+  [/invoice period|how (often|frequently)/i, "Annually"],
+  [/fees?|price/i, "$12,000 per year"],
+  [/whom|paid to/i, "Example Council"],
+  [/cloud service|description|product|service/i, "Example Analytics, Business plan"],
+  [/name/i, "Jane Example"],
+];
+
+/** A made-up answer for one question: the example's rules first, then a plain example for its kind. */
+function exampleAnswer(a: ElementNode, ex: Example): Value | undefined {
+  const q = `${a.props.question} ${a.props.name}`;
+  const kind = String(a.props.kind ?? "");
+  if (kind === "yesno") return ex.no?.some((re) => re.test(q)) ? false : ex.yes?.some((re) => re.test(q)) ? true : false;
+  if (kind === "number") return ex.numbers?.find(([re]) => re.test(q))?.[1] ?? 0;
+  if (kind === "select") {
+    const opts = (a.props.options as string[]) ?? [];
+    for (const [re, want] of ex.pick ?? []) if (re.test(q)) return opts.find((o) => want.test(o)) ?? opts[0];
+    return opts[0];
+  }
+  if (kind === "date") return "2026-11-20";
+  if (kind === "text") return TEXT_EXAMPLES.find(([re]) => re.test(q))?.[1] ?? "Example";
+  return undefined;
+}
+
+/** The Interview answered in order (a question is answered only when it applies), as the app runs it. */
+function runInterview(iv: ElementNode, answer: (a: ElementNode) => Value | undefined) {
+  const asks = kids(iv.props.questions);
+  const outs = kids(iv.props.results);
+  const values = new Map<ElementNode, Value>();
+  const vars = () => {
+    const v: Record<string, Value> = {};
+    for (const a of asks) {
+      const kind = String(a.props.kind ?? "");
+      const raw = values.get(a);
+      const val: Value = raw ?? (kind === "number" ? 0 : kind === "yesno" ? false : "");
+      v[vn(a.props.name)] = val;
+      if (a.statementId && !(a.statementId in v)) v[a.statementId] = val;
+    }
+    return v;
+  };
+  const applies = (c: unknown, v: Record<string, Value>) => !String(c ?? "").trim() || tryEvaluate(String(c), v).value === true;
+  for (const a of asks) if (applies(a.props.showIf, vars())) {
+    const x = answer(a);
+    if (x !== undefined) values.set(a, x);
+  }
+  const v = vars();
+  const shown = asks.filter((a) => applies(a.props.showIf, v));
+  const lv = { ...v };
+  for (const o of outs) if (o.statementId && !(o.statementId in lv)) {
+    const x = tryEvaluate(String(o.props.formula ?? ""), lv).value;
+    if (x != null) lv[o.statementId] = x;
+  }
+  // as the app does (Interview.tsx): a line that only copies a choice ticks that choice's box, once
+  const kept = outs.filter((o) => applies(o.props.showIf, lv));
+  const selectOf = (o: ElementNode) => shown.find((a) => a.props.kind === "select" && (vn(a.props.name) === String(o.props.formula ?? "").trim() || a.statementId === String(o.props.formula ?? "").trim()));
+  const copied = new Set(kept.map(selectOf).filter(Boolean));
+  const lines: FillLine[] = [
+    ...kept.map((o) => ({ label: String(o.props.label ?? ""), value: tryEvaluate(String(o.props.formula ?? ""), lv).value, page: typeof o.props.page === "number" ? o.props.page : null, quote: String(o.props.quote ?? ""), field: o.props.field ? String(o.props.field) : undefined, ...(selectOf(o) ? { choice: true } : {}) })),
+    ...shown.filter((a) => a.props.kind === "select" && values.get(a) && !copied.has(a)).map((a) => ({ label: String(a.props.question ?? ""), value: values.get(a) as Value, choice: true })),
+  ];
+  return { shown, lines };
+}
+
+/** Every Interview answered with the example; each expected field gets a matching value, the "blank" ones get none.
+ * min: how many of the expected fields must match (all by default). */
+function fillGate(nodes: ElementNode[], form: Form | null, ex: Example, want: Record<string, RegExp>, blank: string[], min = Object.keys(want).length): boolean {
+  const iv = of(nodes, "Interview")[0];
+  if (!iv || !form?.fields.length) return false;
+  const r = runInterview(iv, (a) => exampleAnswer(a, ex));
+  const placed = placeLines(r.lines, form.fields, form.pages, createMatcher(form.pages));
+  const got = new Map<string, string>();
+  for (const p of placed) if (p.field && p.value != null && p.value !== "") got.set(p.field.key, String(p.value));
+  LAST_FILL = [...got].map(([k, v]) => `${k}=${v}`);
+  const hits = Object.entries(want).filter(([k, re]) => re.test(got.get(k) ?? "")).length;
+  return hits >= min && blank.every((k) => !got.has(k));
+}
+/** The fields the last fill-back check filled (written into the check, so a reader sees what went where). */
+let LAST_FILL: string[] = [];
 
 /** A Multiple Jobs calculator worked out for one household: the table amount on line 1 (two jobs), the pay periods on line 3, every other number 0. */
 function jobsWorksheet(c: ElementNode, amount: number, periods: number): Value | null {
@@ -255,12 +406,14 @@ interface Check {
   story: Record<string, boolean>;
   /** the type of the first part of the first tab */
   firstPart: string;
+  /** the fields the fill-back check filled with the example answers (key=value) */
+  filled?: string[];
   badCalculators: string[];
   answers?: string[];
   missing: string[];
 }
 
-function check(program: string, s: Sample, pages: EvalPage[]): Check {
+function check(program: string, s: Sample, pages: EvalPage[], form: Form | null = null): Check {
   // the program as the app opens it (a written but unlisted tab is adopted, see adoptSections)
   const r = parser.parse(adoptSections(program));
   const nodes: ElementNode[] = [];
@@ -295,7 +448,9 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
     const m = matcher.match(typeof q.props.page === "number" ? q.props.page : null, String(q.props.quote ?? ""));
     return m.status !== "verified" && m.status !== "moved";
   });
-  const story = r.root ? s.story(nodes) : {};
+  LAST_FILL = [];
+  const story = r.root ? s.story(nodes, form) : {};
+  const filled = LAST_FILL;
   const bad = badCalculators(nodes, pages);
   // every choice of a lookup calculator shows its own row: a quote that is found on its page
   const options = of(nodes, "Calculator").flatMap((c) => kids(c.props.inputs)).flatMap((i) => kids(i.props.options));
@@ -322,7 +477,7 @@ function check(program: string, s: Sample, pages: EvalPage[]): Check {
     ...(badPages.length ? [`every page exists (${badPages.length} not: ${[...new Set(badPages)].slice(0, 5).join(", ")})`] : []),
     ...(oneStep.length ? [`no one-step wizard (${oneStep.join(", ")})`] : []),
   ];
-  return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, firstPart, badCalculators: bad, answers, missing };
+  return { qualifies: !missing.length, renders, errors, unresolved, skipped: shaped.skipped, tabs, tabTitles: shaped.tabs.flatMap((t) => (t.more ?? [t]).map((x) => x.title)), quotes, story, firstPart, filled, badCalculators: bad, answers, missing };
 }
 
 /** Rank for "the best run" when none qualifies: story parts first, then a clean render, then quotes. */
@@ -464,15 +619,17 @@ async function main() {
 
   for (const s of samples) {
     const pages = await readPages(path.join(root, "samples", s.file));
+    const form = await readForm(path.join(root, "samples", s.file));
+    if (!form.fields.length) Object.assign(form, { fields: [] });
     if (s.id === "w4") W4_CONDITIONS = docConditions({ name: s.file, pages }).map((c) => c.text);
-    const fields = previous ? [] : await readFieldsForModel(path.join(root, "samples", s.file));
+    const fields = await readFieldsForModel(path.join(root, "samples", s.file));
     const mine: Attempt[] = [];
     const replays: { a: Attempt; i: number }[] = [];
     if (previous) {
       previous.attempts
         .filter((x) => x.sample === s.id)
         .forEach((a, i) => {
-          const c = a.ok ? check(a.program, s, pages) : null;
+          const c = a.ok ? check(a.program, s, pages, form) : null;
           mine.push({ ...a, try: i + 1, check: c });
           console.log(`[prebuild] ${s.id} try ${i + 1} (saved, ${a.log}): ${line({ ...a, check: c })}`);
           if (replay && a.ok) replays.push({ a, i });
@@ -480,7 +637,7 @@ async function main() {
     } else {
       for (let n = 1; n <= o.tries; n++) {
         const a = await build(s, pages, n, fields);
-        if (a.ok) a.check = check(a.program, s, pages);
+        if (a.ok) a.check = check(a.program, s, pages, form);
         mine.push(a);
         console.log(`[prebuild] ${s.id} try ${n}: ${line(a)}`);
         if (a.check?.qualifies) break;
@@ -489,8 +646,8 @@ async function main() {
     // each saved program again through the current route (the stand-in model replies with it)
     for (const { a, i } of replays) {
       replay!.queue.splice(0, replay!.queue.length, a.program);
-      const b = await build(s, pages, i + 1, []);
-      if (b.ok) b.check = check(b.program, s, pages);
+      const b = await build(s, pages, i + 1, fields);
+      if (b.ok) b.check = check(b.program, s, pages, form);
       const r: Attempt = { ...b, builtAt: a.builtAt, buildMs: a.buildMs, firstPartMs: a.firstPartMs, log: `${a.log} (replayed)` };
       mine.push(r);
       console.log(`[prebuild] ${s.id} try ${i + 1} replayed through the current route: ${line(r)}`);
@@ -498,7 +655,9 @@ async function main() {
     attempts.push(...mine);
     // replayed: the program as the current route sends it comes before the saved one
     const done = mine.filter((a) => a.check).sort((x, y) => Number(!!y.log?.endsWith("(replayed)")) - Number(!!x.log?.endsWith("(replayed)")));
-    const pick = done.find((a) => a.check?.qualifies) ?? [...done].sort((x, y) => rank(y.check as Check) - rank(x.check as Check))[0];
+    // PICK_<sample>=<try>: keep that qualifying try instead of the first (e.g. PICK_contract=3)
+    const want = Number(process.env[`PICK_${s.id}`] ?? 0);
+    const pick = done.find((a) => a.check?.qualifies && (!want || a.try === want)) ?? done.find((a) => a.check?.qualifies) ?? [...done].sort((x, y) => rank(y.check as Check) - rank(x.check as Check))[0];
     if (!pick?.check) {
       console.log(`[prebuild] ${s.id}: no usable run, public/prebuilt/${s.id}.json left as it was`);
       continue;
@@ -519,6 +678,7 @@ async function main() {
       tabs: c.tabTitles,
       story: c.story,
       firstPart: c.firstPart,
+      ...(c.filled?.length ? { filledWithExample: c.filled } : {}),
       // the route's answer-quote check on this build: repaired from the page, or left out
       answerChecks: (() => {
         const m = pick.routeLog?.match(/answers: (\d+) repaired, (\d+) left out/);

@@ -3,7 +3,7 @@
 //   BASE=http://127.0.0.1:3471  CHROME=/path/to/chrome  OUT=docs/shots  W=1440 H=900  PREFIX=desk
 //   TE13=<path to the HMCTS TE13 PDF>  SCRATCH=/tmp/mm-desk  SUFFIX=-thorium
 // The flow: Your details filled once; the ready-made W-4 answered (it goes on the desk by itself) and
-// its filled PDF downloaded; the ready-made Highway Code quiz started; a TE13 app "built" from
+// its filled PDF downloaded; the ready-made contract interview started; a TE13 app "built" from
 // scripts/fixtures/te13-desk.oui through a mocked /api/build (no model call), with a notice date and a
 // due date set; then the desk, Next up, a tick from the desk and the .ics of a Deadline.
 import fs from "node:fs";
@@ -137,14 +137,16 @@ try {
   await page.locator("dialog.mm-dialog").getByRole("button", { name: "Done" }).click();
   await wait(1200);
 
-  // ── the ready-made Highway Code: three quiz answers ──
+  // ── the ready-made contract: the first two questions answered ──
   await home();
-  await page.getByRole("button", { name: /ready-made app: .*Highway/i }).first().click();
-  await page.waitForSelector(".mm-work--app .mm-quiz", { timeout: 20_000 });
-  for (let i = 0; i < 3; i++) {
-    await page.locator(".mm-quiz [data-quiz-choice], .mm-quiz .mm-quiz__choice").first().click();
-    await wait(250);
-    await page.locator(".mm-quiz").getByRole("button", { name: /Next question/ }).first().click();
+  await page.getByRole("button", { name: /ready-made app: .*Cloud Service/i }).first().click();
+  await page.waitForSelector(".mm-work--app .mm-interview", { timeout: 20_000 });
+  for (const v of ["Example Analytics, Business plan", ""]) {
+    const input = page.locator(".mm-interview .mm-interview__num-in input").first();
+    if (await input.count()) {
+      await input.fill(v);
+      await input.press("Enter");
+    } else await page.locator(".mm-interview .mm-interview__opt").first().click();
     await wait(250);
   }
   await wait(1200);

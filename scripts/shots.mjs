@@ -2,7 +2,7 @@
 // Usage: node scripts/shots.mjs <flow> [KEY=VALUE ...]
 //   BASE=http://127.0.0.1:3433  CHROME=/path/to/chrome  OUT=docs/shots  W=1440 H=900  PREFIX=polish
 //   PROFILE=/tmp/mm-shots/profile  PROGRAMS=/tmp/mm-shots/programs
-// Flows (SAMPLE = w4 | highway | poker):
+// Flows (SAMPLE = w4 | contract | parking | poker):
 //   home      home screen (no model call)
 //   build     build SAMPLE live (one model call): mid-stream, app, save; writes the program to PROGRAMS
 //   replay    build SAMPLE from the recorded program in PROGRAMS (no model call): mid-stream + app
@@ -32,9 +32,9 @@ const CHROME =
   args.CHROME ??
   path.join(process.env.HOME ?? "", ".cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell");
 const PROFILE = args.PROFILE ?? path.join(SCRATCH, "profile");
-const FILES = { w4: "irs-form-w4-2026.pdf", highway: "highway-code-extract.pdf", poker: "roberts-rules-of-poker-holdem.pdf" };
+const FILES = { w4: "irs-form-w4-2026.pdf", contract: "common-paper-csa-v1.0.pdf", parking: "hmcts-te13-unpaid-penalty-charge.pdf", poker: "roberts-rules-of-poker-holdem.pdf" };
 const FILE = FILES[SAMPLE] ?? SAMPLE;
-const CARD = { w4: /w-4|tax form/i, highway: /highway/i, poker: /poker/i };
+const CARD = { w4: /w-4|tax form/i, contract: /cloud service|contract/i, parking: /te13|parking|court/i, poker: /poker/i };
 const phone = W < 700;
 const tag = `${SAMPLE}${phone ? "-390" : "-1440"}`;
 
@@ -68,7 +68,7 @@ const status = () => page.locator(".mm-status").first().innerText().catch(() => 
 
 async function openSaved() {
   await page.waitForSelector(".mm-shelf__item", { timeout: 15_000 });
-  const title = { w4: /w-4/i, highway: /highway/i, poker: /poker|hold/i }[SAMPLE] ?? new RegExp(SAMPLE, "i");
+  const title = { w4: /w-4/i, contract: /cloud service|contract/i, parking: /penalty|te13|challenge/i, poker: /poker|hold/i }[SAMPLE] ?? new RegExp(SAMPLE, "i");
   await page.locator(".mm-shelf__item", { hasText: title }).first().click();
   await page.waitForSelector(".mm-app", { timeout: 20_000 });
   await wait(900);
@@ -285,40 +285,21 @@ try {
       await openTab(/worksheet/i);
       const calc = page.locator(".mm-calc").first();
       if (await calc.count()) await show(calc, `ready-${tag}-worksheet`);
-    } else if (SAMPLE === "highway") {
-      const quiz = page.locator(".mm-quiz").first();
-      // Tap B on the first question, then answer the rest with the keyboard (A, B, C in turn, Enter for next).
-      await quiz.locator(".mm-quiz__choice").nth(1).click();
-      await wait(500);
-      await show(quiz, `ready-${tag}-verdict`, 70);
-      for (let i = 0; i < 40 && !(await quiz.locator(".mm-quiz__big").count()); i++) {
-        await page.keyboard.press("Enter");
-        await wait(160);
-        await page.keyboard.press("abc"[i % 3]);
-        await wait(160);
-      }
-      await wait(400);
-      await show(quiz, `ready-${tag}-finish`, 70);
-      await openTab(/number/i);
-      const speed = page.locator(".mm-calc", { hasText: /speed limit/i }).first();
-      if (await speed.count()) {
-        const selects = speed.locator("select");
-        if ((await selects.count()) >= 2) {
-          await selects.nth(0).selectOption({ index: 1 });
-          await selects.nth(1).selectOption({ index: 3 });
-        } else {
-          await speed.getByRole("radio").nth(1).click().catch(() => {});
-          await speed.getByRole("radio", { name: /dual/i }).first().click().catch(() => {});
-        }
+    } else if (SAMPLE === "contract" || SAMPLE === "parking") {
+      const iv = page.locator(".mm-interview").first();
+      if (await iv.count()) await show(iv, `ready-${tag}-hero`, 70);
+      const due = page.locator(".mm-deadline").first();
+      if (await due.count()) await show(due, `ready-${tag}-deadline`);
+      // the contract's "what does it say about …?" lookup
+      await openTab(/rules|contract says|terms/i);
+      const search = page.locator(".mm-rules input, input[type=search]").first();
+      if (await search.count()) {
+        await search.fill(args.SEARCH ?? "terminat");
+        await wait(500);
+        const hit = page.locator(".mm-rules button, .mm-rule button").first();
+        if (await hit.count()) await hit.click().catch(() => {});
         await wait(400);
-        console.log("speed limit:", (await speed.locator(".mm-calc__result").innerText().catch(() => "")).replace(/\s+/g, " "));
-        await show(speed, `ready-${tag}-speed`);
-      }
-      const stop = page.locator(".mm-calc", { hasText: /stopping/i }).first();
-      if (await stop.count()) {
-        await stop.getByRole("radio", { name: /50/ }).first().click().catch(() => stop.locator("select").first().selectOption({ index: 3 }).catch(() => {}));
-        await wait(400);
-        await show(stop, `ready-${tag}-stopping`);
+        await show(search, `ready-${tag}-rules`);
       }
     } else if (SAMPLE === "poker") {
       const bet = page.locator(".mm-bet").first();
@@ -378,7 +359,23 @@ try {
     await page.waitForSelector(".mm-work--app .mm-app:not(.mm-app--skel)", { timeout: 20_000 });
     const iv = page.locator(".mm-interview").first();
     await iv.waitFor({ timeout: 10_000 });
-    for (const a of answers) {
+    // PLAN=<file.json>: [[regex, answer], ...] matched against each question's text, for interviews whose
+    // order depends on the build. Unmatched: yes/no -> No, a choice -> its first option, others skipped.
+    const plan = args.PLAN ? JSON.parse(fs.readFileSync(args.PLAN, "utf8")).map(([re, v]) => [new RegExp(re, "i"), v]) : null;
+    for (let i = 0; plan && i < 90 && !(await iv.locator(".mm-interview__answers").count()); i++) {
+      const q = await iv.locator(".mm-interview__q").first().innerText();
+      const a = plan.find(([re]) => re.test(q))?.[1];
+      const input = iv.locator(".mm-interview__num-in input").first();
+      const opts = iv.locator(".mm-interview__opt");
+      if (await input.count()) {
+        await input.fill(a ?? "");
+        await input.press("Enter");
+      } else if ((await opts.count()) === 2 && /^(yes|no)$/i.test(await opts.first().innerText())) await opts.filter({ hasText: new RegExp(`^${a && /^yes$/i.test(a) ? "Yes" : "No"}$`) }).first().click();
+      else await (a ? opts.filter({ hasText: a }).first() : opts.first()).click();
+      console.log(`Q${i + 1}: ${q.replace(/\s+/g, " ").slice(0, 80)} -> ${a ?? "(default)"}`);
+      await wait(250);
+    }
+    for (const a of plan ? [] : answers) {
       if (await iv.locator(".mm-interview__answers").count()) break;
       const num = iv.locator(".mm-interview__num-in input").first();
       if (await num.count()) {

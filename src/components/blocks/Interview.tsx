@@ -43,12 +43,14 @@ interface OutcomeP {
 }
 
 const varName = (v: unknown) => text(v).replace(/[^\w]/g, "_");
+const KINDS = ["yesno", "number", "select", "text", "date"] as const;
 const kindOf = (a: AskP) => {
   const k = text(a.kind);
-  return k === "yesno" || k === "number" || k === "select" ? k : strings(a.options).length ? "select" : "number";
+  return (KINDS as readonly string[]).includes(k) ? (k as (typeof KINDS)[number]) : strings(a.options).length ? "select" : "number";
 };
 
-/** Answers as the formulas read them: an unanswered or skipped number is 0, a yes/no is false, a choice is "". */
+/** Answers as the formulas read them: an unanswered or skipped number is 0, a yes/no is false, a choice,
+ * a text or a date (YYYY-MM-DD) is "". */
 function varsOf(asks: AskP[], values: Record<string, string>): Record<string, Value> {
   const out: Record<string, Value> = {};
   for (const a of asks) {
@@ -123,9 +125,18 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   const lines = outs.filter((o) => applies(o.showIf, lineVars));
   // What goes into the PDF when it is a fillable form: each line's value, and each chosen option
   // (a box printed with that option's words).
+  // A line that only copies a choice ("Authorised as" = the signer's role) ticks that choice's box like
+  // the choice itself, and the choice isn't placed a second time.
+  const selectOf = (o: OutcomeP) => {
+    const f = text(o.formula).trim();
+    return shown.find((a) => kindOf(a) === "select" && (varName(a.name) === f || a.alias === f));
+  };
+  const copied = new Set(lines.map(selectOf).filter(Boolean));
   const fill: FillLine[] = [
-    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined })),
-    ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)]).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
+    ...lines.map((o) => ({ label: text(o.label), value: tryEvaluate(text(o.formula), lineVars).value, page: numOr(o.page), quote: text(o.quote), field: text(o.field) || undefined, ...(selectOf(o) ? { choice: true } : {}) })),
+    ...shown.filter((a) => kindOf(a) === "select" && st.values[varName(a.name)] && !copied.has(a)).map((a) => ({ label: text(a.question), value: st.values[varName(a.name)], choice: true })),
+    // the boxes of lines that don't apply stay blank and are not "left for you" (another ground's details)
+    ...outs.filter((o) => !lines.includes(o) && text(o.field)).map((o) => ({ label: text(o.label), value: null, field: text(o.field) })),
   ];
   const fillKey = JSON.stringify(fill);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,7 +147,8 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
       <RegisterCites cites={[...asks.filter((a) => text(a.quote)), ...outs]} />
       <div className="mm-interview__head">
         <h3 className="mm-h3">{title}</h3>
-        <span className="mm-meta mm-num">{st.done ? `${answered} answers` : `Question ${idx + 1} of ${shown.length}`}</span>
+        {/* the questions that apply change with the answers, so no total that would jump ("1 of 10" -> "3 of 11") */}
+        <span className="mm-meta mm-num">{st.done ? `${answered} answers` : `Question ${idx + 1}`}</span>
       </div>
       <div className="mm-wizard__segs mm-interview__segs" role="progressbar" aria-label={`${title} progress`} aria-valuemin={0} aria-valuemax={shown.length} aria-valuenow={st.done ? shown.length : idx}>
         {shown.map((a, k) => (
@@ -208,7 +220,14 @@ function shownValue(a: AskP, v: string): string {
   const kind = kindOf(a);
   if (kind === "yesno") return v === "yes" ? "Yes" : "No";
   if (kind === "number") return formatAmount(Number(v), text(a.unit));
+  if (kind === "date") return dateShown(v);
   return v;
+}
+
+/** "2026-11-20" -> "20 Nov 2026" (as typed when it isn't a date) */
+function dateShown(v: string): string {
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${Number(m[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1] ?? m[2]} ${m[1]}` : v;
 }
 
 function AskCard({
@@ -271,26 +290,42 @@ function AskCard({
             onAnswer(draft, true);
           }}
         >
-          <span className={`mm-affix${unit && !lead ? " mm-affix--unit" : ""}`}>
-            {lead ? <span className="mm-affix__lead">{unit}</span> : null}
+          {kind === "number" ? (
+            <span className={`mm-affix${unit && !lead ? " mm-affix--unit" : ""}`}>
+              {lead ? <span className="mm-affix__lead">{unit}</span> : null}
+              <input
+                id={id}
+                className={`mm-input mm-input--num${lead ? "" : " mm-input--plain"}`}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                value={draft}
+                aria-labelledby={`${id}-q`}
+                autoFocus={false}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  onAnswer(e.target.value, false);
+                }}
+              />
+              {unit && !lead ? <span className="mm-affix__unit">{unit}</span> : null}
+            </span>
+          ) : (
             <input
               id={id}
-              className={`mm-input mm-input--num${lead ? "" : " mm-input--plain"}`}
-              type="number"
-              inputMode="decimal"
-              min={0}
+              className={`mm-input mm-interview__text${kind === "date" ? " mm-interview__text--date" : ""}`}
+              type={kind === "date" ? "date" : "text"}
+              autoComplete="off"
+              spellCheck={false}
               value={draft}
               aria-labelledby={`${id}-q`}
-              autoFocus={false}
               onChange={(e) => {
                 setDraft(e.target.value);
                 onAnswer(e.target.value, false);
               }}
             />
-            {unit && !lead ? <span className="mm-affix__unit">{unit}</span> : null}
-          </span>
+          )}
           <button type="submit" className="mm-btn mm-btn--primary mm-btn--lg">
-            {draft === "" ? "None, next" : "Next"}
+            {draft === "" ? (kind === "number" ? "None, next" : "Skip") : "Next"}
             <Icon name="right" />
           </button>
         </form>
@@ -305,7 +340,7 @@ function AskCard({
           <span />
         )}
         {quote ? <Cite page={a.page} quote={quote} register={false} /> : null}
-        {kind !== "number" && value ? (
+        {(kind === "yesno" || kind === "select") && value ? (
           <button type="button" className="mm-btn mm-btn--quiet" onClick={onNext}>
             {last ? "See my lines" : "Next"}
             <Icon name="right" />
@@ -317,7 +352,7 @@ function AskCard({
 }
 
 const lineShown = (o: OutcomeP, v: Value | null) =>
-  v == null ? "—" : typeof v === "boolean" ? (v ? "check the box" : "leave blank") : typeof v === "number" ? formatAmount(v, text(o.unit)) : String(v);
+  v == null ? "—" : typeof v === "boolean" ? (v ? "check the box" : "leave blank") : typeof v === "number" ? formatAmount(v, text(o.unit)) : dateShown(String(v));
 /** A line counts as filled when it puts something on the form: a ticked box, an amount, a word. */
 const isFilled = (v: Value | null) => v === true || (typeof v === "number" && v !== 0) || (typeof v === "string" && v.trim() !== "");
 
@@ -417,7 +452,7 @@ function Line({ o, value, error, copy }: { o: OutcomeP; value: Value | null; err
   const unit = text(o.unit);
   const weak = cite.weak || unbacked.length > 0;
   const shown =
-    value == null ? (
+    value == null || value === "" ? (
       <span className="mm-interview__val is-empty">—</span>
     ) : typeof value === "boolean" ? (
       <span className={`mm-interview__box${value ? " is-on" : ""}`}>
@@ -427,7 +462,7 @@ function Line({ o, value, error, copy }: { o: OutcomeP; value: Value | null; err
         {value ? "Check the box" : "Leave blank"}
       </span>
     ) : (
-      <span className="mm-interview__val mm-num">{typeof value === "number" ? formatAmount(Math.round(value * 100) / 100, unit) : value}</span>
+      <span className={`mm-interview__val${typeof value === "number" ? " mm-num" : " mm-interview__val--text"}`}>{typeof value === "number" ? formatAmount(Math.round(value * 100) / 100, unit) : dateShown(value)}</span>
     );
   return (
     <li className={`mm-interview__line${weak ? " is-unverified" : ""}`}>
