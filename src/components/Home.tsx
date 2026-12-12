@@ -342,11 +342,11 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
         <section className="mm-hero">
           <div>
             <h1 className="mm-display mm-hero__title">
-              Stop reading
-              <br /> manuals.
-              <br /> Use them.
+              Don’t read
+              <br /> the paperwork.
+              <br /> Answer it.
             </h1>
-            <p className="mm-lead mm-hero__lead">Drop in a manual, a tax form, a code you are tested on or a rulebook. Manual Mode builds the app that document should have been, and every step links back to the page it came from.</p>
+            <p className="mm-lead mm-hero__lead">Drop in a tax form, a contract, a court form or a rulebook. Manual Mode asks what it needs in plain words, hands back the real PDF filled in, and answers the rules with the page they come from.</p>
             <div className="mm-hero__proof">
               <span className="mm-chip" aria-hidden="true">
                 p.&nbsp;13
@@ -362,7 +362,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
               <span />
               <span />
             </div>
-            <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Drop a manual, form or rulebook"}</h2>
+            <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Drop a form, contract or rulebook"}</h2>
             {error && !drag ? (
               <p className="mm-drop__error" role="alert">
                 <Icon name="warn" />
