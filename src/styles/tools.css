@@ -300,6 +300,8 @@
 /* -- The filled document (end of an Interview, FormWizard review) ---------- */
 
 .mm-filled {
+  /* scrolled to when the interview ends: clear of the app bar (and the tabs on a phone) */
+  scroll-margin-top: calc(var(--mm-bar-h) + var(--mm-space-4));
   display: grid;
   min-width: 0;
   gap: var(--mm-space-3);
@@ -551,4 +553,7 @@
 @media (max-width: 760px) {
   .mm-rule.has-pic { grid-template-columns: 60px minmax(0, 1fr); column-gap: var(--mm-space-3); }
   .mm-rule__pic { width: 60px; max-height: 88px; }
+}
+@media (max-width: 760px) {
+  .mm-filled { scroll-margin-top: calc(var(--mm-bar-h) + 72px); }
 }

@@ -164,9 +164,17 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   const answered = shown.filter((a) => (st.values[varName(a.name)] ?? "") !== "").length;
   const grouped = asks.some((a) => text(a.group).trim());
   const head = useRef<HTMLHeadingElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const acted = useRef(false);
   useEffect(() => {
-    if (acted.current) head.current?.focus({ preventScroll: true });
+    if (acted.current) {
+      // finished: the filled document comes into view (on a phone it is above the answers list)
+      if (st.done) {
+        const to = root.current?.querySelector<HTMLElement>(".mm-filled") ?? root.current;
+        to?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
+      head.current?.focus({ preventScroll: true });
+    }
     acted.current = false;
   }, [st.at, st.done]);
 
@@ -217,7 +225,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   const fillLines = useMemo(() => fill, [fillKey]);
 
   return (
-    <div className={`mm-interview${st.done ? " is-done" : ""}${enter}`}>
+    <div ref={root} className={`mm-interview${st.done ? " is-done" : ""}${enter}`}>
       <RegisterCites cites={[...asks.filter((a) => text(a.quote)), ...outs]} />
       <div className="mm-interview__head">
         <h3 className="mm-h3">{title}</h3>

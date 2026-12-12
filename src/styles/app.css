@@ -573,6 +573,19 @@
   .mm-checklist__group-head { flex-wrap: wrap; row-gap: var(--mm-space-1); }
 }
 @keyframes mm-toast-in-phone { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* In an app the toast never covers the card being worked on: in the left gutter beside the app column
+   on wide screens, else at the top, under the app bar. */
+@media (min-width: 1280px) {
+  .mm-work--app .mm-toast { left: var(--mm-space-5); bottom: var(--mm-space-5); width: max-content; max-width: calc((100vw - var(--mm-app-max) - 272px) / 2 + 232px - var(--mm-space-5)); transform: none; animation-name: mm-toast-in-phone; }
+}
+@media (max-width: 1279px) {
+  .mm-work--app .mm-toast { top: calc(var(--mm-bar-h, 56px) + var(--mm-space-2)); bottom: auto; animation-name: mm-toast-in-top; }
+}
+@media (max-width: 760px) {
+  .mm-work--app .mm-toast { top: var(--mm-space-2); animation-name: mm-toast-in-top-phone; }
+}
+@keyframes mm-toast-in-top { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes mm-toast-in-top-phone { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .mm-part.is-revised > *,
   .mm-part.is-spot > * { animation: none; }
