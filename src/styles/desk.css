@@ -291,8 +291,10 @@
 .mm-filled__minevalue { color: var(--mm-ink); font-weight: var(--mm-weight-semibold); overflow-wrap: anywhere; }
 .mm-filled__mine .mm-linkbtn,
 .mm-filled__ask .mm-linkbtn { display: inline-flex; align-items: center; gap: var(--mm-space-1); }
-.mm-filled__ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2) var(--mm-space-3); max-width: 820px; color: var(--mm-ink-2); font-size: var(--mm-text-sm); }
-.mm-filled__ask > .mm-icon { color: var(--mm-accent); }
+/* the person icon sits on the first line of the sentence, the link right after the sentence */
+.mm-filled__ask { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: var(--mm-space-2); max-width: 820px; color: var(--mm-ink-2); font-size: var(--mm-text-sm); }
+.mm-filled__ask > .mm-icon { align-self: start; margin-top: 2px; color: var(--mm-accent); }
+.mm-filled__ask > span .mm-linkbtn { margin-left: var(--mm-space-1); vertical-align: baseline; }
 .mm-filled__mark--mine { border-style: dashed; }
 
 /* -- Deadline --------------------------------------------------------------- */
