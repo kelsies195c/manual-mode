@@ -94,12 +94,12 @@
       "description": "A form or worksheet whose lines depend on the person's situation (a tax form, an eligibility check, an application with worksheets): its questions one at a time, skipping those that don't apply, while the lines it fills (results) update beside them. doneText = one line shown at the end."
     },
     "Ask": {
-      "signature": "Ask(name: string, question: string, kind: \"yesno\" | \"number\" | \"select\", options?: string[], showIf?: string, help?: string, unit?: string, page?: number, quote?: string)",
-      "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+      "signature": "Ask(name: string, question: string, kind: \"yesno\" | \"number\" | \"select\" | \"text\" | \"date\", options?: string[], showIf?: string, help?: string, unit?: string, page?: number, quote?: string)",
+      "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses; a \"tick only one\" list of grounds is one select) | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
     },
     "Outcome": {
       "signature": "Outcome(label: string, formula: string, page: number, quote: string, unit?: string, showIf?: string, field?: string)",
-      "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
+      "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box); a detail line copies its text or date answer (formula = that Ask's name). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
     },
     "Quiz": {
       "signature": "Quiz(title: string, questions: Question[], intro?: string)",
@@ -535,7 +535,9 @@
             "enum": [
               "yesno",
               "number",
-              "select"
+              "select",
+              "text",
+              "date"
             ]
           },
           "options": {
@@ -566,7 +568,7 @@
           "kind"
         ],
         "additionalProperties": false,
-        "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses). showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+        "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses; a \"tick only one\" list of grounds is one select) | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
       },
       "Outcome": {
         "type": "object",
@@ -600,7 +602,7 @@
           "quote"
         ],
         "additionalProperties": false,
-        "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
+        "description": "One line the person writes on the form, computed from the answers with the document's own arithmetic. label = the line as the form names it (\"Step 3: dependents and other credits\"). formula over the Asks' name arguments (never their statement names), numbers from the cited page and cond ? a : b; a checkbox line is a yes/no condition (true = check the box); a detail line copies its text or date answer (formula = that Ask's name). Every constant must appear on the cited page (the app checks). showIf = optional, only when the line applies."
       },
       "Quiz": {
         "type": "object",

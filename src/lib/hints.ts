@@ -30,6 +30,8 @@ export function changeHint(program: string, kind: string, docText: string): stri
   if (kind === "form") {
     if (has(program, "Interview")) {
       if (inDoc(/filing status/i) && !asks(program, /filing status|"\s*single\b/i)) return "Ask for my filing status too";
+      if (inDoc(/\bauto-?renew|non-renewal/i) && !says(program, /renewal (checklist|reminder)/i)) return "Add a checklist before the renewal date";
+      if (asks(program, /"(text|date)"/)) return "Add a checklist of what to send with the form";
       return "Ask the amount right after each yes";
     }
     return "Warn me when an amount is over the limit";

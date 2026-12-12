@@ -105,6 +105,17 @@ export function docConditions(doc: DocPayload): { text: string; page: number }[]
   return out;
 }
 
+/** Time limits a document prints for using its form: "Use this form to challenge a court order … within 21 days." */
+export function docTimeLimits(doc: DocPayload): { text: string; page: number; limit: string }[] {
+  const out: { text: string; page: number; limit: string }[] = [];
+  for (const p of doc.pages) {
+    const flat = p.text.replace(/\s*\n\s*/g, " ");
+    for (const m of flat.matchAll(/[^.!?]*\b(?:use|send|return|complete|submit|file)\s+(?:this|the)\s+form\b[^.!?]*?\bwithin\s+(\d+\s+(?:days?|weeks?|months?))\b[^.!?]*[.!?]/gi))
+      out.push({ text: m[0].trim(), page: p.n, limit: m[1] });
+  }
+  return out;
+}
+
 /** Tables of numbers by two things: a page with at least 4 lines of 4+ numbers only ("30 (48) 20 (32) 60 (96) 70 (112)"),
  * each row's label being the words just above it. */
 export function docGrids(doc: DocPayload): { page: number; rows: string[]; cols: number }[] {
@@ -274,7 +285,7 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
       const qa = args(q);
       const kind = strArg(qa[2]);
       const name = strArg(qa[0]) ?? "";
-      return (kind === "number" || kind === "yesno") && !reads.has(name) && !reads.has(q);
+      return (kind === "number" || kind === "yesno" || kind === "text" || kind === "date") && !reads.has(name) && !reads.has(q);
     });
     // the lines the form prints to fill (3(a) $, a box to check) each get an Outcome
     const labels = outs.map((o) => (strArg(args(o)[0]) ?? "").toLowerCase().replace(/\s+/g, ""));
@@ -300,11 +311,34 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     // a choice the form prints as boxes (a filing status): a select Ask with those choices
     const groups = new Map<string, string[]>();
     for (const f of doc.fields ?? []) if (/check|radio/i.test(f.type) && f.page === (docLines(doc)[0]?.page ?? 1)) groups.set(f.key.replace(/\[\d+\]$/, ""), [...(groups.get(f.key.replace(/\[\d+\]$/, "")) ?? []), f.label.replace(/\s*\(.*$/, "").trim()]);
+    // radio buttons of one group on any page (one choice among printed options)
+    for (const f of doc.fields ?? []) if (/radio/i.test(f.type) && f.key.includes("=") && f.label.trim() && f.page !== (docLines(doc)[0]?.page ?? 1)) groups.set(f.key.split("=")[0], [...(groups.get(f.key.split("=")[0]) ?? []), f.label.replace(/\s*\(.*$/, "").trim()]);
     const selects = asks.filter((q) => strArg(args(q)[2]) === "select").map((q) => (args(q)[3] ?? "").toLowerCase());
     for (const [key, labels] of groups) {
       if (labels.length < 2) continue;
       const covered = selects.some((o) => labels.filter((l) => o.includes(l.toLowerCase().slice(0, 12))).length >= 2);
       if (!covered) gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: 1, detail: `a select Ask for the choice the form prints as boxes (${key}): options = the form's own words for each box, ${labels.map((l) => `"${l}"`).join(", ")}, page/quote = that line; it goes first if the form asks it first. Write ${iv.name} again with it in its questions` });
+    }
+    // a time limit the document prints for using the form ("Use this form to challenge … within 21 days")
+    const asked2 = asks.map((q) => [1, 5, 8].map((i) => strArg(args(q)[i]) ?? "").join(" ")).join("\n").toLowerCase();
+    const limits = docTimeLimits(doc).filter((l) => !asked2.includes(l.limit.toLowerCase()));
+    if (limits.length)
+      gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: limits.length, detail: `a yes/no Ask for each time limit the document prints for the form, which no question asks: ${limits.map((l) => `"${l.text}" (page ${l.page})`).join("; ")}: the question asks whether the person is still within it (\"Are you still within ${limits[0].limit} of …?\"), page/quote = that sentence copied exactly, help = what the document says to do when it has passed. Write ${iv.name} again with it first in its questions` });
+    // a fillable form whose Interview asks for details: every box the person writes gets a question
+    const details = asks.filter((q) => ["text", "date"].includes(strArg(args(q)[2]) ?? "")).length;
+    if (details >= 3 && doc.fields?.length) {
+      const named = new Set(outs.map((o) => strArg(args(o)[6]) ?? "").filter(Boolean));
+      const coveredLabels = (doc.fields ?? []).filter((f) => named.has(f.key)).map((f) => f.label.toLowerCase());
+      const lacking = (doc.fields ?? [])
+        .filter((f) => f.type === "text" && !named.has(f.key) && f.label.trim().length >= 3)
+        .filter((f) => !/signature|social security|national insurance|tax id|passport|optional|if applicable|if known|office use|official use/i.test(f.label))
+        // a box whose printed words a filled box already has, like a second "Total" (not "PROVIDER" beside "Provider Covered Claims")
+        .filter((f) => !coveredLabels.includes(f.label.toLowerCase()) || (doc.fields ?? []).filter((g) => g.label.toLowerCase() === f.label.toLowerCase()).length > 1)
+        // short printed labels first ("PROVIDER", "Postcode", "Full name"): the details; long ones are clauses
+        .sort((a, b) => Math.min(a.label.length, a.key.length) - Math.min(b.label.length, b.key.length))
+        .slice(0, 16);
+      if (lacking.length)
+        gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: lacking.length, detail: `a question for each box of the form the person writes that no line fills yet: ${lacking.map((f) => `${f.key} (page ${f.page}, "${f.label}")`).join("; ")}: a text or date Ask in the form's order and an Outcome copying it, with field = that key, added to ${iv.name}` });
     }
     if (unused.length)
       gaps.push({

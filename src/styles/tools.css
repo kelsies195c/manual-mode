@@ -210,6 +210,9 @@
 .mm-interview__num-in { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-3); }
 .mm-interview__num-in .mm-affix { width: 200px; }
 .mm-interview__num-in .mm-input { min-height: 52px; font-size: var(--mm-text-lg); }
+.mm-interview__text { flex: 1 1 280px; max-width: 460px; }
+.mm-interview__text--date { flex: 0 1 220px; }
+.mm-interview__val--text { font-family: var(--mm-font-sans); font-size: var(--mm-text-md); font-weight: 600; overflow-wrap: anywhere; }
 .mm-interview__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--mm-space-3); min-height: var(--mm-tap); }
 .mm-interview__answers { display: grid; margin: 0; padding: 0; list-style: none; }
 .mm-interview__answers li {
@@ -494,6 +497,7 @@
   .mm-interview__num { font-size: var(--mm-text-2xl); }
   .mm-interview__num-in .mm-affix { width: 100%; }
   .mm-interview__num-in .mm-btn { width: 100%; }
+  .mm-interview__text { max-width: none; flex-basis: 100%; }
   .mm-bet__turn, .mm-bet__end { padding: var(--mm-space-4); }
   .mm-bet__seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mm-bet__who { font-size: var(--mm-text-lg); }

@@ -27,7 +27,8 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   const left = useMemo(() => (doc && placed.length ? leftForYou(fields, placed, doc.pages) : { items: [], headline: "" }), [doc, fields, placed]);
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
-  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "");
+  // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)
+  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice));
   const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? 1;
   const key = JSON.stringify(values.map((p) => [p.field?.key, p.value]));
   const [out, setOut] = useState<{ url: string; bytes: Uint8Array } | null>(null);
