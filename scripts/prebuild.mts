@@ -21,7 +21,7 @@ import { createParser, type ElementNode, type LibraryJSONSchema } from "@openuid
 import { POST } from "../src/app/api/build/route";
 import { calcFaults, docConditions } from "../src/app/api/build/coverage";
 import { calcProblems, type CalcSpec } from "../src/app/api/build/calcs";
-import { checkConsistency } from "../src/app/api/build/consistency";
+import { BY_DATE, checkConsistency } from "../src/app/api/build/consistency";
 import spec from "../src/generated/spec.json";
 import { createMatcher } from "../src/lib/verify";
 import { formulaNumbers, formulaVars, printedOn, tryEvaluate, type Value } from "../src/lib/expr";
@@ -129,11 +129,12 @@ const SAMPLES: Sample[] = [
         "the grounds asked as a plain question (not the form's lead-in)": grounds.length === 1 && !plainProblem(String(grounds[0].props.group || grounds[0].props.question || ""), [String(grounds[0].props.quote ?? "")]) && !/declare|tick/i.test(String(grounds[0].props.group || grounds[0].props.question)),
         "every step asks in plain words (a question, not the printed label)": plainSteps(nodes),
         "at most 14 steps": interviewSteps(nodes).length <= 14,
-        // a question citing the limit, or the cited 21-day Deadline counting from a date the Interview asks
-        "the 21-day limit asked and cited":
-          asks.some((a) => /21 days/i.test(`${a.props.question} ${a.props.quote} ${a.props.help}`) && /21 days/i.test(String(a.props.quote ?? ""))) ||
-          of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? "")) && asks.some((a) => a.props.name === d.props.from && a.props.kind === "date")),
-        "the 21-day limit as a Deadline (days 21, cited)": of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? ""))),
+        // the form says to send it BY the date shown on the order: a Deadline with no days whose due date
+        // is the date the Interview asks for (never 21 days added to it), quoting that sentence
+        "the time limit as a Deadline due by the date shown on the order (no days added), from a date the Interview asks": of(nodes, "Deadline").some(
+          (d) => d.props.days == null && BY_DATE.test(String(d.props.quote ?? "")) && asks.some((a) => (a.props.name === d.props.from || a.statementId === d.props.from) && a.props.kind === "date"),
+        ),
+        "no Deadline adds days to a date the document says to send it by": of(nodes, "Deadline").every((d) => d.props.days == null || !BY_DATE.test(`${d.props.quote ?? ""} ${d.props.rule ?? ""}`)),
         "fill-back: PCN over its four box groups, name, registration, address, postcode and ground A's box": fillGate(nodes, form, PARKING_EXAMPLE, { Text1: /^ABC$/, Text2: /^1234567$/, Text3: /^D$/, Text4: /^E$/, "Text Field 95": /EX12 ?ABC/, "Text Field 80": /Example Street/, Text5: /^EX1 ?2PL$/, "Check Box 33": /^true$/ }, ["Check Box 32", "Check Box 31", "Check Box 27"]),
       };
     },

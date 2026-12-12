@@ -425,7 +425,7 @@ const DocSearch = defineComponent({
 const Deadline = defineComponent({
   name: "Deadline",
   description:
-    "A time limit the document sets for the person (\"within 21 days of the notice\", \"no later than 30 days after\"), shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. days = the number of days the document gives, only when it prints one (the app adds it to the start date; never compute a date yourself). from = the name of the date that starts the limit when the app asks for it: a Field (kind date) of its FormWizard or an Ask (kind date) of its Interview; otherwise the person sets the start date on the row. page/quote = the sentence that sets the limit, with its number of days. Only for a limit the document states; never invent one.",
+    "A time limit the document sets for the person, shown as a due date with Add to calendar. label = what is due, as an action (\"Send the witness statement\"). rule = the time limit in the document's words. Two kinds, never mixed: (1) \"within 21 days of the notice\", \"no later than 30 days after\": days = that number (the app adds it to the start date; never compute a date yourself), from = the name of the date that starts it when the app asks for it (a Field of kind date of its FormWizard or an Ask of kind date of its Interview), page/quote = the sentence with its number of days. (2) \"by the date shown on the order\", \"before the date on your letter\": NO days (the date the person copies from the letter IS the due date), from = the date Ask where they enter that date, page/quote = the sentence that says \"by the date shown\". Without from, the person sets the date on the row. Only for a limit the document states; never invent one.",
   props: z.object({
     label: z.string(),
     rule: z.string(),
@@ -547,6 +547,6 @@ export const library = createLibrary({
     { name: "Games", components: ["TurnTracker", "Phase", "BettingTracker", "BetRound"] },
     { name: "Reference and text", components: ["Table", "Callout", "Text", "PageChip"] },
     { name: "Reading", components: ["DocReader", "DocSearch"] },
-    { name: "Dates", components: ["Deadline"], notes: ["- A Deadline's days and page/quote come from the sentence that sets the limit; the app works out the date."] },
+    { name: "Dates", components: ["Deadline"], notes: ["- A Deadline's days and page/quote come from the sentence that sets the limit; the app works out the date. \"By the date shown on <a letter>\" has no days."] },
   ],
 });

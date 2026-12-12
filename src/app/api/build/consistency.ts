@@ -552,6 +552,10 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
         fixed(a, `asked as a question: "${asked.slice(0, 60)}"`);
       }
 
+  // A due date's count must be what its words say: "within 21 days of …" adds days, "by the date
+  // shown on the order" adds none (the date the person copies IS the due date).
+  deadlineWording(p, ctx, opts.dry ? (item, why) => res.problems.push(`${item}: ${why}`) : (item, why) => fail(item, "its tab", why, "Write it again from the sentence that sets the limit"), opts.dry ? null : fixed);
+
   // Steps: a detail box printed beside a step's boxes joins that step; every step asks in plain words
   if (!opts.dry) fragmentChoices(p, fixed);
   if (!opts.dry) joinSteps(p, doc, fixed);
@@ -881,6 +885,58 @@ function limitFirst(p: Prog, doc: DocPayload, fixed: (item: string, what: string
     p.put(due, `${due} = Deadline(${lit(label)}, ${lit(l.text.replace(/\.+$/, ""))}, ${n}, null, ${l.page}, ${lit(l.text)})`);
     p.set(section, { children: `[${[...p.list(section, "children"), due].join(", ")}]` });
     fixed(due, `the form's time limit as a due date: ${n} days`);
+  }
+}
+
+/** "by the date shown on the order", "no later than the date given on the notice": a due date, nothing to add */
+export const BY_DATE = /\b(?:by|before|no later than|on or before|not later than)\s+(?:the\s+)?(?:date|deadline|day)\s+(?:shown|given|printed|stated|written|specified|set out|on)\b/i;
+/** "within 21 days", "21 days of", "21 days after", "21 days from" */
+const countsDays = (t: string, n: number) => new RegExp(`\\b${n}\\s+(?:calendar\\s+|working\\s+|business\\s+|clear\\s+)?days?\\b`, "i").test(t);
+
+/**
+ * A Deadline's count must match its words. With days N, its quote prints "N days", and the date it
+ * counts from (`from`) is a start, not a due date: when the document says to send it BY the date shown
+ * on a letter (in the Deadline's rule, its quote, or the question that asks for the date), that date
+ * is the due date, and nothing is added. Repaired to no days, quoting the "by the date shown" sentence;
+ * a count no sentence supports is reported (and, at the end, left out).
+ */
+function deadlineWording(p: Prog, ctx: Ctx, report: (item: string, why: string) => void, fixed: ((item: string, what: string) => void) | null) {
+  for (const [d, t] of [...p.types]) {
+    if (t !== "Deadline" || !p.latest.has(d)) continue;
+    const n = p.num(d, "days");
+    const quote = p.str(d, "quote") ?? "";
+    const rule = p.str(d, "rule") ?? "";
+    const from = p.str(d, "from") ?? "";
+    const ask = from ? [...p.types].find(([a, ty]) => ty === "Ask" && (p.str(a, "name") === from || a === from))?.[0] : undefined;
+    const askText = ask ? [p.str(ask, "question"), p.str(ask, "quote"), p.str(ask, "help"), p.str(ask, "group")].filter(Boolean).join(" ") : "";
+    const byIn = [quote, rule, ask ? p.str(ask, "quote") ?? "" : ""].find((x) => BY_DATE.test(x)) ?? "";
+    // the "by the date shown …" sentence of the document, found where the deadline or its date question points
+    const bySentence = (): { page: number; quote: string } | null => {
+      // the deadline's own words or its date question's quote, when they say it and are in the document
+      for (const [pg, q] of [[p.num(d, "page"), quote], [p.num(d, "page"), rule], [ask ? p.num(ask, "page") : null, ask ? p.str(ask, "quote") ?? "" : ""]] as const) {
+        if (!q || !BY_DATE.test(q) || q.split(/\s+/).length < 6) continue;
+        const m = ctx.matcher.match(pg, q);
+        if (m.status === "verified" || m.status === "moved") return { page: m.page ?? (pg as number), quote: q };
+      }
+      return requote(ctx, [p.num(d, "page"), ask ? p.num(ask, "page") : null, ...ctx.doc.pages.map((x) => x.n)], (s) => BY_DATE.test(s) && s.split(/\s+/).length >= 6, ["date", "shown"]);
+    };
+    const toDueDate = (why: string) => {
+      const by = bySentence();
+      if (!fixed || !by) return report(d, why);
+      p.set(d, { days: "null", page: String(by.page), quote: lit(by.quote), ...(BY_DATE.test(rule) ? {} : { rule: lit(by.quote.replace(/\.+$/, "")) }) });
+      // the date question's help must not tell the person to count days from it either
+      if (ask && n != null && countsDays(p.str(ask, "help") ?? "", n)) p.set(ask, { help: "null" });
+      fixed(d, `${why}; a due date entered from the document, nothing added (quote: "${by.quote.slice(0, 60)}")`);
+    };
+    if (n != null) {
+      if (BY_DATE.test(rule) || (ask && BY_DATE.test(askText)) || (BY_DATE.test(quote) && !countsDays(quote, n)))
+        toDueDate(`it adds ${n} days to a date the document says to send it by ("${byIn.slice(0, 70)}")`);
+      else if (!countsDays(quote, n)) report(d, `its quote doesn't print the ${n} days it counts`);
+    } else if (from && !BY_DATE.test(`${quote} ${rule}`)) {
+      // no days and a date from the form: the quote must say the date is the due date
+      if (bySentence()) toDueDate("its quote doesn't say the date it reads is the due date");
+      else report(d, "it reads a date from the form as its due date, but the document says no such thing");
+    }
   }
 }
 
