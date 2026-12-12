@@ -2,6 +2,10 @@
 
 **Don’t read the paperwork. Answer it.**
 
+Every document you drop in lands on your desk as an app you come back to. Your details, entered once, fill the next form; the deadlines a document sets go to your calendar and to **Next up**; and saved apps (a W-4, a contract, a court form, poker night) reopen instantly, with your answers, and with no model call.
+
+The four samples: **IRS Form W-4**, a **Common Paper cloud contract**, the UK court form **TE13** for a parking fine, and **Robert’s Rules of Poker**. In each app, **Ask → the right screen**: type a question, or tap one of the app’s own ("Can I still challenge this?", "Does it renew automatically?", "Who shows first?"), and the app opens the screen that answers it (the tab, the rule, the interview step with the answering choice marked, the Deadline) with its page chip, not a chat bubble. When nothing in the app answers, it says so and offers a chatbot answer for comparison.
+
 Drop in a PDF (an appliance manual, a tax form, a code you are tested on, a card-room rulebook) and Manual Mode streams the interactive app that document should have been: a form interview that fills in the lines, a practice quiz, a betting-round tracker, a troubleshooting tree, a step-by-step wizard, a calculator for the document's tables. Every item cites its page, and the app checks every citation against the PDF.
 
 ## The story: real paperwork, filled back, and the rules you play by
@@ -30,14 +34,14 @@ npm run dev      # http://127.0.0.1:3000
 
 On the home screen, pick a sample and click **Open the ready-made app**. It opens at once with no model call: Manual Mode built these four apps earlier, through the same route and the same checks as a live build, and the app bar says so ("Built earlier by Manual Mode · <model> · <date>"). Quotes are still checked against the PDF in your browser, and every page chip opens the page.
 
-To build your own apps (and use **Build it live**, **Change it** and **Ask a chatbot instead**), add a model key: see [Run it](#run-it).
+**Ask** needs no key either: it matches the question to the app's own parts in the browser. To build your own apps (and use **Build it live**, **Change it** and **Compare with a chatbot**), add a model key: see [Run it](#run-it).
 
 ## How it works
 
 1. **Read** (in the browser): pdf.js extracts each page's text, text boxes and a thumbnail. Pages without text are marked "scanned page, text not readable". The PDF never leaves the browser; only its text goes to the model.
 2. **Build**: `/api/build` sends the text with `[[pN]]` page markers to an OpenAI-compatible model. The system prompt is `generateSystemPrompt(library)` from the component library plus a short app-builder guide. The model writes OpenUI Lang; the app renders each finished statement as it streams. Documents over ~60k characters are excerpted per page and get a `search_doc` / `get_page` Query tool that runs in the browser.
 3. **Check**: every `PageChip` quote is matched against the extracted page text (case, accents, whitespace, punctuation and hyphenation are ignored; then a small edit budget; then sentence by sentence). Verified quotes get a solid chip; quotes that aren't in the document get a "not found in document" chip and their item is de-emphasized. Calculator constants and form limits must also appear on the cited page. A found quote only proves the words exist, so the server also checks that the answer drawn from it is right (`src/app/api/build/consistency.ts`, `calcs.ts`): a quiz answer must be a choice, its quote must be about what the question asks and print the answer's numbers, and must not state a wrong choice; a rule's answer must print its quote's numbers; an Interview box is asked with the condition the form prints; a sign is listed by its caption and says only what its page prints; every page argument is the page its quote is on. Calculators are run: one that gives the same value whatever the inputs, repeats an input, or shows a value its choice's row doesn't print is flagged, and on a worksheet page each printed line becomes an operation and the formula must move the result the way the worksheet does. What fails is repaired from the page where it can be (a better sentence, the rest of a rule's passage, the sign's caption), else asked again in the follow-up call, else left out and counted in the log.
-4. **Use**: click a chip to open the page with the quote highlighted. "Change it" sends an incremental edit: only changed statements come back and are merged, so ticks and inputs are kept. "Save app" stores the program, its state and the PDF in IndexedDB; saved apps reopen with no model call. "Ask a chatbot instead" answers the same question with the same model, in plain Markdown, for comparison.
+4. **Use**: click a chip to open the page with the quote highlighted. "Change it" sends an incremental edit: only changed statements come back and are merged, so ticks and inputs are kept. "Save to desk" stores the program, its state and the PDF in IndexedDB (every change of state is also written at once to localStorage, so a reload right after the last answer keeps it); saved apps reopen with no model call. **Ask** routes a question to the part that answers it with no model call (`src/lib/ask.ts`): the app's rules, codes, problems, steps, checklist items, interview questions and deadlines are matched by their words (with a few everyday synonyms); the best one opens in its tab, marked "Answers your question" with its page chip. A question that is only asked after another answer opens the question that leads to it ("What if I paid already?" opens TE13's grounds on D), a question about time goes to the Deadline, and a question nothing answers well is said to be so. "Compare with a chatbot" answers the same question with the same model, in plain Markdown, next to the app.
 
 5. **Hand back the document**: when the PDF is a fillable form (AcroForm), the end of the interview (and a form's review) gives back the real PDF with the answers in its own boxes: **Download your filled …**, **Open the PDF here**, a preview of the page drawn by pdf.js from the saved file, and what is left for the person in the form's words ("Add what only you can write in Step 1, then sign and date Step 5"). pdf.js fills a copy in the browser; nothing is uploaded. Field names in real forms are opaque (`f1_06`), so each line finds its box by what the page prints: its line number right before a box ("3(a) $"), else the field key the model picked from the field list it was given, else a field with the same printed label, else the box at the end of the line's cited quote. A PDF without fillable fields shows no button.
 
@@ -135,6 +139,7 @@ src/lib/form-fields.ts  a fillable PDF's fields with the words printed next to e
 src/lib/fill.ts       which answer goes into which field, and what is left to fill by hand
 src/lib/profile.ts    Your details (localStorage) and which boxes they fill
 src/lib/desk.ts       each saved app's progress and the Next up list
+src/lib/ask.ts        Ask: which part of the app answers a question, and the example questions
 src/lib/deadline.ts   due dates and the .ics file
 src/lib/verify.ts     quote matching
 src/lib/expr.ts       safe formula evaluator
@@ -143,6 +148,9 @@ src/lib/library.tsx   OpenUI component library
 src/components/       Home, Workspace (build + app view), SourceDrawer, PagesColumn, ChatPanel, blocks/
 scripts/shots.mjs     drives the app in headless Chrome and saves screenshots (dev tool)
 scripts/desk-shots.mjs  the desk end to end (details, W-4, contract, a TE13 app from scripts/fixtures through a mocked build), no model call
+scripts/check-ask.sh  Ask's example questions and where they land, on the four sample apps (no model call)
+scripts/ask-shots.mjs Ask in headless Chrome: the Ask box and an answered question per sample
+scripts/persist-check.mjs  reload / Back 200 ms after the last W-4 and TE13 answer keeps every answer (Chrome, Thorium)
 scripts/check-quotes.mts  re-checks a saved program's quotes against a PDF (dev tool)
 scripts/fill-check.sh     lists a PDF's fields, fills it from a program's Interview, reads a filled PDF's values (dev tool)
 scripts/prebuild.mts  builds and checks the ready-made sample apps in public/prebuilt/
