@@ -297,6 +297,8 @@ function Preview({
   const [ready, setReady] = useState(false);
   const [width, setWidth] = useState(0);
   const [whole, setWhole] = useState(false);
+  // the same page as a picture, for printing the app (a canvas can print as a blank box)
+  const [snap, setSnap] = useState("");
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -313,7 +315,12 @@ function Preview({
         pdf = await openPdf(bytes.slice().buffer as ArrayBuffer);
         if (!alive || !canvas.current) return;
         await renderPage(pdf, page, canvas.current, width);
-        if (alive) setReady(true);
+        if (!alive) return;
+        setReady(true);
+        // print resolution, drawn off screen
+        const big = document.createElement("canvas");
+        await renderPage(pdf, page, big, 1100);
+        if (alive) setSnap(big.toDataURL("image/jpeg", 0.9));
       } catch (err) {
         if (alive) devNote("Preview of the filled PDF failed", err);
       }
@@ -337,6 +344,7 @@ function Preview({
       >
         <div className="mm-filled__page" style={band && s ? { transform: `translateY(${-Math.round(top * s)}px)` } : undefined}>
           <canvas ref={canvas} aria-label={`Page ${page} of your filled ${name}`} role="img" />
+          {snap ? <img className="mm-filled__printimg" src={snap} alt="" aria-hidden="true" /> : null}
           {ready && s
             ? marks.map((m, i) => <span key={i} className={`mm-filled__mark${m.mine ? " mm-filled__mark--mine" : ""}`} style={{ left: m.x * s - 1, top: m.y * s - 1, width: m.w * s + 2, height: m.h * s + 2 }} aria-hidden="true" />)
             : null}
