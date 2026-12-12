@@ -27,6 +27,7 @@ import { printedOn } from "@/lib/expr";
 import { contentWords, createMatcher, normalizeQuote, stem, type Matcher } from "@/lib/verify";
 import { docConditions, docLines, docTimeLimits, type Gap } from "./coverage";
 import { CALL, HEAD, listRefs, paramIndex as at, splitArgs } from "./tidy";
+import { fragmentOptions, groupSteps, plainProblem } from "@/lib/steps";
 
 const strOf = (a: string | undefined) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a.trim()) ? (JSON.parse(a.trim()) as string) : null);
 const lit = (s: string) => JSON.stringify(s.replace(/\s+/g, " ").trim());
@@ -551,6 +552,19 @@ export function checkConsistency(sent: string[], doc: DocPayload, opts: { final:
         fixed(a, `asked as a question: "${asked.slice(0, 60)}"`);
       }
 
+  // Steps: a detail box printed beside a step's boxes joins that step; every step asks in plain words
+  if (!opts.dry) fragmentChoices(p, fixed);
+  if (!opts.dry) joinSteps(p, doc, fixed);
+  if (!opts.dry) placeLateSteps(p, doc, fixed);
+  if (!opts.dry) splitParties(p, fixed);
+  if (!opts.dry) sameNameAsks(p, fixed);
+  if (!opts.dry) impliedTicks(p, fixed);
+  if (!opts.dry) splitContact(p, fixed);
+  if (!opts.dry) labelGates(p, fixed);
+  if (!opts.dry && doc.fields?.length) nowhereNumbers(p, fixed);
+  if (!opts.dry) pairSteps(p, doc, fixed);
+  plainSteps(p, opts.dry ? (item, why) => res.problems.push(`${item}: ${why}`) : null, fixed);
+
   // a lookup, quiz or checklist with nothing left in it is not shown
   if (!opts.dry)
     for (const [name, type] of [...p.types]) {
@@ -882,6 +896,9 @@ function sameQuestions(p: Prog, fixed: (item: string, what: string) => void) {
     }
     for (const [q, same] of by) {
       if (same.length < 2) continue;
+      // asked in different steps ("Who signs for the provider?" / "… the customer?"): the step says whose
+      const groups = same.map((a) => (p.str(a, "group") ?? "").trim().toLowerCase());
+      if (groups.every(Boolean) && new Set(groups).size === groups.length) continue;
       const have = new Set(q.match(/[a-z0-9]+/g) ?? []);
       const whose = same.map((a) =>
         (p.str(a, "name") ?? a)
@@ -899,5 +916,366 @@ function sameQuestions(p: Prog, fixed: (item: string, what: string) => void) {
         fixed(a, `asked as "${asked.slice(0, 40)}" (printed twice)`);
       });
     }
+  }
+}
+
+/** The printed label of the box an Ask's answer goes into: the line that copies it. */
+function printedOf(p: Prog, iv: string, a: string): string {
+  const name = p.str(a, "name") ?? a;
+  const o = p.list(iv, "results").find((x) => [name, a].includes((p.str(x, "formula") ?? "").trim()));
+  return o ? (p.str(o, "label") ?? "") : "";
+}
+
+/**
+ * A text, date or number box asked on its own between the boxes of a step, printed next to them on
+ * the form (within a few fields on the same page), is asked in that step: the follow-up adds the boxes
+ * the first pass missed one by one, and they belong with the boxes printed around them.
+ */
+function joinSteps(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const fields = doc.fields ?? [];
+  if (!fields.length) return;
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    if (qs.filter((a) => (p.str(a, "group") ?? "").trim()).length < 2) continue;
+    const fieldAt = (a: string) => {
+      const name = p.str(a, "name") ?? a;
+      const key = p.list(iv, "results").map((o) => ((p.str(o, "formula") ?? "").trim() === name || (p.str(o, "formula") ?? "").trim() === a ? p.str(o, "field") : null)).find(Boolean);
+      const i = key ? fields.findIndex((f) => f.key === key) : -1;
+      return i >= 0 ? { i, page: fields[i].page } : null;
+    };
+    for (let k = 0; k < qs.length; k++) {
+      const a = qs[k];
+      if ((p.str(a, "group") ?? "").trim() || !["text", "date", "number"].includes(p.str(a, "kind") ?? "") || p.str(a, "showIf")) continue;
+      const me = fieldAt(a);
+      if (!me) continue;
+      const near = [qs[k - 1], qs[k + 1], ...qs.filter((x) => (p.str(x, "group") ?? "").trim())]
+        .filter((x): x is string => !!x && !!(p.str(x, "group") ?? "").trim())
+        .map((x) => ({ x, f: fieldAt(x) }))
+        .filter((n) => n.f && n.f.page === me.page && Math.abs(n.f.i - me.i) <= 3)
+        .sort((m, n) => Math.abs(m.f!.i - me.i) - Math.abs(n.f!.i - me.i))[0];
+      if (!near) continue;
+      const g = p.str(near.x, "group")!;
+      p.set(a, { group: lit(g) });
+      fixed(a, `asked in the step "${g.slice(0, 50)}" (printed beside its boxes)`);
+    }
+  }
+}
+
+const lowerLabel = (t: string) =>
+  t
+    .split(/\s+/)
+    .map((w, i) => (/^[A-Z0-9]{2,4}\)?$/.test(w.replace(/^\(/, "")) ? w : i === 0 || /^[A-Z][a-z]/.test(w) || /^[A-Z]{5,}/.test(w) ? w.toLowerCase() : w))
+    .join(" ");
+
+/** A plain question for a box asked by its printed label (a fallback: the prompt asks the model for one). */
+export function plainQuestionFor(kind: string, label: string): string {
+  const clean = label
+    .replace(/\s*\((?:tick|please|optional)[^)]*\)/gi, "")
+    .replace(/[\s:.,;]+$/, "")
+    // a line's code before its words ("4(b): Deductions", "Step 3:") is not part of the question
+    .replace(/^(?:step\s*)?\d+\s*(?:\([a-z]\))?\s*[:.]\s*/i, "")
+    .trim();
+  if (kind === "select") return "Which of these applies to you?";
+  // "Multiply the number of other dependents by $500": how many other dependents?
+  const count = kind === "number" ? clean.match(/\bnumber of (.+?)(?:\s+by\b.*)?$/i)?.[1] : null;
+  if (count) return `How many ${count}?`;
+  if (kind === "yesno") {
+    const q = statementQuestion(clean);
+    return q !== clean && /\?$/.test(q) ? q : `Does this apply: “${clean}”?`;
+  }
+  const words = clean.split(/\s+/);
+  if (words.length <= 6 && !/\b(?:of|to|are|is|on|at|for|by|up)$/i.test(clean)) return `What ${/[^s]s$/i.test(clean) ? "are" : "is"} the ${lowerLabel(clean)}?`;
+  return `What goes in “${clean}”?`;
+}
+
+/**
+ * Every step asks in plain words: a question on its own that is the label the form prints ("Cloud
+ * Service"), its lead-in ("The respondent, declares that: (tick only one option)") or no question at
+ * all is asked as one; a step's group question is checked the same way. `report`: the prebuild's dry
+ * run, which only lists what fails.
+ */
+function plainSteps(p: Prog, report: ((item: string, why: string) => void) | null, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions").filter((a) => p.types.get(a) === "Ask");
+    for (const a of qs.filter((x) => p.str(x, "kind") === "select")) {
+      const bad = fragmentOptions(p.strList(a, "options"));
+      if (bad.length && report) report(a, `its choices include fragments of a sentence, not choices (${bad.map((o) => `"${o.slice(0, 30)}"`).join(", ")})`);
+    }
+    for (const step of groupSteps(qs, (a) => p.str(a, "group") ?? "")) {
+      const printed = step.items.flatMap((a) => [printedOf(p, iv, a), p.str(a, "quote") ?? ""]);
+      if (step.group) {
+        const why = plainProblem(step.group, printed);
+        if (why && report) report(step.items[0], `the step "${step.group.slice(0, 60)}" is ${why}`);
+        // a one-question step under a heading that isn't a question (one of its options, a printed lead-in): asked under its own question
+        if (why && !report && step.items.length === 1) {
+          p.set(step.items[0], { group: "null" });
+          fixed(step.items[0], `its heading "${step.group.slice(0, 40)}" was ${why}; asked under its own question`);
+        } else continue;
+      }
+      const a = step.items[0];
+      const q = p.str(a, "question") ?? "";
+      const why = plainProblem(q, printed);
+      if (!why) continue;
+      if (report) {
+        report(a, `the question "${q.slice(0, 60)}" is ${why}`);
+        continue;
+      }
+      const asked = plainQuestionFor(p.str(a, "kind") ?? "text", printedOf(p, iv, a) || q);
+      if (plainProblem(asked, printed)) continue;
+      p.set(a, { question: lit(asked) });
+      fixed(a, `asked in plain words: "${asked.slice(0, 60)}" (was "${q.slice(0, 40)}")`);
+    }
+  }
+}
+
+/**
+ * Questions the follow-up added (named x1_…) come at the end of the list; each goes where its box is
+ * printed instead: after the last question whose box comes before it on the form (a step's question
+ * is asked where the first of its boxes is), so "What are you buying?" is not asked after the signers.
+ */
+function placeLateSteps(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const fields = doc.fields ?? [];
+  if (!fields.length) return;
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const late = qs.filter((a) => /^x\d+_/.test(a));
+    if (!late.length || late.length === qs.length) continue;
+    const at = (a: string) => {
+      const name = p.str(a, "name") ?? a;
+      const key = p.list(iv, "results").map((o) => ([name, a].includes((p.str(o, "formula") ?? "").trim()) ? p.str(o, "field") : null)).find(Boolean);
+      return key ? fields.findIndex((f) => f.key === key) : -1;
+    };
+    const order = qs.filter((a) => !late.includes(a));
+    const moved: string[] = [];
+    for (const a of late) {
+      const i = at(a);
+      if (i < 0) {
+        // no box of its own (a choice that ticks one of several): before the first question it opens
+        const name = p.str(a, "name") ?? a;
+        const opens = order.findIndex((e) => new RegExp(`\\b${name}\\b`).test(p.str(e, "showIf") ?? ""));
+        if (opens >= 0) {
+          order.splice(opens, 0, a);
+          moved.push(a);
+        } else order.push(a);
+        continue;
+      }
+      let k = -1;
+      order.forEach((e, j) => {
+        const x = at(e);
+        if (x >= 0 && x <= i) k = j;
+      });
+      if (k < 0) k = order.findIndex((e) => at(e) > i) - 1;
+      order.splice(k + 1, 0, a);
+      if (k + 1 < order.length - 1) moved.push(a);
+    }
+    if (order.join() === qs.join()) continue;
+    p.set(iv, { questions: `[${order.join(", ")}]` });
+    if (moved.length) fixed(iv, `${moved.length} added question(s) asked where their boxes are printed: ${moved.join(", ")}`);
+  }
+}
+
+/**
+ * A step that asks the same boxes for two parties ("Who signs for each party?": the provider's name,
+ * title and date, then the customer's) is two steps, one per party, so no card asks six things.
+ */
+function splitParties(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    for (const step of groupSteps(qs, (a) => p.str(a, "group") ?? "")) {
+      if (!step.group || step.items.length < 5) continue;
+      const partyOf = (a: string) => {
+        const q = (p.str(a, "question") ?? "").match(/^(\w+)['’]s\b/)?.[1];
+        const n = (p.str(a, "name") ?? "").match(/^([a-z]+)(?=[A-Z])/)?.[1];
+        return (q ?? n ?? "").toLowerCase();
+      };
+      const parties = [...new Set(step.items.map(partyOf))];
+      if (parties.length !== 2 || parties.some((x) => !x || step.items.filter((a) => partyOf(a) === x).length < 2)) continue;
+      for (const party of parties) {
+        const g = /\b(each|both|the two|either) part(y|ies)\b/i.test(step.group) ? step.group.replace(/\b(each|both|the two|either) part(y|ies)\b/i, `the ${party}`) : `${step.group.replace(/\?\s*$/, "")} for the ${party}?`;
+        for (const a of step.items.filter((x) => partyOf(x) === party)) p.set(a, { group: lit(g) });
+      }
+      fixed(step.items[0], `the step "${step.group.slice(0, 40)}" asked once per party (${parties.join(", ")})`);
+    }
+  }
+}
+
+/** Two questions with the same name (the follow-up asked again what the first pass asked): the first one stays. */
+function sameNameAsks(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const seen = new Set<string>();
+    // the same box asked twice under two names: same printed words, same question ("Company name (if applicable)", "Company name")
+    const same = (a: string) => `${(p.str(a, "quote") ?? "").trim().toLowerCase()}|${(p.str(a, "question") ?? "").replace(/\s*\([^)]*\)/g, "").trim().toLowerCase()}`;
+    const keep = qs.filter((a) => {
+      const n = p.str(a, "name") ?? a;
+      const k = same(a);
+      if (seen.has(n) || (p.str(a, "quote") && seen.has(k))) return false;
+      seen.add(n);
+      seen.add(k);
+      return true;
+    });
+    const gone = qs.filter((a) => !keep.includes(a)).flatMap((a) => [p.str(a, "name") ?? a, a]);
+    const results = p.list(iv, "results");
+    const keepOuts = results.filter((o) => !gone.includes((p.str(o, "formula") ?? "").trim()) || keep.some((a) => [p.str(a, "name"), a].includes((p.str(o, "formula") ?? "").trim())));
+    if (keepOuts.length !== results.length) p.set(iv, { results: `[${keepOuts.join(", ")}]` });
+    if (keep.length === qs.length) continue;
+    p.set(iv, { questions: `[${keep.join(", ")}]` });
+    fixed(iv, `asked once each: ${qs.filter((a) => !keep.includes(a)).join(", ")} repeated an earlier question's name`);
+  }
+}
+
+/**
+ * A choice whose options are pieces of one printed sentence ("x the fees paid …", "The greater of",
+ * "or": the boxes of a liability cap) is no choice a person can make: it is taken out, with the lines
+ * that copy it, and the questions it gated are asked plainly.
+ */
+function fragmentChoices(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const bad = qs.filter((a) => p.str(a, "kind") === "select" && fragmentOptions(p.strList(a, "options")).length * 2 >= Math.max(1, p.strList(a, "options").length));
+    if (!bad.length) continue;
+    const names = bad.flatMap((a) => [p.str(a, "name") ?? a, a]);
+    const reads = (t: string) => names.some((n) => new RegExp(`\\b${n.replace(/\W/g, "\\$&")}\\b`).test(t));
+    const outs = p.list(iv, "results");
+    const keepOuts = outs.filter((o) => !names.includes((p.str(o, "formula") ?? "").trim()));
+    for (const x of [...qs.filter((a) => !bad.includes(a)), ...keepOuts]) if (reads(p.str(x, "showIf") ?? "")) p.set(x, { showIf: "null" });
+    p.set(iv, { questions: `[${qs.filter((a) => !bad.includes(a)).join(", ")}]`, results: `[${keepOuts.join(", ")}]` });
+    fixed(iv, `choices made of a sentence's pieces taken out: ${bad.join(", ")}`);
+  }
+}
+
+/**
+ * Two boxes printed next to each other but asked as two one-box steps (the follow-up gives each box it
+ * adds its own question: "When must invoices be paid?", "How often are invoices sent?") are asked on
+ * one card, under both questions joined ("When must invoices be paid, and how often are invoices sent?").
+ */
+function pairSteps(p: Prog, doc: DocPayload, fixed: (item: string, what: string) => void) {
+  const fields = doc.fields ?? [];
+  if (!fields.length) return;
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    if (!qs.some((a) => (p.str(a, "group") ?? "").trim())) continue;
+    const at = (a: string) => {
+      const name = p.str(a, "name") ?? a;
+      const key = p.list(iv, "results").map((o) => ([name, a].includes((p.str(o, "formula") ?? "").trim()) ? p.str(o, "field") : null)).find(Boolean);
+      const i = key ? fields.findIndex((f) => f.key === key) : -1;
+      return i >= 0 ? { i, page: fields[i].page } : null;
+    };
+    const steps = groupSteps(qs, (a) => p.str(a, "group") ?? "");
+    for (let k = 0; k + 1 < steps.length; k++) {
+      const [x, y] = [steps[k], steps[k + 1]];
+      if (x.items.length !== 1 || y.items.length !== 1) continue;
+      const [a, b] = [x.items[0], y.items[0]];
+      if (![a, b].every((q) => ["text", "date", "number"].includes(p.str(q, "kind") ?? "") && !p.str(q, "showIf"))) continue;
+      const [fa, fb] = [at(a), at(b)];
+      if (!fa || !fb || fa.page !== fb.page || Math.abs(fa.i - fb.i) > 4) continue;
+      const qa = (x.group || p.str(a, "question") || "").trim();
+      const qb = (y.group || p.str(b, "question") || "").trim();
+      if (!/\?$/.test(qa) || !/\?$/.test(qb) || !/^(what|when|where|which|who|how|is|are|does|do)\b/i.test(qb)) continue;
+      const joined = `${qa.replace(/\?$/, "")}, and ${qb[0].toLowerCase()}${qb.slice(1)}`;
+      if (joined.length > 90) continue;
+      for (const q of [a, b]) {
+        if (!(p.str(q, "group") ?? "").trim()) p.set(q, { question: lit(printedOf(p, iv, q) || (p.str(q, "question") ?? "")) });
+        p.set(q, { group: lit(joined) });
+      }
+      fixed(a, `asked with ${b} on one card: "${joined.slice(0, 60)}"`);
+      k++;
+    }
+  }
+}
+
+/**
+ * A yes/no shown only when a choice picked its own words ("Respondent", shown when signerType ==
+ * "Respondent") asks what was just answered: it goes, and the box it ticked follows the choice.
+ */
+function impliedTicks(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const gone: string[] = [];
+    for (const a of qs) {
+      if (p.str(a, "kind") !== "yesno") continue;
+      const m = (p.str(a, "showIf") ?? "").trim().match(/^(\w+)\s*==\s*"([^"]*)"$/);
+      const q = (p.str(a, "question") ?? "").replace(/[?.:\s]+$/, "").trim().toLowerCase();
+      if (!m || m[2].replace(/[?.:\s]+$/, "").trim().toLowerCase() !== q) continue;
+      const name = p.str(a, "name") ?? a;
+      for (const o of p.list(iv, "results")) if ((p.str(o, "formula") ?? "").trim() === name) p.set(o, { formula: lit(`${m[1]} == "${m[2]}"`) });
+      gone.push(a);
+    }
+    if (!gone.length) continue;
+    p.set(iv, { questions: `[${qs.filter((a) => !gone.includes(a)).join(", ")}]` });
+    fixed(iv, `yes/no questions the choice before them already answers: ${gone.join(", ")} (their boxes follow the choice)`);
+  }
+}
+
+const CONTACT = /\b(address|street|town|city|county|country|post ?code|zip|e-?mail|phone|telephone)\b/i;
+
+/** A step of 8+ boxes that ends in an address (name, company, then address lines, postcode, email) asks the address on its own card. */
+function splitContact(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    for (const step of groupSteps(qs, (a) => p.str(a, "group") ?? "")) {
+      if (!step.group || step.items.length < 8) continue;
+      const contact = step.items.filter((a) => CONTACT.test(`${p.str(a, "question") ?? ""} ${p.str(a, "quote") ?? ""}`));
+      if (contact.length < 3 || step.items.length - contact.length < 2) continue;
+      const who = step.group.match(/^who (?:is|are) (.+?)\??$/i)?.[1];
+      const heading = who ? `What is ${/^you$/i.test(who) ? "your" : `${who}’s`} address?` : "What is the address?";
+      for (const a of contact) p.set(a, { group: lit(heading) });
+      // asked right after the rest of the step, not where the first address box happened to be listed
+      const rest = qs.filter((a) => !contact.includes(a));
+      const after = rest.indexOf(step.items.filter((a) => !contact.includes(a)).at(-1)!);
+      qs.splice(0, qs.length, ...rest.slice(0, after + 1), ...contact, ...rest.slice(after + 1));
+      p.set(iv, { questions: `[${qs.join(", ")}]` });
+      fixed(step.items[0], `the address of "${step.group.slice(0, 40)}" asked on its own card (${contact.length} boxes)`);
+    }
+  }
+}
+
+/**
+ * A yes/no that is a label, not a question ("Deadline to send form"), ticks no box and only opens
+ * other questions (shown when it is true) is a click with nothing behind it: it goes, and what it
+ * opened is asked always.
+ */
+function labelGates(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const results = p.list(iv, "results");
+    for (const a of qs) {
+      if (p.str(a, "kind") !== "yesno" || /\?\s*$/.test(p.str(a, "question") ?? "")) continue;
+      const name = p.str(a, "name") ?? a;
+      const gate = new RegExp(`^\\s*${name}\\s*==\\s*true\\s*$`);
+      const opened = qs.filter((x) => gate.test(p.str(x, "showIf") ?? ""));
+      const reads = new RegExp(`\\b${name}\\b`);
+      const boxed = results.some((o) => reads.test(p.str(o, "formula") ?? "") || reads.test(p.str(o, "showIf") ?? ""));
+      const other = qs.some((x) => !opened.includes(x) && x !== a && reads.test(p.str(x, "showIf") ?? ""));
+      if (!opened.length || boxed || other) continue;
+      for (const x of opened) p.set(x, { showIf: "null" });
+      p.set(iv, { questions: `[${p.list(iv, "questions").filter((x) => x !== a).join(", ")}]` });
+      fixed(a, `a label, not a question, that only opened ${opened.join(", ")}: taken out, those are asked always`);
+    }
+  }
+}
+
+/**
+ * On a fillable form, a number no box takes and nothing reads ("Days since the order date": its line
+ * has no field, no other line, question or tool uses it) is a question with nowhere to go: it goes.
+ */
+function nowhereNumbers(p: Prog, fixed: (item: string, what: string) => void) {
+  for (const iv of [...p.types].filter(([, t]) => t === "Interview").map(([n]) => n)) {
+    const qs = p.list(iv, "questions");
+    const results = p.list(iv, "results");
+    const gone: string[] = [];
+    for (const a of qs) {
+      if (p.str(a, "kind") !== "number") continue;
+      const name = p.str(a, "name") ?? a;
+      const reads = new RegExp(`\\b${name}\\b`);
+      const own = results.filter((o) => (p.str(o, "formula") ?? "").trim() === name);
+      if (own.some((o) => p.str(o, "field"))) continue;
+      const used = [...p.latest.keys()].some((k) => k !== a && !own.includes(k) && reads.test(p.latest.get(k) ?? ""));
+      if (used) continue;
+      gone.push(a, ...own);
+    }
+    if (!gone.length) continue;
+    p.set(iv, { questions: `[${qs.filter((a) => !gone.includes(a)).join(", ")}]`, results: `[${results.filter((o) => !gone.includes(o)).join(", ")}]` });
+    fixed(iv, `numbers no box takes and nothing reads: ${gone.join(", ")} taken out`);
   }
 }

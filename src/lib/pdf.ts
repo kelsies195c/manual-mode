@@ -35,6 +35,8 @@ export interface DocData {
   chars: number;
   /** fillable form fields (AcroForm); absent in apps saved before forms were read */
   fields?: FormField[];
+  /** the title in the PDF's own metadata, when it has one */
+  title?: string;
 }
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -86,7 +88,11 @@ export async function ingestPdf(
   stripRunning(pages);
   // A fillable form's fields, so its app can hand back the filled PDF (none for most documents).
   const fields = await readFormFields(pdf, pages).catch(() => []);
-  const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0), fields };
+  const title = await pdf
+    .getMetadata()
+    .then((m) => String((m.info as { Title?: unknown } | undefined)?.Title ?? "").trim())
+    .catch(() => "");
+  const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0), fields, ...(title ? { title } : {}) };
   return { doc, pdf };
 }
 

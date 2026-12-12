@@ -99,6 +99,60 @@ async function waitApp() {
   await wait(1200);
 }
 
+/** Fill a date box (Day/Month/Year parts in the document's order) with "YYYY-MM-DD". */
+async function fillDate(scope, iso) {
+  const [y, m, d] = (iso ?? "").split("-");
+  for (const [k, v] of [["d", d], ["m", m], ["y", y]]) {
+    const el = scope.locator(`.mm-date__part--${k} input`).first();
+    if (await el.count()) await el.fill(v ?? "");
+  }
+}
+
+/**
+ * Answer the Interview's current card from a plan ([[regex, answer], ...] matched against the question,
+ * or for a step of several boxes against "<step question> <box label>"), then move on. A step of several
+ * boxes is filled box by box and sent with its Next button. Returns what was answered, for the log.
+ */
+async function answerCard(iv, plan, beforeSend = async () => {}) {
+  const card = iv.locator(".mm-interview__card").first();
+  const head = (await card.locator(".mm-interview__q").first().innerText()).replace(/\s+/g, " ").trim();
+  const pick = (t) => plan.find(([re]) => re.test(t))?.[1];
+  if (await card.evaluate((el) => el.classList.contains("mm-interview__card--step"))) {
+    const said = [];
+    const fields = card.locator(".mm-interview__field");
+    for (let k = 0; k < (await fields.count()); k++) {
+      const f = fields.nth(k);
+      const label = (await f.locator(".mm-interview__field-label").innerText()).replace(/\s+/g, " ").trim();
+      const a = pick(label) ?? pick(`${head} ${label}`);
+      said.push(`${label}=${a ?? "-"}`);
+      if (a == null) continue;
+      if (await f.locator(".mm-date").count()) await fillDate(f, a);
+      else if (await f.locator("input").count()) await f.locator("input").first().fill(a);
+      else if (await f.locator(".mm-interview__opt").count()) {
+        const yes = /^yes$/i.test(a) ? "Yes" : /^no$/i.test(a) ? "No" : null;
+        await (yes ? f.locator(".mm-interview__opt", { hasText: new RegExp(`^${yes}$`) }) : f.locator(".mm-interview__opt", { hasText: a })).first().click();
+      }
+    }
+    await beforeSend();
+    await card.locator("button[type=submit]").first().evaluate((b) => b.click());
+    return `${head} [${said.join("; ")}]`;
+  }
+  const a = pick(head);
+  const date = card.locator(".mm-date");
+  const input = card.locator(".mm-interview__num-in input").first();
+  const opts = card.locator(".mm-interview__opt");
+  if (await date.count()) {
+    if (a) await fillDate(card, a);
+    await beforeSend();
+    await card.locator("button[type=submit]").first().evaluate((b) => b.click());
+  } else if (await input.count()) {
+    await input.fill(a ?? "");
+    await input.press("Enter");
+  } else if ((await opts.count()) === 2 && /^(yes|no)$/i.test(await opts.first().innerText())) await opts.filter({ hasText: new RegExp(`^${a && /^yes$/i.test(a) ? "Yes" : "No"}$`) }).first().click();
+  else await (a ? opts.filter({ hasText: a }).first() : opts.first()).click();
+  return `${head} -> ${a ?? "(default)"}`;
+}
+
 async function tabs() {
   const sel = phone ? ".mm-tabs__tab" : ".mm-contents__item[role=tab]";
   return page.locator(sel);
@@ -362,17 +416,24 @@ try {
     // PLAN=<file.json>: [[regex, answer], ...] matched against each question's text, for interviews whose
     // order depends on the build. Unmatched: yes/no -> No, a choice -> its first option, others skipped.
     const plan = args.PLAN ? JSON.parse(fs.readFileSync(args.PLAN, "utf8")).map(([re, v]) => [new RegExp(re, "i"), v]) : null;
+    // STEPS=<n>: a screenshot of each of the first n steps, filled in before it is sent
+    const stepShots = Number(args.STEPS ?? 0);
     for (let i = 0; plan && i < 90 && !(await iv.locator(".mm-interview__answers").count()); i++) {
-      const q = await iv.locator(".mm-interview__q").first().innerText();
-      const a = plan.find(([re]) => re.test(q))?.[1];
-      const input = iv.locator(".mm-interview__num-in input").first();
-      const opts = iv.locator(".mm-interview__opt");
-      if (await input.count()) {
-        await input.fill(a ?? "");
-        await input.press("Enter");
-      } else if ((await opts.count()) === 2 && /^(yes|no)$/i.test(await opts.first().innerText())) await opts.filter({ hasText: new RegExp(`^${a && /^yes$/i.test(a) ? "Yes" : "No"}$`) }).first().click();
-      else await (a ? opts.filter({ hasText: a }).first() : opts.first()).click();
-      console.log(`Q${i + 1}: ${q.replace(/\s+/g, " ").slice(0, 80)} -> ${a ?? "(default)"}`);
+      // the step filled in, just before it is sent (a one-click choice is shot before it is clicked)
+      const snap = async () => {
+        if (i >= stepShots) return;
+        await iv.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.evaluate((y) => window.scrollBy(0, -y), phone ? 140 : 90);
+        await page.locator(".mm-stage").evaluate((el, y) => el.scrollBy(0, -y), phone ? 140 : 90).catch(() => {});
+        await page.locator(".mm-toast").evaluate((el) => (el.style.display = "none")).catch(() => {});
+        await wait(450);
+        await shot(`step${i + 1}-${tag}`);
+      };
+      const card = iv.locator(".mm-interview__card").first();
+      const sent = (await card.evaluate((el) => el.classList.contains("mm-interview__card--step"))) || (await card.locator(".mm-date").count());
+      if (!sent) await snap();
+      const q = await answerCard(iv, plan, sent ? snap : undefined);
+      console.log(`Step ${i + 1}: ${q}`);
       await wait(250);
     }
     for (const a of plan ? [] : answers) {
@@ -401,6 +462,7 @@ try {
     await filled.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await page.evaluate((y) => window.scrollBy(0, -y), phone ? 140 : 90);
     await page.locator(".mm-stage").evaluate((el, y) => el.scrollBy(0, -y), phone ? 140 : 90).catch(() => {});
+    await page.locator(".mm-toast").evaluate((el) => (el.style.display = "none")).catch(() => {});
     await wait(400);
     await shot(`done${args.SUFFIX ?? ""}`);
     if (phone) {
@@ -409,6 +471,13 @@ try {
       await shot(`done${args.SUFFIX ?? ""}-preview`);
     }
     console.log("left for you:", await page.locator(".mm-filled__left").innerText().catch(() => "(none)"));
+    // a time limit next to the form: its due date, from the date the Interview asked
+    if (await page.locator(".mm-deadline").count()) {
+      await page.locator(".mm-deadline").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await wait(400);
+      await shot(`deadline${args.SUFFIX ?? ""}`);
+      console.log("deadline:", (await page.locator(".mm-deadline").first().innerText()).replace(/\s+/g, " "));
+    }
     const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }), page.locator(".mm-filled__actions a[download]").first().click()]);
     const outPdf = args.PDF_OUT ?? path.join(SCRATCH, `filled-${tag}.pdf`);
     await dl.saveAs(outPdf);

@@ -305,7 +305,7 @@ const TurnTracker = defineComponent({
 const Ask = defineComponent({
   name: "Ask",
   description:
-    "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses; a \"tick only one\" list of grounds is one select) | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document.",
+    "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, each a whole choice as printed, e.g. its filing statuses; a \"tick only one\" list of grounds is one select; never pieces of one printed sentence like \"or\") | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document. group = the plain question of the step this box is asked in (\"Who are the two parties?\"): Asks with the same group are asked together on one card, and question is then the box's own short label (\"Provider's company name\"). example = a made-up example answer shown in the empty box (\"Acme Cloud Inc.\", \"12 months\").",
   props: z.object({
     name: z.string(),
     question: z.string(),
@@ -316,6 +316,8 @@ const Ask = defineComponent({
     unit: z.string().optional(),
     page: page.optional(),
     quote: quote.optional(),
+    group: z.string().optional(),
+    example: z.union([z.string(), z.number()]).optional(),
   }),
   component: () => null,
 });

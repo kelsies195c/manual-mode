@@ -350,7 +350,7 @@
 .mm-deadline__when--unset { color: var(--mm-ink-2); font-size: var(--mm-text-sm); }
 .mm-deadline__rule { color: var(--mm-ink-3); font-size: var(--mm-text-sm); line-height: var(--mm-leading-snug); }
 .mm-deadline__set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2) var(--mm-space-3); margin-top: var(--mm-space-1); }
-.mm-deadline__input { width: auto; min-width: 180px; }
+.mm-deadline__input { width: auto; }
 .mm-deadline__actions { display: flex; flex-wrap: wrap; gap: var(--mm-space-2); margin-top: var(--mm-space-1); }
 .mm-deadline__done[aria-pressed="true"] { color: var(--mm-success-ink); }
 

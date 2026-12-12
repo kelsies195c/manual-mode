@@ -94,8 +94,8 @@
       "description": "A form or worksheet whose lines depend on the person's situation (a tax form, an eligibility check, an application with worksheets): its questions one at a time, skipping those that don't apply, while the lines it fills (results) update beside them. doneText = one line shown at the end."
     },
     "Ask": {
-      "signature": "Ask(name: string, question: string, kind: \"yesno\" | \"number\" | \"select\" | \"text\" | \"date\", options?: string[], showIf?: string, help?: string, unit?: string, page?: number, quote?: string)",
-      "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses; a \"tick only one\" list of grounds is one select) | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+      "signature": "Ask(name: string, question: string, kind: \"yesno\" | \"number\" | \"select\" | \"text\" | \"date\", options?: string[], showIf?: string, help?: string, unit?: string, page?: number, quote?: string, group?: string, example?: string | number)",
+      "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, each a whole choice as printed, e.g. its filing statuses; a \"tick only one\" list of grounds is one select; never pieces of one printed sentence like \"or\") | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document. group = the plain question of the step this box is asked in (\"Who are the two parties?\"): Asks with the same group are asked together on one card, and question is then the box's own short label (\"Provider's company name\"). example = a made-up example answer shown in the empty box (\"Acme Cloud Inc.\", \"12 months\")."
     },
     "Outcome": {
       "signature": "Outcome(label: string, formula: string, page: number, quote: string, unit?: string, showIf?: string, field?: string)",
@@ -580,6 +580,15 @@
           },
           "quote": {
             "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "example": {
+            "type": [
+              "string",
+              "number"
+            ]
           }
         },
         "required": [
@@ -588,7 +597,7 @@
           "kind"
         ],
         "additionalProperties": false,
-        "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, e.g. its filing statuses; a \"tick only one\" list of grounds is one select) | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document."
+        "description": "One question of an Interview, in the form's order, asking a box's condition with the form's own words and counts. name = identifier the formulas read (Outcome formulas and showIf use this name, never the statement name like a1). kind: yesno | number | select (options = the form's own choices, each a whole choice as printed, e.g. its filing statuses; a \"tick only one\" list of grounds is one select; never pieces of one printed sentence like \"or\") | text (a detail the form asks for: a name, an address, a reference number) | date. showIf = optional condition over earlier answers (same syntax as Calculator formulas), e.g. jobs == \"Two\" or kids > 0; the question is skipped when false. A number left empty counts as 0. page/quote when the question is a line or rule of the document. group = the plain question of the step this box is asked in (\"Who are the two parties?\"): Asks with the same group are asked together on one card, and question is then the box's own short label (\"Provider's company name\"). example = a made-up example answer shown in the empty box (\"Acme Cloud Inc.\", \"12 months\")."
       },
       "Outcome": {
         "type": "object",

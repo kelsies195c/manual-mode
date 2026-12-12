@@ -349,7 +349,10 @@ export function applyGuards(sent: string[], ctx: GuardContext): { statements: st
         const spec = specFromStatements(k, latest, splitArgs);
         const run = spec && ctx.doc ? calcProblems(spec, ctx.doc.pages, Number(c.args[5])).faults : [];
         if (run.length) notes.push(`${k}: ${run.join("; ")}`);
-        return f.undef.length + f.ops.length + f.unread.length + unbacked.length + run.length > 0;
+        // a calculator that answers with words ("x the fees paid …"), not a number, is a lookup, not a calculation
+        const words = /[?:]\s*"/.test(strArg(c.args[2]) ?? "") || /^\s*"/.test(strArg(c.args[2]) ?? "");
+        if (words) notes.push(`${k}: answers with words, not a number`);
+        return f.undef.length + f.ops.length + f.unread.length + unbacked.length + run.length + (words ? 1 : 0) > 0;
       });
       if (!wrong.length) continue;
       setKids(tab, kids.filter((k) => !wrong.includes(k)));

@@ -10,6 +10,7 @@
 // Also names a list announced but the reply never wrote (a cut-off or runaway reply).
 // The route turns the gaps into ONE follow-up edit ("add the missing items to <list>").
 
+import { fragmentOptions } from "@/lib/steps";
 import type { DocPayload } from "@/lib/llm";
 import { formulaNumbers, printedOn } from "@/lib/expr";
 import { isCapLabel } from "./structure";
@@ -317,6 +318,8 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     const selects = asks.filter((q) => strArg(args(q)[2]) === "select").map((q) => (args(q)[3] ?? "").toLowerCase());
     for (const [key, labels] of groups) {
       if (labels.length < 2) continue;
+      // boxes printed inside one sentence ("[ ] x the fees … [ ] The greater of [ ] or [ ]"): not a choice to ask
+      if (fragmentOptions(labels).length) continue;
       const covered = selects.some((o) => labels.filter((l) => o.includes(l.toLowerCase().slice(0, 12))).length >= 2);
       if (!covered) gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: 1, detail: `a select Ask for the choice the form prints as boxes (${key}): options = the form's own words for each box, ${labels.map((l) => `"${l}"`).join(", ")}, page/quote = that line; it goes first if the form asks it first. Write ${iv.name} again with it in its questions` });
     }
@@ -330,16 +333,22 @@ export function coverageGaps(sent: string[], doc: DocPayload, plan: string[]): G
     if (details >= 3 && doc.fields?.length) {
       const named = new Set(outs.map((o) => strArg(args(o)[6]) ?? "").filter(Boolean));
       const coveredLabels = (doc.fields ?? []).filter((f) => named.has(f.key)).map((f) => f.label.toLowerCase());
+      const ticks = (doc.fields ?? []).filter((f) => /check|radio/i.test(f.type));
+      const stemOf = (w: string) => w.replace(/(?:ies|es|s)$/, "");
+      const wordsOf = (t: string) => new Set((t.toLowerCase().match(/[a-z]{4,}/g) ?? []).map(stemOf));
       const lacking = (doc.fields ?? [])
         .filter((f) => f.type === "text" && !named.has(f.key) && f.label.trim().length >= 3)
         .filter((f) => !/signature|social security|national insurance|tax id|passport|optional|if applicable|if known|office use|official use/i.test(f.label))
+        // the amount or words of a box to tick ("Maximum number of users: [ ]", an insurance minimum): an option, not a detail every deal has
+        .filter((f) => !ticks.some((t) => t.page === f.page && [...wordsOf(`${f.key} ${f.label}`)].filter((w) => wordsOf(t.label).has(w)).length >= 1 && Math.abs((doc.fields ?? []).indexOf(t) - (doc.fields ?? []).indexOf(f)) <= 3))
         // a box whose printed words a filled box already has, like a second "Total" (not "PROVIDER" beside "Provider Covered Claims")
         .filter((f) => !coveredLabels.includes(f.label.toLowerCase()) || (doc.fields ?? []).filter((g) => g.label.toLowerCase() === f.label.toLowerCase()).length > 1)
         // short printed labels first ("PROVIDER", "Postcode", "Full name"): the details; long ones are clauses
         .sort((a, b) => Math.min(a.label.length, a.key.length) - Math.min(b.label.length, b.key.length))
-        .slice(0, 16);
+        .slice(0, 14);
+      const grouped = asks.some((q) => (strArg(args(q)[9]) ?? "").trim());
       if (lacking.length)
-        gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: lacking.length, detail: `a question for each box of the form the person writes that no line fills yet: ${lacking.map((f) => `${f.key} (page ${f.page}, "${f.label}")`).join("; ")}: a text or date Ask in the form's order and an Outcome copying it, with field = that key, added to ${iv.name}` });
+        gaps.push({ owner: iv.name, kind: "plan", item: "Ask", have: 0, want: lacking.length, detail: `a question for each box of the form the person writes that no line fills yet: ${lacking.map((f) => `${f.key} (page ${f.page}, "${f.label}")`).join("; ")}: a text or date Ask in the form's order and an Outcome copying it, with field = that key, added to ${iv.name}${grouped ? `. Boxes printed together are one step: give them the same group, a plain question (an existing step's group when they are printed with its boxes, else a new one like "Who signs for <party>?"), question = the box's short label in plain words, example = a made-up answer` : ""}` });
     }
     if (unused.length)
       gaps.push({

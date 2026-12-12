@@ -30,6 +30,7 @@ import { adoptSections, completeStatements, extractProgram, splitStatements, sta
 import { MAX_TABS, shapeApp } from "../src/lib/structure";
 import { readFieldsForModel, readForm, readPages, type EvalPage } from "./eval-pdf.mts";
 import { placeLines, type FillLine } from "../src/lib/fill";
+import { groupSteps, plainProblem } from "../src/lib/steps";
 
 const parser = createParser((spec as unknown as { schema: LibraryJSONSchema }).schema, "ManualApp");
 const MIN_FOUND = 0.9;
@@ -102,7 +103,16 @@ const SAMPLES: Sample[] = [
       const rules = of(nodes, "Rule").map((r) => `${r.props.question} ${r.props.answer}`);
       return {
         "Interview over the Cover Page with 6+ text or date questions": asks.filter((a) => a.props.kind === "text" || a.props.kind === "date").length >= 6,
-        "fill-back: provider, customer, subscription period, fees, payment period and governing law land in their boxes": fillGate(nodes, form, CONTRACT_EXAMPLE, { PROVIDER: /Example Cloud/, CUSTOMER: /Example Customer/, "Subscription Period": /12 months/, "Cloud Service Fees": /12,000/, "Payment Period": /30 days/, "Governing Law": /Delaware/ }, [], 4),
+        // a guide, not the form's boxes one by one: 8-16 steps, 3+ of them grouping the boxes printed together
+        "8–16 steps, 3+ of them asking several boxes printed together": (() => {
+          const st = interviewSteps(nodes);
+          return st.length >= 8 && st.length <= 16 && st.filter((x) => x.items.length >= 2).length >= 3;
+        })(),
+        "every step asks in plain words (a question, not the printed label)": plainSteps(nodes),
+        "fill-back: both parties' names land in PROVIDER and CUSTOMER": fillGate(nodes, form, CONTRACT_EXAMPLE, { PROVIDER: /Example Cloud/, CUSTOMER: /Example Customer/ }, []),
+        "fill-back: subscription period, fees and payment period (2 of 3)": fillGate(nodes, form, CONTRACT_EXAMPLE, { "Subscription Period": /12 months/, "Cloud Service Fees": /12,000/, "Payment Period": /30 days/ }, [], 2),
+        "fill-back: governing law and the chosen courts": fillGate(nodes, form, CONTRACT_EXAMPLE, { "Governing Law": /^Delaware$/, "Chosen Courts": /Wilmington/ }, []),
+        "fill-back: both signers' names": fillGate(nodes, form, CONTRACT_EXAMPLE, { "Provider Signer Name": /^Jane Example$/, "Customer Signer Name": /^(Jane|John) Example$/ }, []),
         "what the contract says: 8+ rules on termination, the liability cap, data and renewal": rules.length >= 8 && [/terminat/i, /liabilit/i, /\bdata\b|customer content/i, /renew/i].every((re) => rules.some((r) => re.test(r))),
       };
     },
@@ -116,7 +126,13 @@ const SAMPLES: Sample[] = [
       const grounds = asks.filter((a) => a.props.kind === "select" && [/did not receive/i, /representations/i, /appealed/i, /paid in full/i].every((re) => ((a.props.options as string[]) ?? []).some((o) => re.test(o))));
       return {
         "the grounds A–D asked as ONE choice in the form's words": grounds.length === 1,
-        "the 21-day limit asked and cited": asks.some((a) => /21 days/i.test(`${a.props.question} ${a.props.quote} ${a.props.help}`) && /21 days/i.test(String(a.props.quote ?? ""))),
+        "the grounds asked as a plain question (not the form's lead-in)": grounds.length === 1 && !plainProblem(String(grounds[0].props.group || grounds[0].props.question || ""), [String(grounds[0].props.quote ?? "")]) && !/declare|tick/i.test(String(grounds[0].props.group || grounds[0].props.question)),
+        "every step asks in plain words (a question, not the printed label)": plainSteps(nodes),
+        "at most 14 steps": interviewSteps(nodes).length <= 14,
+        // a question citing the limit, or the cited 21-day Deadline counting from a date the Interview asks
+        "the 21-day limit asked and cited":
+          asks.some((a) => /21 days/i.test(`${a.props.question} ${a.props.quote} ${a.props.help}`) && /21 days/i.test(String(a.props.quote ?? ""))) ||
+          of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? "")) && asks.some((a) => a.props.name === d.props.from && a.props.kind === "date")),
         "the 21-day limit as a Deadline (days 21, cited)": of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? ""))),
         "fill-back: PCN over its four box groups, name, registration, address, postcode and ground A's box": fillGate(nodes, form, PARKING_EXAMPLE, { Text1: /^ABC$/, Text2: /^1234567$/, Text3: /^D$/, Text4: /^E$/, "Text Field 95": /EX12 ?ABC/, "Text Field 80": /Example Street/, Text5: /^EX1 ?2PL$/, "Check Box 33": /^true$/ }, ["Check Box 32", "Check Box 31", "Check Box 27"]),
       };
@@ -143,6 +159,22 @@ const SAMPLES: Sample[] = [
 ];
 
 const text = (n: unknown) => JSON.stringify(n);
+/** The steps of the first Interview, as the app shows them (questions sharing a group are one step). */
+const interviewSteps = (nodes: ElementNode[]) => {
+  const iv = of(nodes, "Interview")[0];
+  return iv ? groupSteps(kids(iv.props.questions), (a) => String(a.props.group ?? "")) : [];
+};
+/** Every step's question (its group's, else its own) is plain words to the person, not a label the form prints. */
+const plainSteps = (nodes: ElementNode[]) => {
+  const iv = of(nodes, "Interview")[0];
+  if (!iv) return false;
+  const outs = kids(iv.props.results);
+  const printed = (a: ElementNode) => [String(a.props.quote ?? ""), ...outs.filter((o) => [vn(a.props.name), a.statementId].includes(String(o.props.formula ?? "").trim())).map((o) => String(o.props.label ?? ""))];
+  const bad = interviewSteps(nodes).filter((st) => plainProblem(st.group || String(st.items[0].props.question ?? ""), st.items.flatMap(printed)));
+  if (bad.length) LAST_PLAIN = bad.map((st) => st.group || String(st.items[0].props.question ?? ""));
+  return !bad.length;
+};
+let LAST_PLAIN: string[] = [];
 /** Is the Ask shown for every combination of the yes/no and choice answers (an empty showIf always is)? */
 function shownAlways(ask: ElementNode, asks: ElementNode[], holds: ElementNode[] = [], fails: ElementNode[] = []): boolean {
   const cond = String(ask.props.showIf ?? "").trim();
@@ -185,22 +217,22 @@ const TEXT_EXAMPLES: [RegExp, string][] = [
   [/registration|number plate/i, "EX12 ABC"],
   [/penalty charge number|\bpcn\b/i, "ABC 1234567 D E"],
   [/case reference|receipt reference|reference number/i, "EX-2026-0001"],
-  [/signer'?s? title|job title|position/i, "Director"],
+  [/signer'?s? title|signatory title|job title|position|their title|title of/i, "Director"],
   [/\btitle\b/i, "Ms"],
   [/first name/i, "Jane"],
   [/last name|surname/i, "Example"],
-  [/sign(er|ed by)|print name|full name|respondent.?s name|your name/i, "Jane Example"],
-  [/company name/i, "Example Ltd"],
+  [/sign(er|ed by|atory|s for)|print name|full name|person signing|respondent.?s name|your name/i, "Jane Example"],
   [/notice address/i, "legal@example.com"],
   [/provider/i, "Example Cloud Ltd"],
   [/customer/i, "Example Customer Inc."],
+  [/company name/i, "Example Ltd"],
   [/second line/i, "Flat 2"],
   [/address|first line|street/i, "1 Example Street"],
   [/town|city/i, "Exampletown"],
   [/county/i, "Exampleshire"],
   [/country/i, "United Kingdom"],
-  [/governing law|law of|laws of/i, "the State of Delaware"],
-  [/courts?/i, "the state and federal courts in Delaware"],
+  [/governing law|law of|laws of|which (state|law)/i, "Delaware"],
+  [/courts?/i, "Wilmington, Delaware"],
   [/subscription period|length of|term of/i, "12 months"],
   [/payment period|pay (each|the|an)? ?invoice|days to pay/i, "30 days from Customer’s receipt of invoice"],
   [/invoice period|how (often|frequently)/i, "Annually"],
@@ -274,7 +306,7 @@ function fillGate(nodes: ElementNode[], form: Form | null, ex: Example, want: Re
   const placed = placeLines(r.lines, form.fields, form.pages, createMatcher(form.pages));
   const got = new Map<string, string>();
   for (const p of placed) if (p.field && p.value != null && p.value !== "") got.set(p.field.key, String(p.value));
-  LAST_FILL = [...got].map(([k, v]) => `${k}=${v}`);
+  LAST_FILL = [...new Set([...LAST_FILL, ...[...got].map(([k, v]) => `${k}=${v}`)])];
   const hits = Object.entries(want).filter(([k, re]) => re.test(got.get(k) ?? "")).length;
   return hits >= min && blank.every((k) => !got.has(k));
 }
@@ -510,6 +542,8 @@ console.log = (...a: unknown[]) => {
   const l = a.map(String).join(" ");
   const m = l.match(/follow-up (\d+) call/);
   if (m) calls += Number(m[1]);
+  // a counting Interview written again is one more model call
+  if (/one question per field; written again/.test(l)) calls++;
   if (/build call #\d+ done in /.test(l)) lastDone = l;
   log(...a);
 };

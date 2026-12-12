@@ -14,20 +14,13 @@ import { useDoc } from "@/lib/doc-context";
 import { leftForYou, placeLines, type FillLine } from "@/lib/fill";
 import type { FormField } from "@/lib/form-fields";
 import { fillForm, openPdf, renderPage } from "@/lib/pdf";
-import { devNote } from "@/lib/format";
+import { devNote, formatAmount } from "@/lib/format";
 import { keyOf, usePersisted } from "@/lib/persist";
 import { hasProfile, profileFills, useProfile, WANTS_WORD } from "@/lib/profile";
 import type { FilledState } from "@/lib/desk";
+import { docTitle } from "@/lib/locale";
 import { Icon } from "../Icon";
 import { ProfileDialog } from "../Profile";
-
-/** "Form W-4 2026: Employee’s Withholding Certificate" -> "Form W-4 2026" */
-function docName(title: string, file: string): string {
-  const head = title.split(/:|\s[–—]\s/)[0].trim();
-  if (head && head.length <= 40 && head.length < title.length) return head;
-  if (title && title.length <= 32) return title;
-  return file.replace(/\.pdf$/i, "") || "document";
-}
 
 export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }) {
   const { doc, fields, matcher, pdfBytes } = useDoc();
@@ -52,7 +45,7 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   const inPdf = placed.filter((p) => p.field);
   const values = inPdf.filter((p) => p.value != null && p.value !== "");
   // a line with no box to write in by hand (a yes/no that points at no box is a question, not a line)
-  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice));
+  const missed = placed.filter((p) => !p.field && p.line.value != null && p.line.value !== 0 && p.line.value !== false && p.line.value !== "" && !(p.line.value === true && !p.line.field && !p.line.choice) && !/^signature$/i.test(p.line.label.replace(/^[\d.\s]+/, "").trim()));
   const previewPage = values[0]?.field?.page ?? inPdf[0]?.field?.page ?? mine.fills[0]?.field.page ?? 1;
   const writes = [...values.map((p) => ({ ids: p.field!.ids, value: p.value as string | boolean })), ...mine.fills.map((m) => ({ ids: m.field.ids, value: m.value }))];
   const key = JSON.stringify(writes);
@@ -60,7 +53,8 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const name = doc ? docName(title, doc.name) : "";
+  // what the document calls itself ("TE13 witness statement", "Form W-4"), not the file name
+  const name = doc ? docTitle(doc.title, doc.pages[0]?.text, doc.name) : "";
 
   // For the desk: there is a filled PDF, whether it was downloaded, and what is left to do on it.
   const [rec, setRec] = usePersisted<FilledState>([keyOf("filled", title)], undefined, {});
@@ -187,10 +181,11 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
             {left.headline ? <p className="mm-filled__headline">{left.headline}</p> : null}
             <ul className="mm-filled__todo">
               {left.items.map((i) => (
-                <li key={i.where} className={i.optional ? "is-optional" : undefined}>
+                <li key={`${i.where}|${i.what}`} className={i.optional ? "is-optional" : undefined}>
                   <Icon name={i.sign ? "pen" : i.optional ? "info" : "right"} className="mm-icon--sm" />
                   <span>
-                    <strong>{i.where}:</strong> {i.what}
+                    {i.what}
+                    {i.page ? <span className="mm-filled__where">{i.where && !/^page \d+$/.test(i.where) ? `${i.where}, page ${i.page}` : `page ${i.page}`}</span> : null}
                   </span>
                 </li>
               ))}
@@ -198,10 +193,21 @@ export function FilledDoc({ title, lines }: { title: string; lines: FillLine[] }
           </div>
         ) : null}
         {missed.length ? (
-          <p className="mm-filled__missed">
-            <Icon name="warn" className="mm-icon--sm" />
-            No box found in the PDF for {missed.map((p) => p.line.label).join(", ")}: write {missed.length === 1 ? "it" : "them"} in by hand.
-          </p>
+          <div className="mm-filled__missed">
+            <Icon name="pen" className="mm-icon--sm" />
+            <div>
+              <p>{missed.length === 1 ? "One answer has no box of its own in this PDF. Write it in by hand:" : `${missed.length} answers have no box of their own in this PDF. Write them in by hand:`}</p>
+              <ul>
+                {missed.map((p) => (
+                  <li key={p.line.label}>
+                    <strong>{p.line.label.replace(/[\s:]+$/, "")}</strong>
+                    {typeof p.line.value === "string" || typeof p.line.value === "number" ? <> “{typeof p.line.value === "number" ? formatAmount(p.line.value, p.line.unit) : p.line.value}”</> : p.line.value === true ? " (tick it)" : null}
+                    {p.line.page ? <span className="mm-filled__where">next to its label on page {p.line.page}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         ) : null}
         <Preview
           bytes={out?.bytes ?? null}

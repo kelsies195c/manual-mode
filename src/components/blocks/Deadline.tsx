@@ -12,8 +12,10 @@ import { useEnter, useChrome } from "@/lib/app-chrome";
 import { useCite, useDoc } from "@/lib/doc-context";
 import { useAppStateValue } from "@/lib/app-state";
 import { answerDate, daysUntil, deadlineInfo, downloadIcs, fmtDate, icsFor, relDays, type DeadlineState } from "@/lib/deadline";
+import { dateInWords, docLocale } from "@/lib/locale";
 import { Icon } from "../Icon";
 import { Cite } from "./Cite";
+import { DateInput } from "./DateInput";
 
 /** "noticeDate" -> "notice date", "date_of_pcn" -> "date of pcn" */
 export const fromWords = (from: string) =>
@@ -39,8 +41,11 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
   const ruleText = text(rule);
   const left = info.due ? daysUntil(info.due) : null;
   const tone = own.done ? "is-done" : left == null ? "is-unset" : left < 0 ? "is-overdue" : left <= 7 ? "is-soon" : "";
+  const locale = docLocale(doc?.pages);
+  // the due date in words, the way the document's readers write dates ("Friday 11 December 2026")
+  const dueWords = info.due ? dateInWords(info.due, locale) || fmtDate(info.due) : "";
   const where = `${doc?.name ?? "the document"}${typeof page === "number" ? `, p. ${page}` : ""}`;
-  const counted = info.due && !info.dueSet && n != null ? `${n} ${n === 1 ? "day" : "days"} from ${info.startFrom === "answer" ? `the ${fromWords(fromName)} you entered` : fmtDate(info.start, { weekday: false })}` : info.dueSet ? "the date you set" : "";
+  const counted = info.due && !info.dueSet && n != null ? `${n} ${n === 1 ? "day" : "days"} from ${info.startFrom === "answer" ? `the ${fromWords(fromName)} you entered` : dateInWords(info.start ?? "", locale).replace(/^\w+,?\s/, "") || fmtDate(info.start, { weekday: false })}` : info.dueSet ? "the date you set" : "";
   const line = info.due ? `${label}: due ${fmtDate(info.due)}${counted ? ` (${counted})` : ""}. ${ruleText ? `Rule: ${ruleText}. ` : ""}Source: ${where}.` : `${label}: ${ruleText || "no date yet"}. Source: ${where}.`;
   const needInput = !info.due || editing;
   const setDate = (v: string) => {
@@ -67,7 +72,7 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
         </div>
         {info.due ? (
           <p className="mm-deadline__when">
-            <strong>{own.done ? "Done · was due" : "Due"} {fmtDate(info.due)}</strong>
+            <strong>{own.done ? "Done · was due" : "Due"} {dueWords}</strong>
             {counted ? <span className="mm-deadline__from">{counted}</span> : null}
             {!own.done && left != null ? <span className={`mm-tag ${left < 0 ? "mm-tag--danger" : left <= 7 ? "mm-tag--warning" : "mm-tag--outline"}`}>{left < 0 ? `Overdue, ${relDays(left)}` : relDays(left)}</span> : null}
           </p>
@@ -78,16 +83,10 @@ export function DeadlineView({ label, rule, days, from, page, quote, sid }: { la
         )}
         {ruleText ? <p className="mm-deadline__rule">{ruleText}</p> : null}
         {needInput && info.startFrom !== "answer" ? (
-          <label className="mm-deadline__set" htmlFor={`${id}-d`}>
-            <span className="mm-label">{n != null ? (info.start ? "Change the start date" : "Set the start date") : info.due ? "Change the due date" : "Set the due date"}</span>
-            <input
-              id={`${id}-d`}
-              className="mm-input mm-deadline__input"
-              type="date"
-              value={(n != null ? own.start : own.due) ?? ""}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
+          <div className="mm-deadline__set">
+            <span className="mm-label" id={`${id}-l`}>{n != null ? (info.start ? "Change the start date" : "Set the start date") : info.due ? "Change the due date" : "Set the due date"}</span>
+            <DateInput id={`${id}-d`} labelledBy={`${id}-l`} className="mm-deadline__input" value={(n != null ? own.start : own.due) ?? ""} onChange={(v) => setDate(v)} />
+          </div>
         ) : null}
         {info.due ? (
           <div className="mm-deadline__actions">

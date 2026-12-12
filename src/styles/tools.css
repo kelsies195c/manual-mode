@@ -212,6 +212,34 @@
 .mm-interview__num-in .mm-input { min-height: 52px; font-size: var(--mm-text-lg); }
 .mm-interview__text { flex: 1 1 280px; max-width: 460px; }
 .mm-interview__text--date { flex: 0 1 220px; }
+.mm-interview__printed { color: var(--mm-ink-3); font-size: var(--mm-text-xs); line-height: var(--mm-leading-snug); letter-spacing: 0.01em; }
+/* a step of several boxes the form prints together */
+.mm-interview__fields { display: grid; gap: var(--mm-space-4); }
+.mm-interview__field { display: grid; min-width: 0; gap: var(--mm-space-1); padding-top: var(--mm-space-3); border-top: 1px dashed var(--mm-rule); }
+.mm-interview__field:first-child { padding-top: 0; border-top: 0; }
+.mm-interview__field.is-unverified .mm-interview__field-label { color: var(--mm-ink-3); }
+.mm-interview__field-head { display: flex; align-items: center; justify-content: space-between; gap: var(--mm-space-3); }
+.mm-interview__field-label { color: var(--mm-ink); font-size: var(--mm-text-md); font-weight: var(--mm-weight-semibold); line-height: var(--mm-leading-snug); }
+.mm-interview__field .mm-interview__opts, .mm-interview__field .mm-input, .mm-interview__field .mm-affix, .mm-interview__field .mm-date { margin-top: var(--mm-space-1); }
+.mm-interview__field .mm-interview__text { width: 100%; max-width: 460px; min-height: 48px; }
+.mm-interview__field-num { width: 200px; }
+.mm-interview__opts--sm .mm-interview__opt { min-height: 44px; font-size: var(--mm-text-md); }
+.mm-interview__opts--two.mm-interview__opts--sm { max-width: 260px; }
+.mm-interview__card--step { grid-template-columns: 40px minmax(0, 1fr); padding-right: var(--mm-space-5); }
+.mm-interview__card--step .mm-interview__foot { margin-top: var(--mm-space-2); }
+.mm-interview__answers li.mm-interview__answers-step { min-height: 0; padding: var(--mm-space-3) 0 var(--mm-space-1); border-top: 0; color: var(--mm-ink); font-weight: var(--mm-weight-semibold); }
+/* a date as the document's readers write it: Day / Month / Year (UK) or Month / Day / Year (US) */
+.mm-date { display: grid; gap: var(--mm-space-1); }
+.mm-date__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mm-space-2); }
+.mm-date__part { display: grid; gap: 2px; }
+.mm-date__label { color: var(--mm-ink-3); font-size: var(--mm-text-xs); font-weight: var(--mm-weight-semibold); }
+.mm-date__in { width: 3.6em; min-height: 48px; padding-inline: 4px; text-align: center; font-family: var(--mm-font-mono); font-size: var(--mm-text-lg); }
+.mm-date__part--y .mm-date__in { width: 5em; }
+.mm-date__pick { position: relative; display: inline-flex; }
+.mm-date__pick .mm-btn { min-height: 48px; min-width: 48px; }
+.mm-date__native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.mm-date__words { min-height: 1.4em; color: var(--mm-ink-2); font-size: var(--mm-text-sm); font-weight: var(--mm-weight-semibold); }
+.mm-date__words.is-bad { color: var(--mm-danger); }
 .mm-interview__val--text { font-family: var(--mm-font-sans); font-size: var(--mm-text-md); font-weight: 600; overflow-wrap: anywhere; }
 .mm-interview__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--mm-space-3); min-height: var(--mm-tap); }
 .mm-interview__answers { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -243,14 +271,14 @@
 .mm-interview__line-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .mm-interview__line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(6em, 1fr) minmax(0, max-content);
   gap: 2px var(--mm-space-3);
   padding: var(--mm-space-2) 0;
   border-top: 1px dashed var(--mm-rule-2);
 }
 .mm-interview__line:first-child { border-top: 0; }
 .mm-interview__line-label { color: var(--mm-ink-2); font-size: var(--mm-text-sm); line-height: var(--mm-leading-snug); }
-.mm-interview__val { color: var(--mm-ink); font-family: var(--mm-font-mono); font-size: var(--mm-text-lg); font-weight: 600; text-align: right; }
+.mm-interview__val { min-width: 0; color: var(--mm-ink); font-family: var(--mm-font-mono); font-size: var(--mm-text-lg); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .mm-interview__val.is-empty { color: var(--mm-ink-4); }
 .mm-interview__line-src { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2); }
 .mm-interview__line.is-unverified .mm-interview__val { color: var(--mm-ink-3); }
@@ -333,8 +361,11 @@
 .mm-filled__todo li .mm-icon { margin-top: 3px; color: var(--mm-marker-ink); }
 .mm-filled__todo strong { color: var(--mm-ink); font-weight: var(--mm-weight-bold); }
 .mm-filled__todo li.is-optional { color: var(--mm-ink-3); }
-.mm-filled__missed { display: flex; gap: var(--mm-space-2); color: var(--mm-warning-ink); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
-.mm-filled__missed .mm-icon { flex: none; margin-top: 3px; }
+.mm-filled__missed { display: flex; gap: var(--mm-space-2); color: var(--mm-ink-2); font-size: var(--mm-text-sm); line-height: var(--mm-leading-text); }
+.mm-filled__missed .mm-icon { flex: none; margin-top: 3px; color: var(--mm-marker-ink); }
+.mm-filled__missed ul { display: grid; gap: 2px; margin: var(--mm-space-1) 0 0; padding: 0; list-style: none; }
+.mm-filled__missed strong { color: var(--mm-ink); }
+.mm-filled__where { margin-left: var(--mm-space-2); color: var(--mm-ink-3); font-size: var(--mm-text-xs); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .mm-filled, .mm-filled__sheet, .mm-filled__page { animation: none; transition: none; }
 }
@@ -441,6 +472,7 @@
   /* Phones: the lines ride above the question as a bar pinned under the tab strip; tap to open. */
   .mm-interview__lines {
     order: -1;
+    grid-template-columns: minmax(0, 1fr);
     position: sticky;
     top: calc(var(--mm-bar-h) + var(--mm-tap) + var(--mm-space-2) * 2 + 1px);
     z-index: 2;
@@ -489,7 +521,12 @@
     animation: mm-step-in var(--mm-dur-enter) var(--mm-ease-print) both;
   }
   .mm-interview__linesbar-last > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mm-interview__linesbar-last strong { flex: none; color: var(--mm-ink); font-family: var(--mm-font-mono); font-size: var(--mm-text-md); }
+  .mm-interview__linesbar-last strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mm-ink); font-family: var(--mm-font-mono); font-size: var(--mm-text-md); }
+  /* a step card on a phone: the step number is in the header ("Step 2 of 11"), the boxes get the width */
+  .mm-interview__card.mm-interview__card--step { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; padding-left: var(--mm-space-5); }
+  .mm-interview__card--step > .mm-interview__num { visibility: hidden; }
+  .mm-date__in { width: 3.2em; }
+  .mm-date__part--y .mm-date__in { width: 4.4em; }
   .mm-interview__linesbar-icon { flex: none; transform: rotate(90deg); transition: transform var(--mm-dur-hover); }
   .mm-interview__linesbar[aria-expanded="true"] .mm-interview__linesbar-icon { transform: rotate(-90deg); }
   .mm-interview__card { grid-template-columns: 34px minmax(0, 1fr); padding: var(--mm-space-5) var(--mm-space-4) var(--mm-space-4) var(--mm-space-3); }

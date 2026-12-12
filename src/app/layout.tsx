@@ -8,8 +8,8 @@ import "@/styles/tools.css";
 import "@/styles/desk.css";
 
 export const metadata: Metadata = {
-  title: "Manual Mode · stop reading manuals, use them",
-  description: "Drop in a manual, procedure or rulebook and get the interactive app it should have been, with every step citing its page.",
+  title: "Manual Mode · don’t read the paperwork, answer it",
+  description: "Drop in a tax form, a contract, a court form or a rulebook: plain questions, the real PDF filled in, and the rules with the page they come from.",
 };
 
 export const viewport: Viewport = {
