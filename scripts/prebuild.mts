@@ -117,6 +117,7 @@ const SAMPLES: Sample[] = [
       return {
         "the grounds A–D asked as ONE choice in the form's words": grounds.length === 1,
         "the 21-day limit asked and cited": asks.some((a) => /21 days/i.test(`${a.props.question} ${a.props.quote} ${a.props.help}`) && /21 days/i.test(String(a.props.quote ?? ""))),
+        "the 21-day limit as a Deadline (days 21, cited)": of(nodes, "Deadline").some((d) => d.props.days === 21 && /21 days/i.test(String(d.props.quote ?? ""))),
         "fill-back: PCN over its four box groups, name, registration, address, postcode and ground A's box": fillGate(nodes, form, PARKING_EXAMPLE, { Text1: /^ABC$/, Text2: /^1234567$/, Text3: /^D$/, Text4: /^E$/, "Text Field 95": /EX12 ?ABC/, "Text Field 80": /Example Street/, Text5: /^EX1 ?2PL$/, "Check Box 33": /^true$/ }, ["Check Box 32", "Check Box 31", "Check Box 27"]),
       };
     },
@@ -654,7 +655,9 @@ async function main() {
     attempts.push(...mine);
     // replayed: the program as the current route sends it comes before the saved one
     const done = mine.filter((a) => a.check).sort((x, y) => Number(!!y.log?.endsWith("(replayed)")) - Number(!!x.log?.endsWith("(replayed)")));
-    const pick = done.find((a) => a.check?.qualifies) ?? [...done].sort((x, y) => rank(y.check as Check) - rank(x.check as Check))[0];
+    // PICK_<sample>=<try>: keep that qualifying try instead of the first (e.g. PICK_contract=3)
+    const want = Number(process.env[`PICK_${s.id}`] ?? 0);
+    const pick = done.find((a) => a.check?.qualifies && (!want || a.try === want)) ?? done.find((a) => a.check?.qualifies) ?? [...done].sort((x, y) => rank(y.check as Check) - rank(x.check as Check))[0];
     if (!pick?.check) {
       console.log(`[prebuild] ${s.id}: no usable run, public/prebuilt/${s.id}.json left as it was`);
       continue;

@@ -288,6 +288,8 @@ try {
     } else if (SAMPLE === "contract" || SAMPLE === "parking") {
       const iv = page.locator(".mm-interview").first();
       if (await iv.count()) await show(iv, `ready-${tag}-hero`, 70);
+      const due = page.locator(".mm-deadline").first();
+      if (await due.count()) await show(due, `ready-${tag}-deadline`);
       // the contract's "what does it say about …?" lookup
       await openTab(/rules|contract says|terms/i);
       const search = page.locator(".mm-rules input, input[type=search]").first();

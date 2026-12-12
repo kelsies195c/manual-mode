@@ -1,0 +1,132 @@
+{
+ "date": "2026-12-12T01:22:04.795Z",
+ "model": "qwen3-next-80b-instruct",
+ "calls": 4,
+ "attempts": [
+  {
+   "sample": "contract",
+   "try": 1,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 1734,
+   "buildMs": 6364,
+   "builtAt": "2026-12-12T01:21:51.856Z",
+   "program": "root = ManualApp(\"Cloud Service Agreement Helper\", \"From Common Paper CSA v1.0\", \"form\", [fill])\nfill = Section(\"Fill it in\", [form])",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [],
+    "unresolved": [
+     "form"
+    ],
+    "skipped": [
+     "fill (Section \"Fill it in\")"
+    ],
+    "tabs": 0,
+    "tabTitles": [],
+    "quotes": {
+     "total": 0,
+     "found": 0,
+     "exact": 0,
+     "close": 0,
+     "notFound": []
+    },
+    "story": {
+     "Interview over the Cover Page with 6+ text or date questions": false,
+     "fill-back: provider, customer, subscription period, fees, payment period and governing law land in their boxes": false,
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal": false
+    },
+    "firstPart": "",
+    "filled": [],
+    "badCalculators": [],
+    "answers": [],
+    "missing": [
+     "renders cleanly (undefined form; skipped fill (Section \"Fill it in\"))",
+     "90% of quotes found (0 of 0)",
+     "the first tab opens on the Interview (opens on nothing)",
+     "Interview over the Cover Page with 6+ text or date questions",
+     "fill-back: provider, customer, subscription period, fees, payment period and governing law land in their boxes",
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal"
+    ]
+   },
+   "routeLog": "build call #1 done in 6360 ms (first token 2 ms): 3 statements, follow-up 1 call for 2 gap(s): +0 statement(s) in 2907 ms (runaway), dropped 3 never-written or misplaced name(s) from lists: rules, caps, insurance in root"
+  },
+  {
+   "sample": "contract",
+   "try": 2,
+   "ok": true,
+   "error": null,
+   "firstPartMs": 1028,
+   "buildMs": 6506,
+   "builtAt": "2026-12-12T01:21:58.223Z",
+   "program": "root = ManualApp(\"Cloud Service Agreement Helper\", \"From Common Paper CSA v1.0\", \"form\", [fill, rules, caps, insurance])\nfill = Section(\"Fill it in\", [form])\nrules = Section(\"Rules\", [rule1, rule2, rule3, rule4, rule5, rule6, rule7, rule8, rule9, rule10, rule11, rule12, rule13, rule14])\ncaps = Section(\"Liability Caps\", [cap1, cap2, cap3, cap4])\ninsurance = Section(\"Insurance\", [ins1, ins2, ins3, ins4, ins5, ins6, ins7, ins8])",
+   "check": {
+    "qualifies": false,
+    "renders": false,
+    "errors": [],
+    "unresolved": [
+     "form",
+     "rule1",
+     "rule2",
+     "rule3",
+     "rule4",
+     "rule5",
+     "rule6",
+     "rule7",
+     "rule8",
+     "rule9",
+     "rule10",
+     "rule11",
+     "rule12",
+     "rule13",
+     "rule14",
+     "cap1",
+     "cap2",
+     "cap3",
+     "cap4",
+     "ins1",
+     "ins2",
+     "ins3",
+     "ins4",
+     "ins5",
+     "ins6",
+     "ins7",
+     "ins8"
+    ],
+    "skipped": [
+     "fill (Section \"Fill it in\")",
+     "rules (Section \"Rules\")",
+     "caps (Section \"Liability Caps\")",
+     "insurance (Section \"Insurance\")"
+    ],
+    "tabs": 0,
+    "tabTitles": [],
+    "quotes": {
+     "total": 0,
+     "found": 0,
+     "exact": 0,
+     "close": 0,
+     "notFound": []
+    },
+    "story": {
+     "Interview over the Cover Page with 6+ text or date questions": false,
+     "fill-back: provider, customer, subscription period, fees, payment period and governing law land in their boxes": false,
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal": false
+    },
+    "firstPart": "",
+    "filled": [],
+    "badCalculators": [],
+    "answers": [],
+    "missing": [
+     "renders cleanly (undefined form; undefined rule1; undefined rule2; undefined rule3)",
+     "90% of quotes found (0 of 0)",
+     "the first tab opens on the Interview (opens on nothing)",
+     "Interview over the Cover Page with 6+ text or date questions",
+     "fill-back: provider, customer, subscription period, fees, payment period and governing law land in their boxes",
+     "what the contract says: 8+ rules on termination, the liability cap, data and renewal"
+    ]
+   },
+   "routeLog": "build call #3 done in 6478 ms (first token 1 ms): 3 statements, follow-up 1 call for 2 gap(s): +3 statement(s) in 3760 ms (runaway)"
+  }
+ ]
+}
