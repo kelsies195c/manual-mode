@@ -51,8 +51,7 @@ Fill-backs, checked in headless Chrome and in Thorium 138. Each run: answer with
 
 Live calls:
 - 4 contract `--replay-live` follow-ups.
-- 8 live builds in the app: W-4 ×4, TE13 ×3 and one more W-4. Each build is one call plus one follow-up, which makes 16 calls.
-- 2 calls for the last W-4 build and its follow-up.
+- 9 build calls in the app: 4 W-4 builds, two of them retried once by the route, and 3 TE13 builds. Each build call had one follow-up, which makes 18 calls.
 
 Total: 22.
 
