@@ -2,6 +2,8 @@
 
 **Don’t read the paperwork. Answer it.**
 
+**Demo video (1 min):** https://youtu.be/h50NNhXipNo
+
 Every document you drop in lands on your desk as an app you come back to. Your details, entered once, fill the next form; the deadlines a document sets go to your calendar and to **Next up**; and saved apps (a W-4, a contract, a court form, poker night) reopen instantly, with your answers, and with no model call.
 
 The four samples: **IRS Form W-4**, a **Common Paper cloud contract**, the UK court form **TE13** for a parking fine, and **Robert’s Rules of Poker**. In each app, **Ask → the right screen**: type a question, or tap one of the app’s own ("Can I still challenge this?", "Does it renew automatically?", "Who shows first?"), and the app opens the screen that answers it (the tab, the rule, the interview step with the answering choice marked, the Deadline) with its page chip, not a chat bubble. When nothing in the app answers, it says so and offers a chatbot answer for comparison.
