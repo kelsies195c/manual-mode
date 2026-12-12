@@ -65,3 +65,18 @@ export async function listApps(): Promise<SavedSummary[]> {
 }
 
 export const newId = () => `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+/** Every saved app in full (the desk reads their programs, states and pages). */
+export async function listFull(): Promise<SavedApp[]> {
+  const all = await tx<SavedApp[]>("readonly", (s) => s.getAll());
+  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Change a saved app's state from outside the app (a tick on the desk), keeping the rest. */
+export async function patchState(id: string, patch: Record<string, unknown>): Promise<SavedApp | null> {
+  const app = await loadApp(id);
+  if (!app) return null;
+  const next = { ...app, state: { ...app.state, ...patch }, updatedAt: Date.now() };
+  await saveApp(next);
+  return next;
+}

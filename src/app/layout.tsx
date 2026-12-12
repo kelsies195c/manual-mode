@@ -5,6 +5,7 @@ import "../../design/tokens.css";
 import "../../design/components.css";
 import "@/styles/app.css";
 import "@/styles/tools.css";
+import "@/styles/desk.css";
 
 export const metadata: Metadata = {
   title: "Manual Mode · stop reading manuals, use them",
