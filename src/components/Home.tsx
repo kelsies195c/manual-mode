@@ -44,7 +44,7 @@ function quota(st: ServerStatus | null): { out: boolean; text: string } | null {
   const left = st?.left;
   if (!st?.live || !left) return null;
   if (!left.day) return { out: true, text: `Today’s ${left.dayCap} live builds on this demo are used up; they start again at midnight UTC, in ${minutes(left.dayResetsAt - Date.now())}. The ready-made apps below still open and work.` };
-  if (!left.you) return { out: true, text: `You’ve built ${left.youCap} apps this hour, the most this demo allows. More in ${minutes((left.youResetsAt ?? Date.now()) - Date.now())}; the ready-made apps below still open and work.` };
+  if (!left.you) return { out: true, text: `You’ve built ${left.youCap} app${left.youCap === 1 ? "" : "s"} this hour, the most this demo allows. More in ${minutes((left.youResetsAt ?? Date.now()) - Date.now())}; the ready-made apps below still open and work.` };
   const size = st.limits ? ` PDFs up to ${st.limits.maxPdfMb} MB and ${st.limits.maxPages} pages.` : "";
   return { out: false, text: `Live building is on: ${left.day} of ${left.dayCap} builds left today, ${left.you} of ${left.youCap} for you this hour.${size}` };
 }
@@ -116,7 +116,6 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
     const maxMb = status?.limits?.maxPdfMb ?? MAX_BYTES / 1024 / 1024;
     if (f.size > maxMb * 1024 * 1024) return setError({ title: "That PDF is too big", text: `It’s over ${maxMb} MB. Try the chapter you need, or a smaller export.` });
     if (live === false) return setError({ title: "Building a new app needs a model key", text: "This server has no model key, so a new PDF can’t be built here. Open a ready-made sample app below, or add a key (see the README)." });
-    if (left?.out) return setError({ title: "Live building has a limit on this demo", text: left.text });
     const bytes = await f.arrayBuffer();
     const maxPages = status?.limits?.maxPages;
     if (maxPages) {
@@ -129,6 +128,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
         .catch(() => 0);
       if (pages > maxPages) return setError({ title: "That PDF is too long for this demo", text: `It has ${pages} pages; live building here takes up to ${maxPages}. Try the chapter you need, or open a ready-made app below.` });
     }
+    if (left?.out) return setError({ title: "Live building has a limit on this demo", text: left.text });
     onOpen({ kind: "new", name: f.name, bytes, request: focus.trim() || undefined });
   };
 
