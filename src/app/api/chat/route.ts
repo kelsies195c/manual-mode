@@ -3,12 +3,14 @@
 import { CHAT_SYSTEM, FULL_DOC_CHARS } from "@/lib/prompt";
 import { getClient, hasKey, model, NO_KEY, nextCall, readDoc } from "@/lib/llm";
 import { modelText } from "../doc-text";
+import { bodyTooBig, clientIp, docTooBig, limitResponse, serverLimits } from "@/lib/limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   let body: { doc?: unknown; question?: unknown };
+  if (bodyTooBig(req)) return Response.json({ error: "That document is too big to send." }, { status: 413 });
   try {
     body = await req.json();
   } catch {
@@ -18,6 +20,13 @@ export async function POST(req: Request) {
   const question = typeof body.question === "string" ? body.question.trim().slice(0, 500) : "";
   if (!doc || !question) return Response.json({ error: "Need a document and a question" }, { status: 400 });
   if (!hasKey()) return Response.json({ error: NO_KEY }, { status: 503 });
+  const { limiter, cfg } = serverLimits();
+  if (cfg.enabled) {
+    const big = docTooBig(doc, cfg);
+    if (big) return Response.json({ error: big, limit: { kind: "size" } }, { status: 413 });
+    const v = limiter.take("call", clientIp(req));
+    if (!v.ok) return limitResponse("call", v);
+  }
   const { text } = modelText(doc, FULL_DOC_CHARS);
   const n = nextCall();
   const t0 = Date.now();

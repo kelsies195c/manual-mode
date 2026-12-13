@@ -620,6 +620,8 @@
 .mm-rail__live { justify-self: start; font-size: var(--mm-text-sm); }
 .mm-drop__nokey { display: flex; align-items: flex-start; gap: var(--mm-space-2); max-width: 440px; color: var(--mm-ink-2); font-size: var(--mm-text-sm); line-height: var(--mm-leading-snug); }
 .mm-drop__nokey .mm-icon { flex: none; margin-top: 2px; color: var(--mm-ink-3); }
+.mm-drop__quota.is-out { color: var(--mm-warning-ink); }
+.mm-drop__quota.is-out .mm-icon { color: var(--mm-warning); }
 .mm-bar__titled { display: flex; align-items: center; gap: var(--mm-space-3); min-width: 0; }
 .mm-bar__titled strong { flex: 0 1 auto; min-width: 0; }
 .mm-builtby { flex: 0 1 auto; overflow: hidden; min-width: 0; padding-left: var(--mm-space-3); border-left: 1px solid var(--mm-rule-2); color: var(--mm-ink-3); font-size: var(--mm-text-xs); text-overflow: ellipsis; white-space: nowrap; }
