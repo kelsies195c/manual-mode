@@ -7,7 +7,7 @@
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildApp, friendlyWhy, RetryableError, type BuildPhase } from "@/lib/build-client";
+import { buildApp, friendlyWhy, LimitError, RetryableError, type BuildPhase } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { AppStateContext, createAppStateStore } from "@/lib/app-state";
@@ -35,7 +35,7 @@ export type WorkSource =
   /** a sample app Manual Mode built earlier: opens with no model call */
   | { kind: "prebuilt"; name: string; bytes: ArrayBuffer; prebuilt: Prebuilt };
 
-type ErrorKind = "notext" | "open" | "build" | "stopped";
+type ErrorKind = "notext" | "open" | "build" | "stopped" | "limit";
 type Phase =
   | { kind: "reading"; done: number; total: number }
   | { kind: "building"; edit: boolean; retry?: string }
@@ -260,7 +260,8 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
     } catch (err) {
       if (ctrl.signal.aborted) return null;
       const message = err instanceof TypeError ? "Couldn’t reach the server." : err instanceof RetryableError ? friendlyWhy(err.message) : (err as Error).message;
-      setPhase({ kind: "error", message: /^[a-z]/.test(message) ? `The app didn’t come out right: ${message}.` : message, edit, why: "build" });
+      if (err instanceof LimitError) setPhase({ kind: "error", message, edit, why: "limit" });
+      else setPhase({ kind: "error", message: /^[a-z]/.test(message) ? `The app didn’t come out right: ${message}.` : message, edit, why: "build" });
       if (edit && opts.base) setProgram(opts.base);
       return null;
     }
@@ -883,7 +884,7 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
                   <nav className="mm-tabs mm-tabs--inline" ref={setTabsEl} aria-label="Sections" />
                 </>
               ) : null}
-              {phase.kind === "error" && !phase.edit ? <ErrorNote phase={phase} onRetry={retry} onHome={onHome} canRetry={!!doc && phase.why !== "notext"} /> : null}
+              {phase.kind === "error" && !phase.edit ? <ErrorNote phase={phase} onRetry={retry} onHome={onHome} canRetry={!!doc && phase.why !== "notext" && phase.why !== "limit"} /> : null}
               {phase.kind === "ready" && dropped && view === "app" ? (
                 <div className="mm-app-note mm-stage__note" role="status">
                   <h2 className="mm-h3">
@@ -1050,7 +1051,7 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, ta
     );
   } else if (phase.kind === "error") {
     cls = " is-error";
-    head = phase.why === "stopped" ? "Stopped" : phase.why === "notext" ? "No text to read" : phase.why === "open" ? "Couldn’t open the PDF" : "The app couldn’t be built";
+    head = phase.why === "stopped" ? "Stopped" : phase.why === "notext" ? "No text to read" : phase.why === "open" ? "Couldn’t open the PDF" : phase.why === "limit" ? "Live building is paused for you" : "The app couldn’t be built";
     rest = <span className="mm-hide-sm"> {docName}</span>;
   } else {
     cls = " is-done";
@@ -1070,7 +1071,15 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, ta
 
 function ErrorNote({ phase, onRetry, onHome, canRetry }: { phase: Extract<Phase, { kind: "error" }>; onRetry: () => void; onHome: () => void; canRetry: boolean }) {
   const title =
-    phase.why === "notext" ? "This PDF has no text to read" : phase.why === "open" ? "Couldn’t open that PDF" : phase.why === "stopped" ? "You stopped the build" : "The app couldn’t be built";
+    phase.why === "notext"
+      ? "This PDF has no text to read"
+      : phase.why === "open"
+        ? "Couldn’t open that PDF"
+        : phase.why === "stopped"
+          ? "You stopped the build"
+          : phase.why === "limit"
+            ? "Live building has a limit on this demo"
+            : "The app couldn’t be built";
   return (
     <div className={`mm-app-note${phase.why === "stopped" ? "" : " is-error"} mm-stage__note`} role="alert">
       <h2 className="mm-h3">
@@ -1085,7 +1094,7 @@ function ErrorNote({ phase, onRetry, onHome, canRetry }: { phase: Extract<Phase,
           </button>
         ) : null}
         <button type="button" className={`mm-btn ${canRetry ? "mm-btn--quiet" : "mm-btn--primary"}`} onClick={onHome}>
-          Choose another PDF
+          {phase.why === "limit" ? "Open a ready-made app" : "Choose another PDF"}
         </button>
       </div>
     </div>

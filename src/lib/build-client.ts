@@ -13,6 +13,25 @@ export class RetryableError extends Error {
   partial?: { program: string; dropped: number; warnings: string[] };
 }
 
+/** The public demo's limits refused the request (too many builds, or a document too big). */
+export class LimitError extends Error {
+  constructor(
+    message: string,
+    public scope: "ip" | "day" | "size",
+  ) {
+    super(message);
+  }
+}
+
+/** The error a refused or failed request carries: a LimitError for 413/429, else its message. */
+async function requestError(res: Response): Promise<Error> {
+  const j = (await res.json().catch(() => null)) as { error?: string; limit?: { scope?: "ip" | "day"; kind?: string } } | null;
+  const message = j?.error ?? "Something went wrong.";
+  if (res.status === 429) return new LimitError(message, j?.limit?.scope === "day" ? "day" : "ip");
+  if (res.status === 413) return new LimitError(message, "size");
+  return new Error(message);
+}
+
 /** What went wrong, in words for the reader (never the program's own names). */
 export function friendlyWhy(why: string): string {
   if (/too long/i.test(why)) return "The model took too long to answer.";
@@ -108,7 +127,7 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
           body: JSON.stringify({ doc: docPayload(o.doc), current: base || undefined, request: o.request || undefined, retry, test: testMode() }),
           signal: o.signal,
         });
-    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Something went wrong.");
+    if (!res.ok || !res.body) throw await requestError(res);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let raw = "";
@@ -186,7 +205,7 @@ export async function askChat(doc: DocData, question: string, onText: (t: string
     body: JSON.stringify({ doc: docPayload(doc), question }),
     signal,
   });
-  if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "Something went wrong.");
+  if (!res.ok || !res.body) throw await requestError(res);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let text = "";

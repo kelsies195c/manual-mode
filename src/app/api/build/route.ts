@@ -13,6 +13,7 @@ import type { ChatCompletionChunk } from "openai/resources/chat/completions";
 import { changedStatements, completeStatements, extractProgram, splitStatements, statementNames, STREAM_ERROR } from "@/lib/program-text";
 import { buildSystemPrompt, FULL_DOC_CHARS } from "@/lib/prompt";
 import { fieldsText, getClient, hasKey, model, NO_KEY, nextCall, readDoc, type DocPayload } from "@/lib/llm";
+import { bodyTooBig, clientIp, docTooBig, limitResponse, serverLimits } from "@/lib/limits";
 import { modelText } from "../doc-text";
 import { coverageGaps, docLines, followUpRequest } from "./coverage";
 import { QuoteFixer } from "./quotes";
@@ -43,6 +44,7 @@ interface ModelRun {
 
 export async function POST(req: Request) {
   let body: { doc?: unknown; current?: unknown; request?: unknown; retry?: unknown; test?: unknown };
+  if (bodyTooBig(req)) return Response.json({ error: "That document is too big to send. Try the chapter you need." }, { status: 413 });
   try {
     body = await req.json();
   } catch {
@@ -62,6 +64,19 @@ export async function POST(req: Request) {
   }
 
   if (!hasKey()) return Response.json({ error: NO_KEY }, { status: 503 });
+
+  // The public demo's limits: document size, then builds per visitor and per day.
+  const { limiter, cfg } = serverLimits();
+  if (cfg.enabled) {
+    const big = docTooBig(doc, cfg);
+    if (big) return Response.json({ error: big, limit: { kind: "size" } }, { status: 413 });
+    const kind = current ? "call" : "build";
+    const v = limiter.take(kind, clientIp(req), { retry: Boolean(retry) });
+    if (!v.ok) {
+      console.log(`[manual-mode] ${kind} refused: ${v.scope} limit`);
+      return limitResponse(kind, v);
+    }
+  }
 
   // A retry of a new app reads a shorter context: long documents get a tighter excerpt.
   const { text, excerpt } = modelText(doc, retry && !current ? Math.floor(FULL_DOC_CHARS / 2) : FULL_DOC_CHARS);

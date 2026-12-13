@@ -8,8 +8,8 @@ import { deleteApp, listFull, loadApp, patchState, type SavedApp } from "@/lib/s
 import { loadDeskTicks, nextUp, saveDeskTick, summarize, type DeskItem } from "@/lib/desk";
 import { fmtDate } from "@/lib/deadline";
 import { plainTitle } from "@/lib/format";
-import { renderCover } from "@/lib/pdf";
-import { fetchLive, fetchPrebuilt } from "@/lib/prebuilt";
+import { openPdf, renderCover } from "@/lib/pdf";
+import { fetchPrebuilt, fetchStatus, type ServerStatus } from "@/lib/prebuilt";
 import { PHONE, useMedia } from "@/lib/use-media";
 import { Icon } from "./Icon";
 import type { OpenAt, WorkSource } from "./Workspace";
@@ -34,6 +34,21 @@ const NO_KEY_NOTE = "Live building needs a model key — see the README. The sam
 const sampleBytes = new Map<string, Promise<ArrayBuffer | null>>();
 const coverCache = new Map<string, { url: string | null; pages: number }>();
 
+const minutes = (ms: number) => {
+  const m = Math.max(1, Math.round(ms / 60_000));
+  return m < 60 ? `${m} minute${m === 1 ? "" : "s"}` : `${Math.round(m / 60)} hour${Math.round(m / 60) === 1 ? "" : "s"}`;
+};
+
+/** What is left of the public demo's live builds, in words; null when this server has no limits. */
+function quota(st: ServerStatus | null): { out: boolean; text: string } | null {
+  const left = st?.left;
+  if (!st?.live || !left) return null;
+  if (!left.day) return { out: true, text: `Today’s ${left.dayCap} live builds on this demo are used up; they start again at midnight UTC, in ${minutes(left.dayResetsAt - Date.now())}. The ready-made apps below still open and work.` };
+  if (!left.you) return { out: true, text: `You’ve built ${left.youCap} app${left.youCap === 1 ? "" : "s"} this hour, the most this demo allows. More in ${minutes((left.youResetsAt ?? Date.now()) - Date.now())}; the ready-made apps below still open and work.` };
+  const size = st.limits ? ` PDFs up to ${st.limits.maxPdfMb} MB and ${st.limits.maxPages} pages.` : "";
+  return { out: false, text: `Live building is on: ${left.day} of ${left.dayCap} builds left today, ${left.you} of ${left.youCap} for you this hour.${size}` };
+}
+
 const fetchSample = (file: string) => {
   if (!sampleBytes.has(file))
     sampleBytes.set(
@@ -56,8 +71,11 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
   const [focus, setFocus] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  // Does the server have a model key? null until known: live-only actions wait for the answer.
-  const [live, setLive] = useState<boolean | null>(null);
+  // Does the server have a model key, and what is left of the demo's limits? null until known:
+  // live-only actions wait for the answer.
+  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const live = status ? status.live : null;
+  const left = quota(status);
   const input = useRef<HTMLInputElement>(null);
   const phone = useMedia(PHONE);
 
@@ -82,7 +100,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
         })();
       })
       .catch(() => alive && setSamples([]));
-    void fetchLive().then((l) => alive && setLive(l));
+    void fetchStatus().then((st) => alive && setStatus(st));
     listFull()
       .then((a) => alive && setApps(a.map((x) => ({ ...x, title: plainTitle(x.title) }))))
       .catch(() => alive && setApps([]));
@@ -95,9 +113,23 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
     setError(null);
     if (!f) return;
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError({ title: "That isn’t a PDF", text: "Manual Mode reads PDF files with selectable text. Choose a .pdf file." });
-    if (f.size > MAX_BYTES) return setError({ title: "That PDF is too big", text: "It’s over 40 MB. Try the chapter you need, or a smaller export." });
+    const maxMb = status?.limits?.maxPdfMb ?? MAX_BYTES / 1024 / 1024;
+    if (f.size > maxMb * 1024 * 1024) return setError({ title: "That PDF is too big", text: `It’s over ${maxMb} MB. Try the chapter you need, or a smaller export.` });
     if (live === false) return setError({ title: "Building a new app needs a model key", text: "This server has no model key, so a new PDF can’t be built here. Open a ready-made sample app below, or add a key (see the README)." });
-    onOpen({ kind: "new", name: f.name, bytes: await f.arrayBuffer(), request: focus.trim() || undefined });
+    const bytes = await f.arrayBuffer();
+    const maxPages = status?.limits?.maxPages;
+    if (maxPages) {
+      const pages = await openPdf(bytes)
+        .then((p) => {
+          const n = p.numPages;
+          void p.destroy();
+          return n;
+        })
+        .catch(() => 0);
+      if (pages > maxPages) return setError({ title: "That PDF is too long for this demo", text: `It has ${pages} pages; live building here takes up to ${maxPages}. Try the chapter you need, or open a ready-made app below.` });
+    }
+    if (left?.out) return setError({ title: "Live building has a limit on this demo", text: left.text });
+    onOpen({ kind: "new", name: f.name, bytes, request: focus.trim() || undefined });
   };
 
   const openSample = async (s: Sample) => {
@@ -122,7 +154,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
     if (mine) return onOpen({ kind: "saved", app: mine });
     onOpen({ kind: "prebuilt", name: s.file, bytes: bytes.slice(0), prebuilt });
   };
-  const canBuild = live === true;
+  const canBuild = live === true && !left?.out;
   const primary = (s: Sample) => (s.prebuilt ? openPrebuilt(s) : openSample(s));
 
   const openSaved = async (id: string, at?: OpenAt) => {
@@ -300,6 +332,11 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
                   <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Add a document"}</h2>
                   {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a text PDF. It stays in your browser.</p>}
                   {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
+                  {left && !error ? (
+                    <p className={`mm-drop__nokey mm-drop__quota${left.out ? " is-out" : ""}`} role="status">
+                      {left.text}
+                    </p>
+                  ) : null}
                 </div>
                 <button type="button" className="mm-btn mm-btn--ink" onClick={() => input.current?.click()}>
                   <Icon name="upload" />
@@ -379,6 +416,12 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
               <p className="mm-drop__nokey">
                 <Icon name="info" className="mm-icon--sm" />
                 {NO_KEY_NOTE}
+              </p>
+            ) : null}
+            {left && !error && !drag ? (
+              <p className={`mm-drop__nokey mm-drop__quota${left.out ? " is-out" : ""}`} role="status">
+                <Icon name="info" className="mm-icon--sm" />
+                {left.text}
               </p>
             ) : null}
             <div className="mm-drop__actions">

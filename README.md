@@ -1,6 +1,14 @@
+**Try it: https://main.d3cz7mk5luw3ev.amplifyapp.com**
+
 # Manual Mode
 
 **Don’t read the paperwork. Answer it.**
+
+**What to click first:**
+
+1. On the home screen, pick **IRS Form W-4** and click **Open the ready-made app**. It opens at once; answer the questions and download the real W-4 filled in with your answers.
+2. In any app, tap one of the questions under **Ask** (or type your own): the app opens the screen that answers it. Click its page chip to see the quote highlighted in the PDF.
+3. Back on the home screen, drop in a text PDF of your own (up to 15 MB and 60 pages) and watch its app being built live. The home screen shows how many live builds are left: 3 per visitor per hour, 60 a day for the whole demo.
 
 **Demo video (1 min):** https://youtu.be/h50NNhXipNo
 
@@ -83,6 +91,8 @@ Sample documents live in `samples/` (sources in `samples/src/`); the home screen
 
 Without a key, the server says so (`/api/status`): the home screen hides "Build it live" and the build, edit and chatbot routes answer "Live building needs a model key".
 
+With a key and `next start` (production), the public demo's limits apply (`src/lib/limits.ts`): new apps per visitor per hour and per day for the whole server, other model calls (Change it, the chatbot) counted apart, the PDF's size and page count. The home screen shows what is left ("57 of 60 builds left today, 2 of 3 for you this hour"); a refused build says which limit it hit and when it starts again, and offers the ready-made apps, which never count. The browser's one automatic retry after a reply it couldn't use is free. Counts are kept in the server's memory, so a restart resets them. `scripts/check-limits.sh` tests the limiter, `scripts/check-bundle.sh` checks that the key is nowhere in the built app, and `scripts/live-shots.mjs` runs a live build to the limit in headless Chrome (screenshots in `docs/shots/live/`).
+
 ### Host a demo
 
 Manual Mode is a plain Next.js app; any Node 22 host runs it:
@@ -99,6 +109,13 @@ Environment variables (all optional):
 | `OPENUI_LLM_API_KEY` | The model key. Without it the demo is **ready-made only**: the sample apps open and work, and so do Your details, the desk, Next up, filled PDFs, Add to calendar, Copy and Print. Build it live, Change it and the chatbot show the calm "needs a model key" note, and dropping a new PDF says so. |
 | `OPENUI_LLM_API_BASE` | An OpenAI-compatible endpoint (default: OpenAI). |
 | `OPENUI_LLM_MODEL` | The model name (default `gpt-4o-mini`). |
+| `MM_BUILDS_PER_IP_HOUR` | New apps one visitor (IP address) may build in any hour (default 3). |
+| `MM_BUILDS_PER_DAY` | New apps the whole server builds per UTC day (default 60). |
+| `MM_CALLS_PER_IP_HOUR` | Other model calls (Change it, the chatbot) per visitor per hour (default 10). |
+| `MM_CALLS_PER_DAY` | Other model calls per UTC day (default 200). |
+| `MM_MAX_PDF_MB` | The biggest PDF the page accepts for live building (default 15). |
+| `MM_MAX_PAGES` | The most pages a document may have for live building (default 60). |
+| `MM_LIMITS` | `on` or `off`. Default: on in production (`next start`), off in development, so local evals aren't limited. |
 
 The key stays on the server (`/api/status` only says whether there is one). Everything a visitor does is kept in their own browser: saved apps in IndexedDB, Your details and desk ticks in localStorage. Nothing they type or upload is stored on the server.
 
