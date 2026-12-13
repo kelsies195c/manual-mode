@@ -31,7 +31,7 @@
 |---|---|---|
 | `scripts/check-limits.sh` | per visitor, global cap, sliding-hour and UTC-day reset, free retry, calls apart, env config, IP headers, size guards, memory bound; no server or model | 39/39 ok |
 | `npm run build` + `scripts/check-bundle.sh` | the build ran with the key in its env. The key's value is in none of the 794 files under `.next`. The server env names are in no browser file. A planted copy of the key is caught. | pass |
-| `scripts/live-shots.mjs` | headless, muted Chrome against `next start` with `MM_BUILDS_PER_IP_HOUR=1`. One real live build (TE13, built in 37 s, 63 of 63 quotes found). A 100-page PDF is refused with nothing sent. Home shows used up. A real 429 with `Retry-After`. The build screen shows the limit note, at 1440 and 390. | 11/11 ok |
+| `scripts/live-shots.mjs` | headless, muted Chrome against `next start` with `MM_BUILDS_PER_IP_HOUR=1`. One real live build (TE13, built in 37 s, 63 of 63 quotes found). A 100-page PDF is refused with nothing sent. Home shows used up. A real 429 with `Retry-After`. The build screen shows the limit note, at 1440 and 390. | 9/9 ok |
 | `tsc --noEmit`, `check-ask.sh`, `check-live.sh`, `smoke-search.sh` | no regressions | pass |
 
 Screenshots are in `docs/shots/live/`:
