@@ -68,8 +68,8 @@ async function run(W, H) {
     await page.waitForTimeout(2500);
     await shot("live-building");
     const t0 = Date.now();
-    await page.waitForSelector(".mm-status.is-done, .mm-app-note.is-error", { timeout: 300_000 });
-    const done = await page.locator(".mm-status.is-done").count();
+    await page.waitForSelector(".mm-work--app, .mm-app-note.is-error", { timeout: 300_000 });
+    const done = await page.locator(".mm-work--app").count();
     expect(`the live build finished (${Math.round((Date.now() - t0) / 1000)} s after the first part)`, done === 1);
     await page.waitForTimeout(1500);
     await shot("live-built");
