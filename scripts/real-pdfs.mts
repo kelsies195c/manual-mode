@@ -237,6 +237,8 @@ interface Row {
   missingQuotes: string[];
   fill: Awaited<ReturnType<typeof fillBack>> | null;
   failures: string[];
+  /** tabs that show nothing: every part in them is a bare item (a Rule, an Ask) with no tool around it */
+  emptyTabs?: string[];
   program: string;
 }
 
@@ -249,6 +251,7 @@ function failuresOf(r: Row): string[] {
   if (r.status !== "ok") f.push(r.status);
   if (r.firstScreenS == null || r.firstScreenS > FIRST_SCREEN_S) f.push(`first screen over ${FIRST_SCREEN_S} s`);
   if (r.quotePct != null && r.quotePct < MIN_QUOTE_PCT) f.push(`quotes under ${MIN_QUOTE_PCT}%`);
+  if (r.emptyTabs?.length) f.push(`a tab shows nothing: ${r.emptyTabs.join(", ")}`);
   if (r.fill?.fillable && !r.fill.interview) f.push("fillable form without an interview");
   else if (r.fill?.fillable && r.fill.readBack < 2) f.push("answers don't reach the PDF");
   return f;
@@ -265,6 +268,13 @@ async function score(d: DocEntry, file: string, pages: EvalPage[], program: stri
     ...(base as Row),
     docKind: typeof r.root?.props.docKind === "string" ? (r.root.props.docKind as string) : null,
     tabs: shaped.tabs.map((t) => t.title),
+    emptyTabs: shaped.tabs
+      .filter((t) => {
+        const n = t.node as ElementNode;
+        const parts = n.typeName === "Section" ? kids(n.props.children) : [n];
+        return parts.length > 0 && parts.every((k) => !INTERACTIVE.has(k.typeName) && !CONTENT.has(k.typeName));
+      })
+      .map((t) => t.title),
     tools,
     quotesFound: q.found,
     quotesTotal: q.total,
