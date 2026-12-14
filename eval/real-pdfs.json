@@ -1,0 +1,205 @@
+{
+  "note": "Real PDFs a judge might drop. Files with a 'file' are in eval/pdfs/ (license-clear); the rest are downloaded by scripts/real-pdfs.sh into eval/pdfs-cache/ (git-ignored) and checked against sha256.",
+  "docs": [
+    {
+      "id": "i9",
+      "title": "USCIS Form I-9 (edition 08/01/23)",
+      "kind": "federal form",
+      "file": "uscis-i9.pdf",
+      "url": "https://www.nyc.gov/assets/ocme/downloads/pdf/forms/employment-eligibility-verification-form-i-9.pdf",
+      "license": "Public domain: U.S. government work (17 U.S.C. § 105). The USCIS form as published, from a copy hosted by NYC OCME (uscis.gov refuses scripted downloads).",
+      "sha256": "4d787bc51a92893d480a7b9ae74ce0671df22c8ebf8ddb7db43e2a437142ab3a",
+      "bytes": 488957
+    },
+    {
+      "id": "schedule-c",
+      "title": "IRS 1040 Schedule C (2026)",
+      "kind": "tax form",
+      "file": "irs-1040-schedule-c-2026.pdf",
+      "url": "https://www.irs.gov/pub/irs-pdf/f1040sc.pdf",
+      "license": "Public domain: U.S. government work (17 U.S.C. § 105).",
+      "sha256": "cc44e7d1150e54d991835814c1191f60a32617730ca9e50e6f532b51293a86b4",
+      "bytes": 119172
+    },
+    {
+      "id": "w9",
+      "title": "IRS Form W-9 (Rev. March 2024)",
+      "kind": "tax form",
+      "file": "irs-w9.pdf",
+      "url": "https://www.irs.gov/pub/irs-pdf/fw9.pdf",
+      "license": "Public domain: U.S. government work (17 U.S.C. § 105).",
+      "sha256": "2d420cbb4123dcf1fb82595b2359cfbb5d81f00b9df9d359fcc7af361d093f53",
+      "bytes": 140815
+    },
+    {
+      "id": "1040-es",
+      "title": "IRS 1040-ES estimated tax package (2026)",
+      "kind": "tax form",
+      "file": "irs-1040-es-2026.pdf",
+      "url": "https://www.irs.gov/pub/irs-pdf/f1040es.pdf",
+      "license": "Public domain: U.S. government work (17 U.S.C. § 105).",
+      "sha256": "396ffad25baa737b33a67d27624f7444be3ac4e7245d287aebe5f89864f90b54",
+      "bytes": 331490
+    },
+    {
+      "id": "8822",
+      "title": "IRS Form 8822, change of address",
+      "kind": "federal form",
+      "file": "irs-8822.pdf",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8822.pdf",
+      "license": "Public domain: U.S. government work (17 U.S.C. § 105).",
+      "sha256": "200ec0db82a1f8ea0c37f5ffdad562926dfe26c1d537ff701755989ce4197be6",
+      "bytes": 80702
+    },
+    {
+      "id": "hud-lease",
+      "title": "HUD-90105a Model Lease for Subsidized Programs",
+      "kind": "rental lease",
+      "file": "hud-90105a-model-lease.pdf",
+      "url": "https://www.nj.gov/dca/hmfa/assetmgt/propertymgrs/docs/forms_manuals/propmgr_model_lease_sub_progs.pdf",
+      "license": "Public domain: U.S. government work (HUD form, 17 U.S.C. § 105), from a copy hosted by NJ HMFA (hud.gov refuses scripted downloads).",
+      "sha256": "bcd192df149a01e9c6006f2ba7fe6c1d974166cc90ab737ebc43d7491e14ddc5",
+      "bytes": 345748
+    },
+    {
+      "id": "flood-policy",
+      "title": "FEMA NFIP Dwelling Form, Standard Flood Insurance Policy (Oct 2021)",
+      "kind": "insurance policy",
+      "file": "fema-sfip-dwelling-form.pdf",
+      "url": "https://biotech.law.lsu.edu/blog/fema_F-122-Dwelling-SFIP_2021.pdf",
+      "license": "Public domain: U.S. government work (FEMA F-122, 17 U.S.C. § 105), from a copy hosted by LSU Law (fema.gov refuses scripted downloads).",
+      "sha256": "4e91d6417cba13c18d4402083a0c02811da8264be6fcb8557c6afa4f8b6e2e74",
+      "bytes": 393573
+    },
+    {
+      "id": "w4-2027",
+      "title": "IRS Form W-4 (2027), early draft",
+      "kind": "tax form",
+      "file": "irs-w4-2027-draft.pdf",
+      "url": "https://www.irs.gov/pub/irs-dft/fw4--dft.pdf",
+      "license": "Public domain: U.S. government work (17 U.S.C. § 105). An IRS draft, marked not for filing.",
+      "sha256": "682984199cc0759a226b854ee86db9fd1242b02ab7f8969089f0feb6b8f7a4a2",
+      "bytes": 230393
+    },
+    {
+      "id": "starter-checklist",
+      "title": "HMRC Starter checklist (12/25)",
+      "kind": "UK tax form",
+      "file": "hmrc-starter-checklist.pdf",
+      "url": "https://assets.publishing.service.gov.uk/media/69959214bfdab2546272bf04/Starter_checklist.pdf",
+      "license": "Open Government Licence v3.0, © Crown copyright (HMRC).",
+      "sha256": "ac0502789d3ede2ac819913e6196101f063e17ebedf664921b737d6bcb1ef038",
+      "bytes": 333995
+    },
+    {
+      "id": "n244",
+      "title": "HMCTS N244 Application notice (06.22)",
+      "kind": "UK court form",
+      "file": "hmcts-n244-application-notice.pdf",
+      "url": "https://assets.publishing.service.gov.uk/media/65eb1c6b5b652445f6f21b01/N244_0622_save.pdf",
+      "license": "Open Government Licence v3.0, © Crown copyright (HM Courts & Tribunals Service).",
+      "sha256": "c8ed6ea58fedceb5ac33572a9f7caa27ff50253c71448e231a4d0a13bd3b37d7",
+      "bytes": 101703
+    },
+    {
+      "id": "dmv-reg156",
+      "title": "California DMV REG 156, replacement plates, stickers, documents",
+      "kind": "DMV form",
+      "file": null,
+      "url": "https://qr.dmv.ca.gov/portal/uploads/2024/12/REG-156-R11-2024-ASB-WWW.pdf",
+      "license": "State of California work; not redistributed here.",
+      "sha256": "626bef6bb5d6e43a04784a4901a5de1d4b36646b35a6fd6d6931d5215463a491",
+      "bytes": 407494
+    },
+    {
+      "id": "dishwasher",
+      "title": "Electrolux EDSH4944BS dishwasher Use & Care Manual (28 pages)",
+      "kind": "appliance manual",
+      "file": null,
+      "url": "https://static.pcrichard.com/docs/EDSH4944BS_Owners-Manual_01.pdf",
+      "license": "© Electrolux; not redistributed here.",
+      "sha256": "656e8ec80a50124a20988de237bfe5224144d739b735d27de2ff02b7411a2e7c",
+      "bytes": 7554193
+    },
+    {
+      "id": "dishwasher-bsh",
+      "title": "Bosch/BSH dishwasher Use and Care Manual (EN/ES/FR, 72 pages)",
+      "kind": "appliance manual",
+      "file": null,
+      "url": "https://media3.bsh-group.com/Documents/9000677500_A.pdf",
+      "license": "© BSH Home Appliances; not redistributed here.",
+      "sha256": "a9988933333a95af8bd7ebf3be9b32962d044c704cfb506006dcd0cb79049bf1",
+      "bytes": 8107166
+    },
+    {
+      "id": "dishwasher-midea",
+      "title": "Midea MDT24P3 dishwasher User Manual (160 pages, 23 MB)",
+      "kind": "appliance manual",
+      "file": null,
+      "url": "https://www.midea.com/content/dam/midea-aem/us/dishwashers/built-in-dishwashers/mdt24p3cst/manual/MDT24P3CST-User-Guide.pdf",
+      "license": "© Midea; not redistributed here.",
+      "sha256": "da4a4c2c4ec337bfc51f17c8d711a07f5ed110c8cfea8be417bb3442443fb38a",
+      "bytes": 23879465
+    },
+    {
+      "id": "sewing-machine-scan",
+      "title": "Sears Kenmore 1803 sewing machine instructions (1970s scan, no text layer)",
+      "kind": "appliance manual (scanned)",
+      "file": null,
+      "url": "https://archive.org/download/sears-kenmore-instructions-model-1803-zig-zag-sewing-machine/Sears%20Kenmore%20Instructions%20Model%201803%20Zig%20Zag%20Sewing%20Machine.pdf",
+      "license": "Internet Archive scan, no licence stated; not redistributed here.",
+      "sha256": "890534060d21ac496fc68fb142772d56b7796f24a2861dfbfe90155809a28e69",
+      "bytes": 4390739
+    },
+    {
+      "id": "catan",
+      "title": "CATAN base game rules",
+      "kind": "board-game rulebook",
+      "file": null,
+      "url": "https://www.catan.com/sites/default/files/2021-08/soccg_base_rules_0422406_lorez_0.pdf",
+      "license": "© CATAN GmbH; not redistributed here.",
+      "sha256": "9939b4bcd76998576d6f4b2820e48f5a3bd51d7421a96a4807c2c29dd6b7ab0e",
+      "bytes": 2836621
+    },
+    {
+      "id": "hoa-rules",
+      "title": "Westbrook HOA Rules and Regulations (amended 4/2026)",
+      "kind": "HOA rulebook",
+      "file": null,
+      "url": "https://irp.cdn-website.com/3f59a5c5/files/uploaded/2026_04_Amended+Rules+and+Regs+from+2026_02-Formatting_Update.pdf",
+      "license": "An association's own document; not redistributed here.",
+      "sha256": "a4b94df78a9fec3a38be31ed7f5cd7e60eb2292614b8f29d247ebace08993085",
+      "bytes": 581736
+    },
+    {
+      "id": "gym-membership",
+      "title": "City of Brampton recreation membership agreement (01/2026)",
+      "kind": "gym contract",
+      "file": null,
+      "url": "https://www.brampton.ca/EN/residents/Recreation/Customer-Care/Documents/Community-Services-Recreation-Membership-Agreement-01302026.pdf",
+      "license": "City of Brampton; not redistributed here.",
+      "sha256": "4c5dd07d86b53b2490a8c28a44903e95dd2ad31bbf5ab02f630846be599a6d6a",
+      "bytes": 184297
+    },
+    {
+      "id": "field-trip-form",
+      "title": "Field trip permission form (Virginia Tech Governor's School 2024)",
+      "kind": "school permission form",
+      "file": null,
+      "url": "https://alce.vt.edu/content/dam/alce_vt_edu/2024-gov-school/3-2024-Field-Trip-Permission.pdf",
+      "license": "Virginia Tech; not redistributed here.",
+      "sha256": "ba5bb4b4ffd8bbe49df69bcad527f0811d4d4235b8a87d1f0c70dafd16dab643",
+      "bytes": 156857
+    },
+    {
+      "id": "dcps-field-trip",
+      "title": "DC Public Schools field trip permission form (J.15)",
+      "kind": "school permission form",
+      "file": null,
+      "url": "https://dcps.dc.gov/sites/default/files/dc/sites/dcps/publication/attachments/J.15%20DCPS%20Field%20Trip%20Permission%20Form.pdf",
+      "license": "District of Columbia Public Schools; not redistributed here.",
+      "sha256": "0071e0bc24ad8897ea479738e3347e0f2805c6c67c9a2289e6940e5ffa9e292a",
+      "bytes": 1067465
+    }
+  ]
+}
