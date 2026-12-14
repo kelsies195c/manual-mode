@@ -58,11 +58,11 @@ export function PagesColumn({
                 aria-current={isLit ? "true" : undefined}
                 disabled={!p}
                 onClick={() => onOpen(n)}
-                aria-label={`Page ${n}${isLit ? ", being cited now" : cites ? `, cited ${cites} time${cites === 1 ? "" : "s"}` : ""}${p?.scanned ? ", scanned page, text not readable" : ""}`}
+                aria-label={`Page ${n}${isLit ? ", being cited now" : cites ? `, cited ${cites} time${cites === 1 ? "" : "s"}` : ""}${p?.scanned ? ", scanned page, text not readable" : p?.ocr ? ", scanned page, text read from the image" : ""}`}
               >
                 <span className="mm-page__img">
                   {p?.thumb ? <img src={p.thumb} alt="" /> : null}
-                  {p?.scanned ? <span className="mm-page__scan">No text</span> : null}
+                  {p?.scanned ? <span className="mm-page__scan">No text</span> : p?.ocr ? <span className="mm-page__scan mm-page__scan--ocr">Scan, read</span> : null}
                   {isLit && band ? <span key={band.key} className="mm-page__band" style={{ ["--mm-band-top" as string]: `${band.top}%`, ["--mm-band-h" as string]: `${band.h}%` }} /> : null}
                 </span>
                 <span className="mm-page__no">
