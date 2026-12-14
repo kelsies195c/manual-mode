@@ -209,6 +209,13 @@ try {
       }
       if ((shots === 0 && marks.planned) || (shots === 1 && marks.firstScreen) || (shots === 2 && Date.now() - t0 > (marks.firstScreen ?? 0) * 1000 + 6000)) {
         console.log(`  ${((Date.now() - t0) / 1000).toFixed(1)} s: ${s.stages.join("  ")}`);
+        // the build follows the part being written; for the shot, back to the top (the stages and the first tab)
+        if (shots === 1)
+          await page.evaluate(() => {
+            const st = document.querySelector(".mm-stage");
+            if (st) st.scrollTop = 0;
+            window.scrollTo(0, 0);
+          });
         await shot(`live-${["planned", "first", "writing"][shots]}`);
         shots++;
       }
