@@ -12,6 +12,7 @@
 //       scripts/real-pdfs.sh --direct ...   (the same route handler in this process, as scripts/eval.sh
 //                                             does: no server needed; the model key from .env)
 //       scripts/real-pdfs.sh --from eval/results/real-pdfs-<tag>.json --md   (re-score, no model call)
+//       ... --from <json> --repair   (re-score after this branch's statement repairs, no model call)
 // Writes eval/results/real-pdfs-<tag>.json; --md rewrites the table in docs/REAL-PDFS.md.
 
 import crypto from "node:crypto";
@@ -26,6 +27,8 @@ import { placeLines } from "../src/lib/fill";
 import { shapeApp } from "../src/lib/structure";
 import { readFieldsForModel, readForm, readPages, type EvalPage } from "./eval-pdf.mts";
 import { POST } from "../src/app/api/build/route";
+import { QuoteFixer } from "../src/app/api/build/quotes";
+import { LooseItems } from "../src/app/api/build/tidy";
 import { withOcr } from "./ocr-node.mts";
 import { pagesToBuild } from "../src/lib/language";
 import { firstScreen } from "../src/lib/first-screen";
@@ -409,7 +412,16 @@ if (FROM) {
     const d = manifest.docs.find((x) => x.id === old.id)!;
     const file = await ensure(d);
     const pg = await readPages(file);
-    rows.push(await score(d, file, old.ocrPages ? (await withOcr(file, pg)).pages : pg, old.program, old));
+    const pages = old.ocrPages ? (await withOcr(file, pg)).pages : pg;
+    // --repair: the saved program passed again through this branch's statement repairs (box quotes,
+    // tabs holding loose items), as the route would send it now; no model call
+    let program = old.program;
+    if (args.includes("--repair") && program) {
+      const fixer = new QuoteFixer({ name: d.id, pages: pages.map((p) => ({ n: p.n, text: p.text })) });
+      const loose = new LooseItems();
+      program = splitStatements(program).flatMap((st) => loose.take(fixer.fix(st))).join("\n");
+    }
+    rows.push(await score(d, file, pages, program, old));
   }
 } else {
   if (DIRECT) {
