@@ -18,7 +18,7 @@
 | `scripts/real-pdfs.sh` (after, against `next start`) | 20 of 20 build, 19 complete; see REAL-PDFS.md |
 | `scripts/real-pdfs.sh --from …before.json --repair` (no model) | the old programs through the new repairs: quotes 88% → 98%, no empty tab |
 | `scripts/check-ocr.sh` | 5/5 ok: 99% and 100% of words read back, 43 of 43 sentences found as quotes |
-| `scripts/check-versions.sh` | 8/8 ok |
+| `scripts/check-versions.sh` | 9/9 ok |
 | `scripts/v2-shots.mjs` at 1440 and 390 (headless, muted) | same PDF, new version, scanned form, desk calendar: 8/8 ok each; live TE13 build: stages at 0.0 s, plan at 1.8 s, first usable screen 4.6 s at 1440 and 390 |
 | `check-limits.sh`, `check-live.sh`, `check-answers.sh`, `check-ask.sh`, `smoke-search.sh`, `prebuild.sh --replay --dry`, `tsc` | pass, no regressions (replays match `main`) |
 | `npm run build` + `scripts/check-bundle.sh` | the key's value is in none of the 802 files under `.next` |
