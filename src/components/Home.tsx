@@ -114,7 +114,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
   const openFile = async (f: File | undefined) => {
     setError(null);
     if (!f) return;
-    if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError({ title: "That isn’t a PDF", text: "Manual Mode reads PDF files with selectable text. Choose a .pdf file." });
+    if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError({ title: "That isn’t a PDF", text: "Manual Mode reads PDF files (text or scanned). Choose a .pdf file." });
     const maxMb = status?.limits?.maxPdfMb ?? MAX_BYTES / 1024 / 1024;
     if (f.size > maxMb * 1024 * 1024) return setError({ title: "That PDF is too big", text: `It’s over ${maxMb} MB. Try the chapter you need, or a smaller export.` });
     if (live === false) return setError({ title: "Building a new app needs a model key", text: "This server has no model key, so a new PDF can’t be built here. Open a ready-made sample app below, or add a key (see the README)." });
@@ -334,7 +334,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
                 </div>
                 <div className="mm-stack mm-stack--sm">
                   <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Add a document"}</h2>
-                  {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a text PDF. It stays in your browser.</p>}
+                  {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a PDF (scans too). It stays in your browser.</p>}
                   {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
                   {left && !error ? (
                     <p className={`mm-drop__nokey mm-drop__quota${left.out ? " is-out" : ""}`} role="status">
@@ -414,7 +414,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
                 {error.text}
               </p>
             ) : (
-              <p className="mm-drop__hint">PDF with selectable text. It stays in your browser; only the text is sent to build the app.</p>
+              <p className="mm-drop__hint">A text or scanned PDF. It stays in your browser; only its text is sent to build the app.</p>
             )}
             {live === false && !error && !drag ? (
               <p className="mm-drop__nokey">
