@@ -54,7 +54,40 @@ export class QuoteFixer {
   }
 
   fix(st: string): string {
-    return this.relocate(this.repair(st));
+    return this.boxQuote(this.relocate(this.repair(st)));
+  }
+
+  /** After relocate(), so an Ask's left-out optional argument is already put back and its page/quote sit where they belong. */
+  private boxQuote(st: string): string {
+    const m = st.match(CALL);
+    if (!m) return st;
+    const [, pad, name, eq, type, body] = m;
+    const args = splitArgs(body);
+    if (type === "Ask" || type === "Outcome") {
+      // a box's quote written by the model ("Part I: Choose SSN or EIN.") instead of copied from the form:
+      // the line of the form that shares most of its words (its printed label), else (an Ask, whose
+      // quote is optional) no quote at all rather than one the PDF doesn't hold
+      const at = PAGE_QUOTE.get(type)?.[0]?.[0] ?? -1;
+      const q = at >= 0 ? str(args[at + 1]) : null;
+      const page = Number(args[at]);
+      if (q == null || !Number.isFinite(page)) return st;
+      const hit = this.matcher.match(page, q);
+      if (hit.status === "verified" || hit.status === "moved") return st;
+      const pages = [page, ...this.doc.pages.map((p) => p.n).filter((n) => n !== page)];
+      const line =
+        (type === "Outcome" ? (this.labelOnPage(str(args[0]) ?? "", pages) ?? this.labelOnPage(str(args[0]) ?? "", [page], 3)) : null) ??
+        this.closestLine(`${q} ${type === "Ask" ? (str(args[1]) ?? "") : (str(args[0]) ?? "")}`, page);
+      if (line) {
+        args[at] = String(line.page);
+        args[at + 1] = lit(line.quote);
+        this.fixed.push(`${name} quote not in the PDF -> the form's line "${line.quote}"`);
+      } else if (type === "Ask") {
+        args[at + 1] = "null";
+        this.fixed.push(`${name} quote not in the PDF -> no quote`);
+      } else return st;
+      return `${pad}${name}${eq}${type}(${args.join(", ")})`;
+    }
+    return st;
   }
 
   /**
@@ -110,11 +143,34 @@ export class QuoteFixer {
     return best?.n ?? null;
   }
 
+  /**
+   * The line (with the next one when it is short) that shares most content words with `text`, on the
+   * cited page first: at least 3 shared words, and at least half of the line's own words.
+   */
+  private closestLine(text: string, page: number): { page: number; quote: string } | null {
+    const want = new Set(contentWords(text).map(stem));
+    let best: { page: number; quote: string; score: number } | null = null;
+    for (const n of [page, ...this.doc.pages.map((p) => p.n).filter((x) => x !== page)]) {
+      const lines = (this.pages.get(n) ?? "").split("\n");
+      lines.forEach((l, i) => {
+        let row = l;
+        if (row.split(/\s+/).filter(Boolean).length < 5 && lines[i + 1]) row += " " + lines[i + 1];
+        const own = [...new Set(contentWords(row).map(stem))];
+        const hits = own.filter((w) => want.has(w)).length;
+        if (hits < 3 || hits < own.length / 2) return;
+        const score = hits + (n === page ? 0.5 : 0);
+        if (!best || score > best.score) best = { page: n, quote: wordsFrom(row, 0, 14), score };
+      });
+      if (best && n === page) break;
+    }
+    return best;
+  }
+
   /** A choice's own heading as printed ("Single carriageways"), found by its label: a heading at a line start, in the label's case, first. */
-  private labelOnPage(label: string, pages: number[]): { page: number; quote: string } | null {
+  private labelOnPage(label: string, pages: number[], min = 6): { page: number; quote: string } | null {
     const clean = label.replace(/\([^)]*\)/g, " ").trim();
     const want = normalize(clean).s;
-    if (want.length < 6) return null;
+    if (want.length < min) return null;
     let best: { page: number; quote: string; score: number } | null = null;
     for (const n of pages) {
       const text = this.pages.get(n);

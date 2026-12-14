@@ -1,0 +1,41 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Manual Mode//Deadline//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Manual Mode deadlines
+BEGIN:VEVENT
+UID:app-mxmmbeh9-x40hr-d1@manual-mode.local
+DTSTAMP:20261214T015251Z
+DTSTART;VALUE=DATE:20261230
+DTEND;VALUE=DATE:20261231
+SUMMARY:Send the witness statement (Parking fine witness statement)
+DESCRIPTION:The document says: “You must send the witness statement by th
+ e date shown on the order for recovery”. Source: hmcts-te13-unpaid-penal
+ ty-charge.pdf\, page 4. Made by Manual Mode.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P2D
+DESCRIPTION:Send the witness statement (Parking fine witness statement)
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:app-mxmmbeh9-x40hr-d2@manual-mode.local
+DTSTAMP:20261214T015251Z
+DTSTART;VALUE=DATE:20270111
+DTEND;VALUE=DATE:20270112
+SUMMARY:Make representations to the authority (Parking fine witness stateme
+ nt)
+DESCRIPTION:The document says: “relevant authority concerned within 28 da
+ ys of the service of the Notice to Owner”. Source: hmcts-te13-unpaid-pen
+ alty-charge.pdf\, page 3. Made by Manual Mode.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-P2D
+DESCRIPTION:Make representations to the authority (Parking fine witness sta
+ tement)
+END:VALARM
+END:VEVENT
+END:VCALENDAR

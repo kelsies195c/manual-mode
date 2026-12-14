@@ -61,6 +61,7 @@ export function NextUp({
   apps,
   onOpen,
   onTick,
+  calendar,
 }: {
   items: DeskItem[];
   /** open things in all, listed or not */
@@ -69,6 +70,8 @@ export function NextUp({
   apps: SavedApp[];
   onOpen: (appId: string, at?: OpenAt) => void;
   onTick: (item: DeskItem) => Promise<void>;
+  /** every dated deadline on the desk, as one calendar file */
+  calendar?: { count: number; download: () => void };
 }) {
   const [ticking, setTicking] = useState<Set<string>>(new Set());
   const tick = async (it: DeskItem) => {
@@ -88,6 +91,12 @@ export function NextUp({
           Next up
         </h2>
         <span className="mm-meta">{total ? `${total} open across your documents` : "Across your documents"}</span>
+        {calendar?.count ? (
+          <button type="button" className="mm-btn mm-btn--quiet mm-btn--sm mm-nextup__cal" onClick={calendar.download} title="One calendar file with every due date on your desk. Download it again after a date changes: the events update, they don't double.">
+            <Icon name="calendar" className="mm-icon--sm" />
+            {calendar.count === 1 ? "Add the due date to your calendar" : `Add all ${calendar.count} due dates to your calendar`}
+          </button>
+        ) : null}
       </div>
       {items.length ? (
         <ol className="mm-nextup__list">

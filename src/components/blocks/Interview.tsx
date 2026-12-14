@@ -201,7 +201,7 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   };
   // Ask opened a question of this interview: go to its step (a finished interview stays finished and
   // marks the answer in its list) and mark the question and the choice that answers.
-  const { spot } = useChrome();
+  const { spot, building } = useChrome();
   const [spotted, setSpotted] = useState<{ ask: string; option?: string } | null>(null);
   useEffect(() => {
     if (!spot || spot.type !== "Ask" || spot.part !== sid || !spot.item) return setSpotted(null);
@@ -242,6 +242,17 @@ export function InterviewView({ title, questions, results, doneText, sid }: { ti
   const fillLines = useMemo(() => fill, [fillKey]);
   // the filled PDF shows above, so the answers list is a record, not lines to copy
   const pdfFill = fields.length > 0 && fill.some((f) => f.field);
+
+  // Still streaming and no question written yet: not the finished card, a note that they are coming.
+  if (!asks.length && building)
+    return (
+      <div className={`mm-interview${enter}`} aria-busy="true">
+        <div className="mm-interview__head">
+          <h3 className="mm-h3">{title}</h3>
+        </div>
+        <p className="mm-meta">Writing the first questions…</p>
+      </div>
+    );
 
   return (
     <SpotContext.Provider value={spotted}>

@@ -8,7 +8,7 @@ import { createParser } from "@openuidev/react-lang";
 import { library } from "./library";
 import { keyOf, keysOf } from "./persist";
 import { createMatcher, type QuoteMatch } from "./verify";
-import { answerDate, daysUntil, deadlineInfo, fmtDate, readPart, relDays, type DeadlineState } from "./deadline";
+import { answerDate, daysUntil, deadlineInfo, fmtDate, icsCalendar, readPart, relDays, type DeadlineState, type IcsEvent } from "./deadline";
 import type { SavedApp } from "./store";
 
 const parser = createParser(library.toJSONSchema(), "ManualApp");
@@ -266,4 +266,22 @@ export function saveDeskTick(id: string, on: boolean) {
   } catch {
     /* not kept */
   }
+}
+
+/**
+ * Every dated deadline on the desk as one calendar file. Each event's UID is its app and part (not its
+ * date), so importing the file again after a date moves updates the event instead of adding a copy.
+ */
+export function deskCalendar(apps: { app: SavedApp; sum: DeskSummary }[]): { ics: string; count: number } {
+  const events: IcsEvent[] = apps.flatMap(({ app, sum }) =>
+    sum.items
+      .filter((i) => i.kind === "deadline" && i.due)
+      .map((i) => ({
+        title: `${i.text} (${app.title})`,
+        due: i.due as string,
+        description: `${i.quote ? `The document says: “${i.quote.trim()}”. ` : ""}Source: ${app.doc.name}${i.page != null ? `, page ${i.page}` : ""}. Made by Manual Mode.`,
+        uid: `${app.id}-${(i.part ?? i.text).replace(/\W+/g, "-")}`,
+      })),
+  );
+  return { ics: icsCalendar(events, "Manual Mode deadlines"), count: events.length };
 }

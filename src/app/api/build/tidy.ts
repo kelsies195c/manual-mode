@@ -498,3 +498,95 @@ export function keepExisting(current: Map<string, string>, st: string, request: 
   }
   return kept.length ? { statement: `${pad}${name}${eq}${type}(${args.join(", ")})`, kept } : { statement: st, kept };
 }
+
+// ── New apps: a tab that lists a tool's items directly ──
+
+/** The tool that holds each kind of item, when a tab lists the items themselves. */
+const ITEM_TOOL: Record<string, string> = {
+  Rule: "RuleLookup",
+  CheckItem: "Checklist",
+  Step: "StepWizard",
+  Code: "CodeLookup",
+  Question: "Quiz",
+  Problem: "TroubleshootTree",
+  Phase: "TurnTracker",
+  BetRound: "BettingTracker",
+  Field: "FormWizard",
+  Ask: "Interview",
+};
+
+/**
+ * A tab written as `rules = Section("Rules", [r1, r2, …])` with Rules (not a RuleLookup) in it renders
+ * nothing: a Section holds tools, not items. When the first such item arrives, the names the tab lists
+ * that aren't written yet become one tool of the right kind (`rules_rulelookup = RuleLookup("Rules",
+ * [r1, r2, …])`) and the tab is sent again holding the tool. Items are written after their tab, so this
+ * happens while the app streams and the tab can be used as soon as its first items are in. A name that
+ * then turns out to be something else (a note after the rules) is moved back out of the tool.
+ */
+export class LooseItems {
+  private tabs = new Map<string, { title: string; kids: string[]; st: string }>();
+  private types = new Map<string, string>();
+  private made = new Map<string, { tab: string; tool: string; type: string; items: string[] }>();
+  private defined = new Set<string>();
+  fixed: string[] = [];
+
+  private tool(name: string, m: { tool: string; items: string[] }, title: string): string {
+    return `${name} = ${m.tool}(${title}, [${m.items.join(", ")}]${m.tool === "Interview" ? ", []" : ""})`;
+  }
+
+  private tab(name: string, kids: string[]): string {
+    const t = this.tabs.get(name)!;
+    const st = t.st.replace(/\[[^\]]*\]/, `[${kids.join(", ")}]`);
+    this.tabs.set(name, { ...t, kids, st });
+    return st;
+  }
+
+  /** The statements to send for `st`: itself, and when it is a tab's loose item, the new tool and the tab again. */
+  take(st: string): string[] {
+    const m = st.match(CALL);
+    if (!m) return [st];
+    const [, , name, , type, body] = m;
+    this.types.set(name, type);
+    if (type === "Section") {
+      const args = splitArgs(body);
+      this.tabs.set(name, { title: args[0]?.trim() ?? '""', kids: listRefs(args[1]?.trim()), st });
+      return [st];
+    }
+    // the same name written again as another item of the same kind (`personal = Ask("lastName", …)`, then
+    // `personal = Ask("firstName", …)`: the model named each box by its step): a new name, next to it in the tool
+    for (const [toolName, g] of this.made) {
+      if (!g.items.includes(name) || type !== g.type || !this.defined.has(name)) continue;
+      let k = 2;
+      while (this.types.has(`${name}_${k}`)) k++;
+      const fresh = `${name}_${k}`;
+      this.types.set(fresh, type);
+      const last = g.items.reduce((at, x, i) => (x === name || x.startsWith(`${name}_`) ? i : at), -1);
+      g.items.splice(last + 1, 0, fresh);
+      this.fixed.push(`${name} written again: ${fresh}`);
+      return [this.tool(toolName, g, this.tabs.get(g.tab)!.title), st.replace(/^(\s*)[A-Za-z_]\w*/, `$1${fresh}`)];
+    }
+    if (ITEM_TOOL[type]) this.defined.add(name);
+    // a name put in a made tool that is not one of its items: back into the tab, after the tool
+    for (const [toolName, g] of this.made) {
+      if (!g.items.includes(name) || type === g.type) continue;
+      g.items = g.items.filter((k) => k !== name);
+      const kids = this.tabs.get(g.tab)!.kids;
+      const at = kids.indexOf(toolName);
+      return [this.tool(toolName, g, this.tabs.get(g.tab)!.title), this.tab(g.tab, [...kids.slice(0, at + 1), name, ...kids.slice(at + 1)]), st];
+    }
+    const tool = ITEM_TOOL[type];
+    if (!tool) return [st];
+    for (const [tab, t] of this.tabs) {
+      if (!t.kids.includes(name)) continue;
+      const items = t.kids.filter((k) => this.types.get(k) === type || !this.types.has(k));
+      const toolName = `${tab}_${tool.toLowerCase()}`;
+      const g = { tab, tool, type, items };
+      this.made.set(toolName, g);
+      this.types.set(toolName, tool);
+      const kids = t.kids.flatMap((k) => (k === items[0] ? [toolName] : items.includes(k) ? [] : [k]));
+      this.fixed.push(`${tab}: ${type} item(s) listed in the tab -> ${toolName} = ${tool}`);
+      return [this.tool(toolName, g, t.title), this.tab(tab, kids), st];
+    }
+    return [st];
+  }
+}

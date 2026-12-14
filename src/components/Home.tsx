@@ -5,8 +5,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { deleteApp, listFull, loadApp, patchState, type SavedApp } from "@/lib/store";
-import { loadDeskTicks, nextUp, saveDeskTick, summarize, type DeskItem } from "@/lib/desk";
-import { fmtDate } from "@/lib/deadline";
+import { deskCalendar, loadDeskTicks, nextUp, saveDeskTick, summarize, type DeskItem } from "@/lib/desk";
+import { downloadIcs, fmtDate } from "@/lib/deadline";
 import { plainTitle } from "@/lib/format";
 import { openPdf, renderCover } from "@/lib/pdf";
 import { fetchPrebuilt, fetchStatus, type ServerStatus } from "@/lib/prebuilt";
@@ -29,6 +29,8 @@ interface Sample {
 }
 
 const MAX_BYTES = 40 * 1024 * 1024;
+/** A PDF up to this many times the page limit is read, then built from its first pages (or one language). */
+const MAX_PAGES_READ = 5;
 const NO_KEY_NOTE = "Live building needs a model key — see the README. The samples below open as ready-made apps.";
 // Kept for the session: going back home doesn't fetch or render the covers again.
 const sampleBytes = new Map<string, Promise<ArrayBuffer | null>>();
@@ -45,7 +47,7 @@ function quota(st: ServerStatus | null): { out: boolean; text: string } | null {
   if (!st?.live || !left) return null;
   if (!left.day) return { out: true, text: `Today’s ${left.dayCap} live builds on this demo are used up; they start again at midnight UTC, in ${minutes(left.dayResetsAt - Date.now())}. The ready-made apps below still open and work.` };
   if (!left.you) return { out: true, text: `You’ve built ${left.youCap} app${left.youCap === 1 ? "" : "s"} this hour, the most this demo allows. More in ${minutes((left.youResetsAt ?? Date.now()) - Date.now())}; the ready-made apps below still open and work.` };
-  const size = st.limits ? ` PDFs up to ${st.limits.maxPdfMb} MB and ${st.limits.maxPages} pages.` : "";
+  const size = st.limits ? ` PDFs up to ${st.limits.maxPdfMb} MB; a longer one is built from its first ${st.limits.maxPages} pages. Scanned pages are read too.` : "";
   return { out: false, text: `Live building is on: ${left.day} of ${left.dayCap} builds left today, ${left.you} of ${left.youCap} for you this hour.${size}` };
 }
 
@@ -112,7 +114,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
   const openFile = async (f: File | undefined) => {
     setError(null);
     if (!f) return;
-    if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError({ title: "That isn’t a PDF", text: "Manual Mode reads PDF files with selectable text. Choose a .pdf file." });
+    if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return setError({ title: "That isn’t a PDF", text: "Manual Mode reads PDF files (text or scanned). Choose a .pdf file." });
     const maxMb = status?.limits?.maxPdfMb ?? MAX_BYTES / 1024 / 1024;
     if (f.size > maxMb * 1024 * 1024) return setError({ title: "That PDF is too big", text: `It’s over ${maxMb} MB. Try the chapter you need, or a smaller export.` });
     if (live === false) return setError({ title: "Building a new app needs a model key", text: "This server has no model key, so a new PDF can’t be built here. Open a ready-made sample app below, or add a key (see the README)." });
@@ -126,10 +128,11 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
           return n;
         })
         .catch(() => 0);
-      if (pages > maxPages) return setError({ title: "That PDF is too long for this demo", text: `It has ${pages} pages; live building here takes up to ${maxPages}. Try the chapter you need, or open a ready-made app below.` });
+      // A longer PDF is built from its first pages (or its English part); only a book-length one is refused.
+      if (pages > maxPages * MAX_PAGES_READ) return setError({ title: "That PDF is too long for this demo", text: `It has ${pages} pages; live building here reads up to ${maxPages * MAX_PAGES_READ} and builds from ${maxPages}. Try the chapter you need, or open a ready-made app below.` });
     }
     if (left?.out) return setError({ title: "Live building has a limit on this demo", text: left.text });
-    onOpen({ kind: "new", name: f.name, bytes, request: focus.trim() || undefined });
+    onOpen({ kind: "new", name: f.name, bytes, request: focus.trim() || undefined, maxPages });
   };
 
   const openSample = async (s: Sample) => {
@@ -171,6 +174,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
   // The desk: each document's progress, and the merged to-do list.
   const sums = useMemo(() => (apps ?? []).map((app) => ({ app, sum: summarize(app, ticks) })), [apps, ticks]);
   const up = useMemo(() => nextUp(sums), [sums]);
+  const cal = useMemo(() => deskCalendar(sums), [sums]);
   const tick = useCallback(async (it: DeskItem) => {
     if (!it.tick) return;
     if ("desk" in it.tick) {
@@ -319,7 +323,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
             </p>
           </section>
           <div className="mm-desk">
-            <NextUp items={up.items} total={openCount} more={up.more} apps={apps} onOpen={(id, at) => void openSaved(id, at)} onTick={tick} />
+            <NextUp items={up.items} total={openCount} more={up.more} apps={apps} onOpen={(id, at) => void openSaved(id, at)} onTick={tick} calendar={{ count: cal.count, download: () => downloadIcs("manual-mode-deadlines", cal.ics) }} />
             <aside className="mm-desk__side">
               <ProfileCard />
               <div className={`mm-drop mm-drop--compact mm-desk__drop${drag ? " is-dragover" : ""}${error ? " is-error" : ""}`}>
@@ -330,7 +334,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
                 </div>
                 <div className="mm-stack mm-stack--sm">
                   <h2 className="mm-drop__title">{drag ? "Drop to build the app" : error ? error.title : "Add a document"}</h2>
-                  {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a text PDF. It stays in your browser.</p>}
+                  {error ? <p className="mm-drop__error">{error.text}</p> : <p className="mm-drop__hint">A manual, a form, a code or a rulebook, as a PDF (scans too). It stays in your browser.</p>}
                   {live === false && !error ? <p className="mm-drop__nokey">{NO_KEY_NOTE}</p> : null}
                   {left && !error ? (
                     <p className={`mm-drop__nokey mm-drop__quota${left.out ? " is-out" : ""}`} role="status">
@@ -410,7 +414,7 @@ export function Home({ onOpen }: { onOpen: (s: WorkSource, at?: OpenAt) => void 
                 {error.text}
               </p>
             ) : (
-              <p className="mm-drop__hint">PDF with selectable text. It stays in your browser; only the text is sent to build the app.</p>
+              <p className="mm-drop__hint">A text or scanned PDF. It stays in your browser; only its text is sent to build the app.</p>
             )}
             {live === false && !error && !drag ? (
               <p className="mm-drop__nokey">

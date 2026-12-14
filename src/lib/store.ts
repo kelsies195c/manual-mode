@@ -3,6 +3,7 @@
 // Reopening a saved app makes no model call.
 
 import type { DocData } from "./pdf";
+import type { VersionNote } from "./versions";
 
 export interface SavedApp {
   id: string;
@@ -19,6 +20,8 @@ export interface SavedApp {
   trust?: { found: number; total: number };
   /** section titles, when saved (for the shelf) */
   parts?: string[];
+  /** a newer version of a document already on the desk: which one, and what changed */
+  version?: VersionNote;
 }
 
 export type SavedSummary = Pick<SavedApp, "id" | "title" | "docKind" | "docName" | "updatedAt" | "trust" | "parts"> & { thumb: string | null; pages: number };

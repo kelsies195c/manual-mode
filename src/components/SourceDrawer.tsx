@@ -162,7 +162,7 @@ export function SourceDrawer({
           </button>
         </header>
         <div className="mm-drawer__scroll" ref={scroller} tabIndex={0} aria-label={`Page ${page} of the PDF`}>
-          {info?.scanned ? <p className="mm-codes__empty">This page is a scan: its text can’t be read, so quotes on it can’t be checked.</p> : null}
+          {info?.scanned ? <p className="mm-codes__empty">This page is a scan: its text can’t be read, so quotes on it can’t be checked.</p> : info?.ocr ? <p className="mm-codes__empty">This page is a scan. Its text was read from the image in your browser (OCR), and quotes are checked against that reading.</p> : null}
           <div className={`mm-drawer__pagewrap${drawn ? " is-drawn" : ""}`} style={zoom > 1 ? { width: `${zoom * 100}%` } : undefined}>
             <canvas ref={canvas} role="img" aria-label={`Page ${page}${found && quote ? `, with the quote highlighted: ${quote}` : ""}`} />
             {drawn && info

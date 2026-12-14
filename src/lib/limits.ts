@@ -5,8 +5,8 @@
 //   MM_BUILDS_PER_DAY      new apps the whole server builds per UTC day            default 60
 //   MM_CALLS_PER_IP_HOUR   other model calls (Change it, the chatbot) per IP/hour  default 10
 //   MM_CALLS_PER_DAY       other model calls per UTC day                           default 200
-//   MM_MAX_PDF_MB          the biggest PDF the page accepts                        default 15
-//   MM_MAX_PAGES           the most pages a document may have                      default 60
+//   MM_MAX_PDF_MB          the biggest PDF the page accepts (only its text is sent) default 40
+//   MM_MAX_PAGES           the most pages a build reads (a longer PDF: its first ones) default 60
 //   MM_LIMITS              "on" or "off"; default: on in production (next start), off in development
 //
 // One retry after a build or change (the browser retries once when a reply can't be used) is free
@@ -44,7 +44,7 @@ export function limitConfig(env: Record<string, string | undefined> = process.en
     buildsPerDay: num(env.MM_BUILDS_PER_DAY, 60),
     callsPerIpHour: num(env.MM_CALLS_PER_IP_HOUR, 10),
     callsPerDay: num(env.MM_CALLS_PER_DAY, 200),
-    maxPdfMb: Math.max(1, num(env.MM_MAX_PDF_MB, 15)),
+    maxPdfMb: Math.max(1, num(env.MM_MAX_PDF_MB, 40)),
     maxPages: Math.max(1, num(env.MM_MAX_PAGES, 60)),
   };
 }

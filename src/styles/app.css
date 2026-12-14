@@ -64,6 +64,49 @@
 .mm-stage__note { margin-bottom: var(--mm-space-5); }
 .mm-build__main .mm-stage__note { max-width: var(--mm-app-max); margin-left: auto; margin-right: auto; }
 .mm-app-note--top { margin-top: var(--mm-space-6); }
+/* The build's named stages: Read 9 pages → Planned → Fill it in · interview → … → Check the quotes. */
+.mm-stages {
+  list-style: none;
+  margin: 0 auto var(--mm-space-5);
+  padding: 0;
+  max-width: var(--mm-app-max);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mm-space-1) 0;
+  font-size: var(--mm-text-sm);
+  color: var(--mm-ink-3);
+}
+.mm-stages__item { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+.mm-stages__item + .mm-stages__item::before {
+  content: "→";
+  color: var(--mm-ink-4);
+  margin: 0 var(--mm-space-2);
+}
+.mm-stages__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mm-ink-4);
+  transform: translateY(-1px);
+}
+.mm-stages__label { font-weight: var(--mm-weight-semibold); }
+.mm-stages__detail { font-stretch: var(--mm-stretch-condensed); }
+.mm-stages__detail::before { content: "· "; }
+.mm-stages__item.is-done { color: var(--mm-ink-2); }
+.mm-stages__item.is-done .mm-stages__dot { background: var(--mm-success); border-color: var(--mm-success); }
+.mm-stages__item.is-active { color: var(--mm-ink); }
+.mm-stages__item.is-active .mm-stages__dot { border-color: var(--mm-accent); background: var(--mm-accent); animation: mm-stage-beat 1.2s ease-in-out infinite; }
+.mm-stages__item.is-next .mm-stages__label { font-weight: var(--mm-weight-medium, 500); }
+@keyframes mm-stage-beat { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .mm-stages__item.is-active .mm-stages__dot { animation: none; } }
+@media (max-width: 760px) {
+  .mm-stages { font-size: var(--mm-text-xs); margin-bottom: var(--mm-space-4); }
+  .mm-stages__item + .mm-stages__item::before { margin: 0 6px; }
+  .mm-stages__item.is-next .mm-stages__detail, .mm-stages__item.is-done .mm-stages__detail { display: none; }
+}
+
 .mm-app-note .mm-row { margin-top: var(--mm-space-1); }
 
 /* The page column: buttons instead of links, empty sheets for pages not read yet. */
@@ -78,6 +121,13 @@
   font-weight: var(--mm-weight-semibold);
   font-stretch: var(--mm-stretch-condensed);
   text-align: center;
+}
+.mm-page__scan--ocr {
+  inset: auto 8% 6% 8%;
+  padding: 1px 4px;
+  border-radius: var(--mm-radius-chip);
+  background: var(--mm-sheet);
+  color: var(--mm-ink-2);
 }
 
 /* Contents rail: the section tabs (portalled from the app) and the doc cover. */
@@ -802,4 +852,30 @@ html:has(.mm-change) { scroll-padding-bottom: 128px; }
   font-size: 11px;
   font-weight: var(--mm-weight-bold);
   line-height: 18px;
+}
+
+/* "What changed since …": another version of a document on the desk. */
+.mm-version {
+  max-width: var(--mm-app-max);
+  margin-left: auto;
+  margin-right: auto;
+  padding: var(--mm-space-4) var(--mm-space-5);
+  background: var(--mm-note-tint);
+  border: 1px solid var(--mm-accent-tint-2);
+  border-radius: var(--mm-radius-card);
+  color: var(--mm-ink-2);
+}
+.mm-version__head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--mm-space-3); align-items: start; }
+.mm-version__head .mm-icon--lg { color: var(--mm-note); margin-top: 2px; }
+.mm-version__sub { margin: 2px 0 0; font-size: var(--mm-text-sm); color: var(--mm-ink-3); }
+.mm-version__list { list-style: none; margin: var(--mm-space-3) 0 var(--mm-space-3); padding: 0; display: grid; gap: var(--mm-space-2); }
+.mm-version__item { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) auto; gap: var(--mm-space-3); align-items: baseline; font-size: var(--mm-text-sm); }
+.mm-version__what { font-weight: var(--mm-weight-semibold); color: var(--mm-ink); font-variant-numeric: tabular-nums; }
+.mm-version__item.is-removed .mm-version__what, .mm-version__item.is-removed .mm-version__text { color: var(--mm-ink-3); }
+.mm-version__item.is-removed .mm-version__text { text-decoration: line-through; text-decoration-color: var(--mm-ink-4); }
+.mm-version__text { min-width: 0; }
+@media (max-width: 760px) {
+  .mm-version { padding: var(--mm-space-3) var(--mm-space-4); }
+  .mm-version__item { grid-template-columns: minmax(0, 1fr) auto; }
+  .mm-version__what { grid-column: 1 / -1; }
 }

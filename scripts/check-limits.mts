@@ -16,7 +16,7 @@ const cfg = limitConfig({ NODE_ENV: "production" });
 const ok = (v: Verdict) => v.ok;
 
 // config
-expect("defaults: on in production, 3 per visitor per hour, 60 a day, 15 MB, 60 pages", cfg.enabled && cfg.buildsPerIpHour === 3 && cfg.buildsPerDay === 60 && cfg.callsPerIpHour === 10 && cfg.callsPerDay === 200 && cfg.maxPdfMb === 15 && cfg.maxPages === 60);
+expect("defaults: on in production, 3 per visitor per hour, 60 a day, 40 MB, 60 pages", cfg.enabled && cfg.buildsPerIpHour === 3 && cfg.buildsPerDay === 60 && cfg.callsPerIpHour === 10 && cfg.callsPerDay === 200 && cfg.maxPdfMb === 40 && cfg.maxPages === 60);
 expect("off in development unless MM_LIMITS=on", !limitConfig({ NODE_ENV: "development" }).enabled && limitConfig({ NODE_ENV: "development", MM_LIMITS: "on" }).enabled);
 expect("MM_LIMITS=off turns them off in production", !limitConfig({ NODE_ENV: "production", MM_LIMITS: "off" }).enabled);
 const custom = limitConfig({ NODE_ENV: "production", MM_BUILDS_PER_IP_HOUR: "1", MM_BUILDS_PER_DAY: "0", MM_MAX_PAGES: "10", MM_MAX_PDF_MB: "5" });

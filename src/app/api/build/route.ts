@@ -19,7 +19,7 @@ import { coverageGaps, docLines, followUpRequest } from "./coverage";
 import { QuoteFixer } from "./quotes";
 import { applyGuards, enforceStructure } from "./structure";
 import { checkConsistency } from "./consistency";
-import { adoptNewItems, dropDangling, keepExisting, NameGuard, NEW_APP_ADOPT, splitPlan, tidyStatement } from "./tidy";
+import { adoptNewItems, dropDangling, keepExisting, LooseItems, NameGuard, NEW_APP_ADOPT, splitPlan, tidyStatement } from "./tidy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,7 +86,9 @@ export async function POST(req: Request) {
   const lines = current ? [] : docLines(doc);
   const linesNote = lines.length ? ` The form prints these lines to fill (one Outcome each): ${lines.map((l) => (l.box ? `${l.label} (a box to check: "${l.text}")` : l.label)).join(", ")}; label = "<line label as printed>: <the line's 2-4 word name>".` : "";
   // Pages are the [[pN]] markers: a rule or section number is never a page.
-  const pagesNote = ` The document has ${doc.pages.length} pages ([[p1]] to [[p${doc.pages.length}]]): every page argument is the N of the [[pN]] marker the quoted words sit under, never a rule, section or line number.`;
+  const first = doc.pages[0]?.n ?? 1;
+  const last = doc.pages[doc.pages.length - 1]?.n ?? doc.pages.length;
+  const pagesNote = ` The document has ${doc.pages.length} pages ([[p${first}]] to [[p${last}]]${first !== 1 || last !== doc.pages.length ? ", part of a longer PDF" : ""}): every page argument is the N of the [[pN]] marker the quoted words sit under, never a rule, section or line number.`;
   // A long field list (a contract's cover page: every option, limit and certification is a field) tempts one question per field.
   const nFields = doc.fields?.length ?? 0;
   const fieldsNote = nFields > 40 ? ` The FILLABLE FIELDS list has ${nFields} fields, most of them options: the Interview asks at most 30 of them, in 6-15 steps of boxes printed together (each step a plain question, its Asks sharing it as group); name the Asks by what they ask (provider, customer, startDate), never a1, a2, …; leave out the options a deal only sometimes has (use limits, insurance, certifications, publicity).` : "";
@@ -125,8 +127,20 @@ export async function POST(req: Request) {
       const phase = (step: "checking" | "adding" | "finishing", n?: number) => controller.enqueue(encoder.encode(`\n#manual-mode-phase ${step}${n != null ? ` ${n}` : ""}\n`));
       const fixer = current ? null : new QuoteFixer(doc);
       let main = forwarder({ base: current, request, edit: !!current, fixer, emit });
+      // A new app's plan (its tabs and their tools) goes to the browser line by line as soon as each
+      // is finished, so the build screen can name its stages before the first part is written.
+      let planSent = 0;
+      const sendPlan = (reply: string) => {
+        if (current) return;
+        const done = extractProgram(reply);
+        const lines = splitPlan(done.slice(0, done.lastIndexOf("\n") + 1)).plan;
+        for (; planSent < lines.length; planSent++) controller.enqueue(encoder.encode(`\n#manual-mode-plan ${lines[planSent].replace(/\s+/g, " ").slice(0, 300)}\n`));
+      };
       try {
-        let r1 = await consume(stream, callAbort, (reply) => main.forward(reply, false));
+        let r1 = await consume(stream, callAbort, (reply) => {
+          sendPlan(reply);
+          main.forward(reply, false);
+        });
         // A finished reply is sent whole; a cut-off one only up to its last finished statement.
         main.forward(r1.reply, r1.why === "stop");
         // A new form app whose Interview started counting questions (a1, a2, … a40: one per field of a long
@@ -222,6 +236,7 @@ export async function POST(req: Request) {
             (main.uncitedMax ? `, dropped ${main.uncitedMax} uncited Field max` : "") +
             (g.renamed.length ? `, renamed ${g.renamed.length} reused name(s): ${g.renamed.join(", ")}` : "") +
             (g.merged.length ? `, merged ${g.merged.length} repeated Checklist(s): ${g.merged.join(", ")}` : "") +
+            (main.loose.fixed.length ? `, tabs holding loose items given their tool: ${main.loose.fixed.join("; ")}` : "") +
             (g.regrouped.length ? `, regrouped ${g.regrouped.length} CheckItem(s)` : "") +
             (g.rewired.length ? `, rewired ${g.rewired.length} lookup input(s): ${g.rewired.join(", ")}` : "") +
             (fixer?.fixed.length ? `, repaired ${fixer.fixed.length} quote(s): ${fixer.fixed.join("; ")}` : "") +
@@ -328,6 +343,8 @@ interface Forwarder {
   keptBack: string[];
   uncited: number;
   uncitedMax: number;
+  /** tabs that listed a tool's items directly, given the tool */
+  loose: LooseItems;
 }
 
 /** Finished statements of a reply (for a patch: only those that differ from `base`), each tidied, sent once. */
@@ -340,6 +357,7 @@ function forwarder(o: { base: string; request: string; edit: boolean; fixer: Quo
     keptBack: [],
     uncited: 0,
     uncitedMax: 0,
+    loose: new LooseItems(),
     unchanged(reply) {
       const stmts = splitStatements(completeStatements(splitPlan(extractProgram(reply)).code));
       const changed = changedStatements(o.base, stmts).length;
@@ -358,8 +376,10 @@ function forwarder(o: { base: string; request: string; edit: boolean; fixer: Quo
         if (t.uncited) f.uncited++;
         if (t.uncitedMax) f.uncitedMax++;
         const st = o.fixer ? o.fixer.fix(t.statement) : t.statement;
-        f.sent.push(st);
-        o.emit(st);
+        for (const out of o.edit ? [st] : f.loose.take(st)) {
+          f.sent.push(out);
+          o.emit(out);
+        }
       }
     },
   };

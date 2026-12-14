@@ -4,6 +4,7 @@
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { readFormFields, type FormField } from "./form-fields";
+import { noTextLayer } from "./ocr-text";
 
 export interface TextItemBox {
   /** start/end offsets of this item in the page text */
@@ -25,6 +26,8 @@ export interface PageInfo {
   thumb: string | null;
   /** no readable text on this page (likely a scan or an image) */
   scanned: boolean;
+  /** the text was read from the page's image (OCR), not from a text layer */
+  ocr?: boolean;
 }
 
 export interface DocData {
@@ -37,6 +40,12 @@ export interface DocData {
   fields?: FormField[];
   /** the title in the PDF's own metadata, when it has one */
   title?: string;
+  /** pages whose text was read from their image (OCR) */
+  ocrPages?: number;
+  /** the pages the app is built from, when not all of them (one language of a multilingual manual, the page limit) */
+  buildPages?: number[];
+  /** why some pages are left out of the build */
+  scope?: { language: string | null; otherLanguage: number; overLimit: number };
 }
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -61,6 +70,8 @@ export async function openPdf(bytes: ArrayBuffer): Promise<PDFDocumentProxy> {
 }
 
 const THUMB_W = 132;
+/** The most scanned pages read by OCR in one document (a few seconds each in the browser). */
+export const MAX_OCR_PAGES = 30;
 const MAX_THUMBS = 120;
 
 /** Read every page: text with boxes, size, a small JPEG thumbnail. */
@@ -70,6 +81,8 @@ export async function ingestPdf(
   onProgress?: (done: number, total: number, page: PageInfo) => void,
   /** pages that get a thumbnail (the build view shows them all; an app that is already built needs only the cover) */
   thumbs = MAX_THUMBS,
+  /** read pages that have no text layer from their image (OCR), reporting each page; off when absent */
+  onOcr?: (n: number, done: number, total: number) => void,
 ): Promise<{ doc: DocData; pdf: PDFDocumentProxy }> {
   const m = await pdfjs();
   const pdf = await openPdf(bytes);
@@ -77,13 +90,32 @@ export async function ingestPdf(
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
     const { text, items, width, height } = await readPage(m, page);
-    const scanned = text.replace(/[^A-Za-z0-9]/g, "").length < 12;
+    const scanned = noTextLayer(text);
     let thumb: string | null = null;
     if (n <= thumbs) thumb = await renderToDataUrl(page, THUMB_W);
     const info: PageInfo = { n, text, items, width, height, thumb, scanned };
     pages.push(info);
     page.cleanup();
     onProgress?.(n, pdf.numPages, info);
+  }
+  // Scanned pages: read their image (Tesseract, loaded only now). Up to MAX_OCR_PAGES of them.
+  let ocrPages = 0;
+  const scans = pages.filter((p) => p.scanned).map((p) => p.n);
+  if (onOcr && scans.length) {
+    try {
+      const { ocrPages: readImages } = await import("./ocr");
+      for (const r of await readImages(pdf, scans.slice(0, MAX_OCR_PAGES), onOcr)) {
+        const p = pages[r.n - 1];
+        if (!p || noTextLayer(r.text)) continue;
+        p.text = r.text;
+        p.items = r.items;
+        p.scanned = false;
+        p.ocr = true;
+        ocrPages++;
+      }
+    } catch (err) {
+      console.info("[manual-mode] OCR could not run:", err);
+    }
   }
   stripRunning(pages);
   // A fillable form's fields, so its app can hand back the filled PDF (none for most documents).
@@ -92,7 +124,7 @@ export async function ingestPdf(
     .getMetadata()
     .then((m) => String((m.info as { Title?: unknown } | undefined)?.Title ?? "").trim())
     .catch(() => "");
-  const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0), fields, ...(title ? { title } : {}) };
+  const doc: DocData = { name, size: bytes.byteLength, pageCount: pdf.numPages, pages, chars: pages.reduce((s, p) => s + p.text.length, 0), fields, ...(title ? { title } : {}), ...(ocrPages ? { ocrPages } : {}) };
   return { doc, pdf };
 }
 

@@ -52,6 +52,9 @@
   padding-right: 0;
 }
 .mm-nextup__head .mm-h2 { font-size: var(--mm-text-xl); }
+.mm-nextup__head { flex-wrap: wrap; }
+.mm-nextup__head .mm-meta { margin-right: auto; }
+.mm-nextup__cal { white-space: nowrap; }
 .mm-nextup__list { margin: 0; padding: var(--mm-space-2) 0; list-style: none; }
 .mm-todo {
   display: grid;

@@ -68,7 +68,10 @@ export function checkProgram(program: string): Check {
 
 export function docPayload(doc: DocData) {
   const fields = doc.fields?.length ? fieldsForModel(doc.fields) : undefined;
-  return { name: doc.name, pages: doc.pages.map((p) => ({ n: p.n, text: p.text, scanned: p.scanned })), fields };
+  // only the pages the app is built from (one language of a multilingual manual, the demo's page limit)
+  const keep = doc.buildPages ? new Set(doc.buildPages) : null;
+  const pages = keep ? doc.pages.filter((p) => keep.has(p.n)) : doc.pages;
+  return { name: doc.name, pages: pages.map((p) => ({ n: p.n, text: p.text, scanned: p.scanned })), fields: keep && fields ? fields.filter((f) => keep.has(f.page)) : fields };
 }
 
 /**
@@ -87,8 +90,31 @@ export interface BuildPhase {
   added?: number;
 }
 const PHASE_LINE = /^#manual-mode-phase[ \t]+(checking|adding|finishing)(?:[ \t]+(\d+))?[ \t]*$/gm;
-/** The reply without the server's phase lines (they are never part of the program). */
-export const withoutPhases = (raw: string) => raw.replace(PHASE_LINE, "");
+/** The model's plan, one tab per line, as the server forwards it: `#manual-mode-plan <Tab>: <Tool> (...), <Tool> (...)`. */
+const PLAN_LINE = /^#manual-mode-plan[ \t]+(.*)$/gm;
+/** The reply without the server's phase and plan lines (they are never part of the program). */
+export const withoutPhases = (raw: string) => raw.replace(PHASE_LINE, "").replace(PLAN_LINE, "");
+
+/** One planned tab: its title and the tools the model means to put in it. */
+export interface PlannedTab {
+  title: string;
+  tools: string[];
+}
+
+/** The plan lines of a reply so far, as tabs ("Fill it in: Interview (p1 ...), Deadline (p2 ...)"). */
+export function planOf(raw: string): PlannedTab[] {
+  const out: PlannedTab[] = [];
+  for (const m of raw.matchAll(PLAN_LINE)) {
+    const line = m[1].trim();
+    const colon = line.indexOf(":");
+    if (colon <= 0) continue;
+    const title = line.slice(0, colon).trim().replace(/^#+\s*/, "");
+    // the tools are the capitalised names at the start of each comma-separated entry, outside brackets
+    const tools = [...line.slice(colon + 1).replace(/\([^()]*\)/g, "").matchAll(/(?:^|,)\s*([A-Z][A-Za-z]+)/g)].map((t) => t[1]);
+    if (title && title.length <= 60) out.push({ title, tools });
+  }
+  return out;
+}
 const FOLLOW_UP_NAME = /^\s*x\d+_\w*\s*=/gm;
 
 export interface BuildOptions {
@@ -103,6 +129,8 @@ export interface BuildOptions {
   onRetry?: (why: string) => void;
   /** what the server is doing after the first reply (new apps only) */
   onPhase?: (phase: BuildPhase) => void;
+  /** the model's plan for a new app (its tabs and tools), as each line arrives */
+  onPlan?: (plan: PlannedTab[]) => void;
 }
 
 export interface BuildResult {
@@ -134,8 +162,16 @@ export async function buildApp(o: BuildOptions): Promise<BuildResult> {
     let frame = 0;
     let first = false;
     let told = "";
+    let planned = 0;
     const flush = () => {
       frame = 0;
+      if (!base && o.onPlan) {
+        const plan = planOf(raw);
+        if (plan.length !== planned) {
+          planned = plan.length;
+          o.onPlan(plan);
+        }
+      }
       const done = completeStatements(extractProgram(withoutPhases(raw)));
       o.onPartial?.(base ? (done ? mergeStatements(base, done) : base) : done);
       if (base || !o.onPhase) return;

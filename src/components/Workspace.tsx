@@ -7,7 +7,7 @@
 import { Renderer, type OpenUIError } from "@openuidev/react-lang";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildApp, friendlyWhy, LimitError, RetryableError, type BuildPhase } from "@/lib/build-client";
+import { buildApp, friendlyWhy, LimitError, RetryableError, type BuildPhase, type PlannedTab } from "@/lib/build-client";
 import { DocContext, useMatcher, type CiteRegistry, type DocContextValue, type SourceRequest } from "@/lib/doc-context";
 import { AppChromeContext, type AppChrome } from "@/lib/app-chrome";
 import { AppStateContext, createAppStateStore } from "@/lib/app-state";
@@ -19,10 +19,15 @@ import { askHint, changeHint } from "@/lib/hints";
 import { ingestPdf, openPdf, type DocData, type PageInfo } from "@/lib/pdf";
 import { readFormFields, type FormField } from "@/lib/form-fields";
 import { builtLabel, builtOn, fetchLive, type Prebuilt } from "@/lib/prebuilt";
-import { deleteApp, newId, saveApp, stashState, type SavedApp } from "@/lib/store";
+import { deleteApp, listFull, newId, saveApp, stashState, type SavedApp } from "@/lib/store";
+import { diffVersions, findPrevious, type VersionNote } from "@/lib/versions";
+import { LANGUAGE_NAME, pagesToBuild } from "@/lib/language";
+import { firstScreen } from "@/lib/first-screen";
+import { VersionCard } from "./VersionCard";
 import { makeToolProvider } from "@/lib/tools";
 import type { QuoteMatch } from "@/lib/verify";
 import { AskBar, type Asked } from "./AskBar";
+import { BuildStages, buildStages } from "./BuildStages";
 import { ChatPanel } from "./ChatPanel";
 import { Icon } from "./Icon";
 import { PagesColumn } from "./PagesColumn";
@@ -30,14 +35,15 @@ import { SourceDrawer } from "./SourceDrawer";
 import { plainTitle } from "@/lib/format";
 
 export type WorkSource =
-  | { kind: "new"; name: string; bytes: ArrayBuffer; request?: string }
+  /** maxPages: the live demo's page limit (a longer PDF is built from its first pages, or from one language) */
+  | { kind: "new"; name: string; bytes: ArrayBuffer; request?: string; maxPages?: number }
   | { kind: "saved"; app: SavedApp }
   /** a sample app Manual Mode built earlier: opens with no model call */
   | { kind: "prebuilt"; name: string; bytes: ArrayBuffer; prebuilt: Prebuilt };
 
-type ErrorKind = "notext" | "open" | "build" | "stopped" | "limit";
+type ErrorKind = "notext" | "open" | "build" | "stopped" | "limit" | "same";
 type Phase =
-  | { kind: "reading"; done: number; total: number }
+  | { kind: "reading"; done: number; total: number; ocr?: { page: number; done: number; total: number } }
   | { kind: "building"; edit: boolean; retry?: string }
   | { kind: "ready" }
   | { kind: "error"; message: string; edit: boolean; why: ErrorKind };
@@ -66,7 +72,7 @@ export interface OpenAt {
   page?: number | null;
 }
 
-export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: WorkSource; at?: OpenAt; onHome: () => void; onSaved?: (id: string) => void; onUnsaved?: () => void }) {
+export function Workspace({ source, at, onHome, onSaved, onUnsaved, onOpenSaved }: { source: WorkSource; at?: OpenAt; onHome: () => void; onSaved?: (id: string) => void; onUnsaved?: () => void; onOpenSaved?: (id: string) => void }) {
   const [doc, setDoc] = useState<DocData | null>(source.kind === "saved" ? source.app.doc : null);
   const [readPages, setReadPages] = useState<PageInfo[]>([]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -91,6 +97,11 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
     return () => window.removeEventListener("popstate", close);
   }, []);
   const [savedId, setSavedId] = useState<string | null>(source.kind === "saved" ? source.app.id : null);
+  // Another version of a document already on the desk: which one and what changed (kept with the app).
+  const [version, setVersion] = useState<VersionNote | null>(source.kind === "saved" ? (source.app.version ?? null) : null);
+  const versionRef = useRef(version);
+  versionRef.current = version;
+  const [versionOpen, setVersionOpen] = useState(true);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">(source.kind === "saved" ? "saved" : "idle");
   const [chat, setChat] = useState(false);
   // "Ask": the question last asked and the screen it opened; a question taken on to the chatbot.
@@ -132,6 +143,8 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
   // The end of a new build: what the server says it is doing, and when the app last grew (a long
   // quiet stretch after the last part is the server checking the app, not a hang).
   const [tail, setTail] = useState<BuildPhase | null>(null);
+  // The model's plan for a new app (its tabs and tools), shown as named stages before the first part.
+  const [plan, setPlan] = useState<PlannedTab[]>([]);
   const grewAt = useRef(0);
   const firstComponentAt = useRef<number | null>(source.kind === "new" ? null : 0);
   const buildStart = useRef(0);
@@ -219,6 +232,7 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
     setStats({ firstToken: null, firstComponent: null, total: null, retried: false, edit });
     setPhase({ kind: "building", edit });
     setTail(null);
+    if (!edit) setPlan([]);
     grewAt.current = Date.now();
     setRevised({ sections: new Set(), parts: new Set() });
     if (!edit) {
@@ -236,10 +250,12 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
           setProgram(p);
         },
         onPhase: edit ? undefined : setTail,
+        onPlan: edit ? undefined : setPlan,
         onFirstToken: (ms) => setStats((s) => ({ ...s, firstToken: ms })),
         onRetry: (why) => {
           setPhase({ kind: "building", edit, retry: why });
           setTail(null);
+          if (!edit) setPlan([]);
           firstComponentAt.current = edit ? 0 : null;
           if (!edit) setProgram("");
         },
@@ -292,18 +308,52 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
       }
       try {
         const t0 = performance.now();
-        const { doc: d, pdf: p } = await ingestPdf(source.bytes, source.name, (done, total, page) => {
-          if (!alive) return;
-          setPhase({ kind: "reading", done, total });
-          setReadPages((prev) => [...prev, page]);
-        });
+        const { doc: d, pdf: p } = await ingestPdf(
+          source.bytes,
+          source.name,
+          (done, total, page) => {
+            if (!alive) return;
+            setPhase({ kind: "reading", done, total });
+            setReadPages((prev) => [...prev, page]);
+          },
+          undefined,
+          // scanned pages are read from their image (OCR, in this browser)
+          (n, done, total) => {
+            if (!alive) return;
+            setPhase((ph) => ({ kind: "reading", done: ph.kind === "reading" ? ph.done : 0, total: ph.kind === "reading" ? ph.total : 0, ocr: { page: n, done, total } }));
+          },
+        );
         if (!alive) return;
         console.info(`[manual-mode] read ${d.pageCount} pages (${d.chars} chars) in ${Math.round(performance.now() - t0)} ms`);
         setDoc(d);
         setPdf(p);
+        if (d.ocrPages) console.info(`[manual-mode] read ${d.ocrPages} scanned page(s) from their image (OCR)`);
         if (!d.pages.some((pg) => !pg.scanned)) {
-          setPhase({ kind: "error", message: "It looks like a scan. Manual Mode reads text PDFs only. Export it again with selectable text, or choose another file.", edit: false, why: "notext" });
+          setPhase({ kind: "error", message: "No text could be read from it, even from the page images. Try a sharper scan or a text PDF, or choose another file.", edit: false, why: "notext" });
           return;
+        }
+        // Is this another version of a document on the desk (or the very same one)?
+        const prev = await listFull()
+          .then((apps) => findPrevious(d.pages, apps))
+          .catch(() => null);
+        if (!alive) return;
+        if (prev) {
+          const diff = diffVersions(prev.app.doc.pages, d.pages);
+          const note: VersionNote = { prevId: prev.app.id, prevTitle: prev.app.title, prevName: prev.app.doc.name, diff };
+          setVersion(note);
+          versionRef.current = note;
+          // The same document again: open the saved app (no model call) unless they want a new build.
+          if (diff.identical) {
+            setPhase({ kind: "error", message: `It is already on your desk as “${prev.app.title}”, with your answers. Opening it needs no live build.`, edit: false, why: "same" });
+            return;
+          }
+        }
+        // A manual printed in several languages is built from its English part; a long PDF from its first pages.
+        const pick = pagesToBuild(d.pages, source.maxPages ?? Number.POSITIVE_INFINITY);
+        if (pick.pages.length < d.pages.length) {
+          d.buildPages = pick.pages;
+          d.scope = { language: pick.language, otherLanguage: pick.otherLanguage, overLimit: pick.overLimit };
+          console.info(`[manual-mode] building from pages ${pick.pages[0]}-${pick.pages[pick.pages.length - 1]} of ${d.pageCount}`);
         }
         void run(d, { request: source.request }).then(async (r) => {
           if (!r || !alive) return;
@@ -515,6 +565,7 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
         updatedAt: t,
         trust: trustRef.current,
         parts: sectionTitles(program),
+        ...(versionRef.current ? { version: versionRef.current } : {}),
       });
       setSaving("saved");
     },
@@ -731,6 +782,25 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
             : 15 + (70 * Math.max(0, writtenCount - 0.5)) / Math.max(1, listed.length || 4)
         : 100;
 
+  const stages =
+    view === "build" && (phase.kind === "reading" || streamingNew)
+      ? buildStages({
+          reading: phase.kind === "reading" ? { done: phase.done, total: phase.total, ocr: phase.ocr } : null,
+          pages: total,
+          ocrPages: doc?.ocrPages,
+          scope: doc?.buildPages?.length
+            ? `building from ${doc.scope?.otherLanguage ? `the ${LANGUAGE_NAME[doc.scope.language ?? ""] ?? "main"} pages` : "pages"} ${doc.buildPages[0]}–${doc.buildPages[doc.buildPages.length - 1]}`
+            : undefined,
+          plan,
+          tabs: listed.map((_, i) => sectionTitleAt(program, i) ?? ""),
+          writing: chrome.streamingSection,
+          writtenTabs: writtenCount,
+          checking: !!tailNote,
+          done: false,
+          usable: !!firstScreen(program),
+        })
+      : null;
+
   // The lit page's band: where the quote sits, in % of the page.
   const band = useMemo(() => {
     if (!lit || !doc) return null;
@@ -875,6 +945,10 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
             {view === "compare" && doc ? <ChatPanel doc={doc} hint={hints?.ask} initial={chatQ} onAsk={showRelevantPart} /> : null}
 
             <main key="stage" ref={mainRef} className={view === "build" ? "mm-build__main" : "mm-stage"} aria-busy={streamingNew || undefined}>
+              {version && doc && view !== "compare" && phase.kind !== "error" ? (
+                <VersionCard note={version} open={versionOpen} onToggle={() => setVersionOpen((v) => !v)} onOpenPrev={onOpenSaved ? () => onOpenSaved(version.prevId) : undefined} onOpenPage={(page) => setDrawer({ page })} />
+              ) : null}
+              {stages ? <BuildStages stages={stages} /> : null}
               {view === "compare" ? (
                 <>
                   <div className="mm-compare__colhead">
@@ -884,7 +958,7 @@ export function Workspace({ source, at, onHome, onSaved, onUnsaved }: { source: 
                   <nav className="mm-tabs mm-tabs--inline" ref={setTabsEl} aria-label="Sections" />
                 </>
               ) : null}
-              {phase.kind === "error" && !phase.edit ? <ErrorNote phase={phase} onRetry={retry} onHome={onHome} canRetry={!!doc && phase.why !== "notext" && phase.why !== "limit"} /> : null}
+              {phase.kind === "error" && !phase.edit ? <ErrorNote phase={phase} onRetry={retry} onHome={onHome} canRetry={!!doc && phase.why !== "notext" && phase.why !== "limit"} onOpenSaved={version && onOpenSaved ? () => onOpenSaved(version.prevId) : undefined} /> : null}
               {phase.kind === "ready" && dropped && view === "app" ? (
                 <div className="mm-app-note mm-stage__note" role="status">
                   <h2 className="mm-h3">
@@ -1032,7 +1106,7 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, ta
   let count: React.ReactNode = null;
   let cls = "";
   if (phase.kind === "reading") {
-    head = phase.total ? `Reading page ${phase.done} of ${phase.total}` : "Opening the PDF";
+    head = phase.ocr ? `Reading the scan of page ${phase.ocr.page}` : phase.total ? `Reading page ${phase.done} of ${phase.total}` : "Opening the PDF";
     rest = <span className="mm-hide-sm"> of {docName}</span>;
   } else if (phase.kind === "building") {
     head = phase.retry ? "Trying once more" : "Building your app";
@@ -1050,8 +1124,8 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, ta
       <span className="mm-status__count">{waiting ? "The model is taking a while, still waiting" : `${Math.round(elapsed)} s`}</span>
     );
   } else if (phase.kind === "error") {
-    cls = " is-error";
-    head = phase.why === "stopped" ? "Stopped" : phase.why === "notext" ? "No text to read" : phase.why === "open" ? "Couldn’t open the PDF" : phase.why === "limit" ? "Live building is paused for you" : "The app couldn’t be built";
+    cls = phase.why === "same" ? " is-done" : " is-error";
+    head = phase.why === "same" ? "Already on your desk" : phase.why === "stopped" ? "Stopped" : phase.why === "notext" ? "No text to read" : phase.why === "open" ? "Couldn’t open the PDF" : phase.why === "limit" ? "Live building is paused for you" : "The app couldn’t be built";
     rest = <span className="mm-hide-sm"> {docName}</span>;
   } else {
     cls = " is-done";
@@ -1069,7 +1143,27 @@ function BuildStatus({ phase, docName, elapsed, part, parts, citing, waiting, ta
   );
 }
 
-function ErrorNote({ phase, onRetry, onHome, canRetry }: { phase: Extract<Phase, { kind: "error" }>; onRetry: () => void; onHome: () => void; canRetry: boolean }) {
+function ErrorNote({ phase, onRetry, onHome, canRetry, onOpenSaved }: { phase: Extract<Phase, { kind: "error" }>; onRetry: () => void; onHome: () => void; canRetry: boolean; onOpenSaved?: () => void }) {
+  if (phase.why === "same")
+    return (
+      <div className="mm-app-note mm-stage__note" role="status">
+        <h2 className="mm-h3">
+          <Icon name="check" />
+          This PDF is already on your desk
+        </h2>
+        <p>{phase.message}</p>
+        <div className="mm-row">
+          {onOpenSaved ? (
+            <button type="button" className="mm-btn mm-btn--primary" onClick={onOpenSaved}>
+              Open your saved app
+            </button>
+          ) : null}
+          <button type="button" className="mm-btn mm-btn--quiet" onClick={onRetry}>
+            Build a new app anyway
+          </button>
+        </div>
+      </div>
+    );
   const title =
     phase.why === "notext"
       ? "This PDF has no text to read"
