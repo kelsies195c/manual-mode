@@ -100,5 +100,10 @@ export function ManualModeApp() {
   };
 
   if (restoring && !source) return null;
-  return source ? <Workspace key={key} source={source} at={at} onHome={home} onSaved={saved} onUnsaved={unsaved} /> : <Home onOpen={open} />;
+  // Open a saved app from inside another (the "what changed" note links to the saved version).
+  const openSaved = async (id: string) => {
+    const app = await loadApp(id);
+    if (app) open({ kind: "saved", app });
+  };
+  return source ? <Workspace key={key} source={source} at={at} onHome={home} onSaved={saved} onUnsaved={unsaved} onOpenSaved={(id) => void openSaved(id)} /> : <Home onOpen={open} />;
 }
