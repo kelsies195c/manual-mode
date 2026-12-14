@@ -194,7 +194,9 @@ async function fillBack(file: string, nodes: ElementNode[]): Promise<{ fillable:
   const fillable = form.fields.length > 0;
   const iv = nodes.find((n) => n.typeName === "Interview");
   if (!fillable || !iv) return { fillable, interview: !!iv, placed: 0, readBack: 0, fields: form.fields.length };
-  const r = runInterview(iv, (a) => exampleAnswer(a, { yes: [] }));
+  // made-up answers: "no" to yes/no questions, the first choice, 1 for every number (0 would leave an
+  // amount box blank, as the app does), and example text and dates
+  const r = runInterview(iv, (a) => exampleAnswer(a, { yes: [], numbers: [[/[\s\S]/, 1]] }));
   const placed = placeLines(r.lines, form.fields, form.pages, createMatcher(form.pages)).filter((p) => p.field && p.value != null && p.value !== "" && p.value !== false);
   const m = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const pdf = await m.getDocument({ data: new Uint8Array(fs.readFileSync(file)), verbosity: 0 }).promise;
