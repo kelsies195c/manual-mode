@@ -527,6 +527,7 @@ export class LooseItems {
   private tabs = new Map<string, { title: string; kids: string[]; st: string }>();
   private types = new Map<string, string>();
   private made = new Map<string, { tab: string; tool: string; type: string; items: string[] }>();
+  private defined = new Set<string>();
   fixed: string[] = [];
 
   private tool(name: string, m: { tool: string; items: string[] }, title: string): string {
@@ -551,6 +552,20 @@ export class LooseItems {
       this.tabs.set(name, { title: args[0]?.trim() ?? '""', kids: listRefs(args[1]?.trim()), st });
       return [st];
     }
+    // the same name written again as another item of the same kind (`personal = Ask("lastName", …)`, then
+    // `personal = Ask("firstName", …)`: the model named each box by its step): a new name, next to it in the tool
+    for (const [toolName, g] of this.made) {
+      if (!g.items.includes(name) || type !== g.type || !this.defined.has(name)) continue;
+      let k = 2;
+      while (this.types.has(`${name}_${k}`)) k++;
+      const fresh = `${name}_${k}`;
+      this.types.set(fresh, type);
+      const last = g.items.reduce((at, x, i) => (x === name || x.startsWith(`${name}_`) ? i : at), -1);
+      g.items.splice(last + 1, 0, fresh);
+      this.fixed.push(`${name} written again: ${fresh}`);
+      return [this.tool(toolName, g, this.tabs.get(g.tab)!.title), st.replace(/^(\s*)[A-Za-z_]\w*/, `$1${fresh}`)];
+    }
+    if (ITEM_TOOL[type]) this.defined.add(name);
     // a name put in a made tool that is not one of its items: back into the tab, after the tool
     for (const [toolName, g] of this.made) {
       if (!g.items.includes(name) || type === g.type) continue;
