@@ -136,17 +136,19 @@ const fold = (line: string) => {
   return out.join("\r\n ");
 };
 
-/** An all-day event on the due date, with a reminder two days before. */
-export function icsFor(o: { title: string; due: string; description: string; uid: string }): string {
+export interface IcsEvent {
+  title: string;
+  due: string;
+  description: string;
+  /** stable per deadline, so importing the file again updates the event instead of adding a copy */
+  uid: string;
+}
+
+/** One all-day event on the due date, with a reminder two days before. */
+function vevent(o: IcsEvent, stamp: string): string[] {
   const day = o.due.replace(/-/g, "");
   const next = addDays(o.due, 1).replace(/-/g, "");
-  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Manual Mode//Deadline//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
     "BEGIN:VEVENT",
     `UID:${o.uid}@manual-mode.local`,
     `DTSTAMP:${stamp}`,
@@ -161,9 +163,28 @@ export function icsFor(o: { title: string; due: string; description: string; uid
     fold(`DESCRIPTION:${icsText(o.title)}`),
     "END:VALARM",
     "END:VEVENT",
+  ];
+}
+
+/** A calendar file with one event per deadline (one deadline, or every deadline on the desk). */
+export function icsCalendar(events: IcsEvent[], name?: string): string {
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Manual Mode//Deadline//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    ...(name ? [fold(`X-WR-CALNAME:${icsText(name)}`)] : []),
+    ...events.flatMap((e) => vevent(e, stamp)),
     "END:VCALENDAR",
     "",
   ].join("\r\n");
+}
+
+/** An all-day event on the due date, with a reminder two days before. */
+export function icsFor(o: IcsEvent): string {
+  return icsCalendar([o]);
 }
 
 /** Save a calendar file (made in the browser; nothing is sent). */
